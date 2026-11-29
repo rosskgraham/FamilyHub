@@ -78,8 +78,9 @@ No change is built blind. Ross sees and tries each card's work on the PC with th
   copies them again.
 - The address goes in the **Started** and **Evidence** comments, so Ross can try it before the review.
 - Ross's own dev server, on 5173, shows what's merged: after each merge, `node scripts/card-dev.mjs --main` moves the
-  main checkout to origin/main and restarts it. If anything in the main checkout is changed, or it's on a branch, it's
-  left alone and the script says so.
+  main checkout to origin/main (on the main branch, by fast-forwarding it) and restarts it. If anything in the main
+  checkout is changed, it's on another branch, or its main has diverged from origin/main, it's left alone and the
+  script says so.
 - `node scripts/card-dev.mjs --stop` stops a card's dev server, before its worktree is removed.
 
 The servers run on their own, so they outlive the session, and log to `app/data/dev-server.log`.

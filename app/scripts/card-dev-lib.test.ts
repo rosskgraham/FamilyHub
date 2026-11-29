@@ -11,6 +11,7 @@ import {
 	pidOnPort,
 	portFor,
 	samePath,
+	updateCommand,
 	whyNotUpdate
 } from './card-dev-lib.ts';
 
@@ -50,10 +51,34 @@ describe('the main checkout', () => {
 		expect(samePath('C:/git/FamilyHub', 'C:/git/FamilyHub/.claude/worktrees/ab54')).toBe(false);
 	});
 
-	it('can be moved to origin/main only with nothing changed and no branch', () => {
+	it('is moved to origin/main when detached with nothing changed, as before', () => {
 		expect(whyNotUpdate('', null)).toBeNull();
-		expect(whyNotUpdate(' M app/src/app.css\n', null)).toMatch(/changed.*\n M app\/src\/app.css/);
-		expect(whyNotUpdate('', 'my-experiment')).toMatch(/branch my-experiment/);
+		expect(updateCommand(null)).toEqual(['checkout', '--detach', 'origin/main']);
+	});
+
+	it('is fast-forwarded when on main with nothing changed (AB#128)', () => {
+		expect(whyNotUpdate('', 'main')).toBeNull();
+		expect(whyNotUpdate('', 'main', true)).toBeNull();
+		expect(updateCommand('main')).toEqual(['merge', '--ff-only', 'origin/main']);
+	});
+
+	it('is left alone with anything changed, detached or on main', () => {
+		const changed = "Something in the main checkout is changed, so it's left alone:\n M app/src/app.css";
+		expect(whyNotUpdate(' M app/src/app.css\n', null)).toBe(changed);
+		expect(whyNotUpdate(' M app/src/app.css\n', 'main')).toBe(changed);
+	});
+
+	it('is left alone on any branch but main', () => {
+		expect(whyNotUpdate('', 'my-experiment')).toBe(
+			"The main checkout is on the branch my-experiment, so it's left alone."
+		);
+		expect(whyNotUpdate('', 'ab128-x')).toBe("The main checkout is on the branch ab128-x, so it's left alone.");
+	});
+
+	it('is left alone, saying so, when main has diverged from origin/main', () => {
+		expect(whyNotUpdate('', 'main', false)).toBe(
+			"The main checkout's main has commits origin/main hasn't, so it can't be fast-forwarded and it's left alone."
+		);
 	});
 });
 
