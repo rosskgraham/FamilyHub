@@ -1,3 +1,4 @@
+import { loadAttention } from '#lib/server/attention.ts';
 import { loadCalendar } from '#lib/server/calendar/index.ts';
 import { loadHeating } from '#lib/server/nest/index.ts';
 import { loadWeather, sunTimes } from '#lib/server/weather/index.ts';
@@ -14,14 +15,16 @@ export const load: LayoutServerLoad = async ({ url }) => {
 	screenAsked();
 	const today = dayKey(now());
 	// Sleep shows the next Event, which overnight is usually tomorrow's first.
-	const [weather, heating, calendar, clockFormat, themeChoice, sleepHours] = await Promise.all([
+	const [weather, heating, calendar, clockFormat, themeChoice, sleepHours, attention] = await Promise.all([
 		loadWeather(),
 		// `?heating=eco`, `off` or `not-reporting` shows that state of the sample heating, to try it on the PC.
 		loadHeating(url.searchParams.get('heating')),
 		loadCalendar(today, addDays(today, 2)),
 		readClockFormat(),
 		readThemeChoice(),
-		readSleepHours()
+		readSleepHours(),
+		// `?attention=sign-in`, `offline` or `warm` shows a sample Needs attention list, with sample data only.
+		loadAttention(url.searchParams.get('attention'))
 	]);
 	// `?theme=evening` or `?theme=day` shows that theme whatever the time, to try it on the PC.
 	const asked = url.searchParams.get('theme');
@@ -36,6 +39,8 @@ export const load: LayoutServerLoad = async ({ url }) => {
 		calendarStatus: calendar.status,
 		sleep: { events: calendar.events, owners: calendar.household },
 		// Only then does the screen listen for changes made on phones.
-		liveUpdates: shoppingIsLive()
+		liveUpdates: shoppingIsLive(),
+		// What needs Ross: the count on the Settings cog, and the first card in Settings (AB#71).
+		attention
 	};
 };

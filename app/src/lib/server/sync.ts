@@ -25,8 +25,13 @@ export interface Snapshot<T> {
 }
 
 export interface SyncOptions<T> {
-	/** For the logs, such as "Calendar". */
+	/** For the logs, such as "Calendar". A new sync with the same name takes the old one's place in `sourceHealth`. */
 	name: string;
+	/**
+	 * The source Needs attention names it by, when several syncs make up one, such as "Octopus" for its tariff and its
+	 * slots. The name, otherwise.
+	 */
+	source?: string;
 	fetch: () => Promise<T>;
 	/** How long an answer is good for before asking again. A function when it depends on something, such as the car. */
 	everyMs: number | (() => number);
@@ -52,6 +57,42 @@ export interface Sync<T> {
 	 * then asks again.
 	 */
 	refresh(options?: { fresh?: boolean }): Promise<void>;
+}
+
+/** How a source is doing, for Needs attention (AB#71). */
+export interface SourceHealth {
+	/** Such as "Calendar" or "Octopus". */
+	source: string;
+	/** When its run of failures started, once it has lasted an hour; otherwise null. */
+	needsRoss: string | null;
+	/** Why its latest try failed, or null if it worked. */
+	error: unknown;
+}
+
+// Every sync the Hub has made, by name, so Needs attention sees every source without each page passing it along.
+const syncs = new Map<string, { source: string; health: () => Omit<SourceHealth, 'source'> }>();
+
+/**
+ * Each source the Hub fetches, with the earliest needsRoss of its syncs. Asks again in the background for any that's
+ * due, so one only a page nobody has open reads still clears once it works again.
+ */
+export function sourceHealth(): SourceHealth[] {
+	const sources = new Map<string, SourceHealth>();
+	for (const { source, health } of syncs.values()) {
+		const { needsRoss, error } = health();
+		const seen = sources.get(source);
+		if (!seen) sources.set(source, { source, needsRoss, error });
+		else {
+			if (needsRoss && (!seen.needsRoss || needsRoss < seen.needsRoss)) seen.needsRoss = needsRoss;
+			seen.error ??= error;
+		}
+	}
+	return [...sources.values()];
+}
+
+/** For tests. */
+export function forgetSyncs(): void {
+	syncs.clear();
 }
 
 /** The first retry comes this soon after a failure, then twice as long each time, up to the source's own interval. */
@@ -154,6 +195,23 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 		return next;
 	}
 
+	function needsRoss(): string | null {
+		return failingSince !== null && clock() - failingSince >= NEEDS_ROSS_MS
+			? new Date(failingSince).toISOString()
+			: null;
+	}
+
+	syncs.set(options.name, {
+		source: options.source ?? options.name,
+		health() {
+			// Never waits: the list is read on every page.
+			void load().then(() => {
+				if (due()) void refresh();
+			});
+			return { needsRoss: needsRoss(), error };
+		}
+	});
+
 	return {
 		async read() {
 			await load();
@@ -161,9 +219,7 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 				const fetching = refresh();
 				if (kept === null) await fetching;
 			}
-			const needsRoss =
-				failingSince !== null && clock() - failingSince >= NEEDS_ROSS_MS ? new Date(failingSince).toISOString() : null;
-			return { value: kept?.value ?? null, at: kept?.at ?? null, error, needsRoss };
+			return { value: kept?.value ?? null, at: kept?.at ?? null, error, needsRoss: needsRoss() };
 		},
 		async refresh(options) {
 			await load();

@@ -55,3 +55,20 @@ export function forLogs(url: string): string {
 		.map((part, i) => (/@|%40/.test(part) || /^(enterprises|devices)$/.test(parts[i - 1] ?? '') ? '…' : part))
 		.join('/');
 }
+
+/**
+ * Since when Google has said a sign-in has ended, for Needs attention (AB#71), until a request works again. Only what
+ * Google says counts: never having signed in, or signing out, isn't an ending.
+ */
+export function signInWatch(clock: () => number = Date.now) {
+	let since: number | null = null;
+	return {
+		failed(e: unknown): void {
+			if (e instanceof SignInNeeded) since ??= clock();
+		},
+		worked(): void {
+			since = null;
+		},
+		since: (): string | null => (since === null ? null : new Date(since).toISOString())
+	};
+}

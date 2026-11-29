@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { worstLevel, type AttentionItem } from '#lib/attention.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
 
 	const links = [
@@ -18,6 +19,16 @@
 		page.url.pathname === href || (href !== '/' && page.url.pathname.startsWith(`${href}/`));
 
 	const status = $derived(page.data.calendarStatus);
+	// What needs Ross (AB#71): how many, red if any needs doing, amber if they only need watching.
+	const attention: AttentionItem[] = $derived(page.data.attention ?? []);
+	const level = $derived(worstLevel(attention));
+	// A sample list, `?attention=`, comes along to Settings, as the screenshot tests tap the cog with one.
+	const preview = $derived(page.url.searchParams.get('attention'));
+	const settingsLabel = $derived(
+		attention.length === 0
+			? 'Settings'
+			: `Settings, ${attention.length} ${attention.length === 1 ? 'thing needs' : 'things need'} attention`
+	);
 	const updated = (iso: string | null) => (iso ? `last updated ${showTime(iso)}` : 'not loaded yet');
 </script>
 
@@ -28,8 +39,8 @@
 		{/each}
 		<a
 			class="settings"
-			href="/settings"
-			aria-label="Settings"
+			href={preview ? `/settings?attention=${encodeURIComponent(preview)}` : '/settings'}
+			aria-label={settingsLabel}
 			aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
 		>
 			<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
@@ -42,6 +53,7 @@
 					d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
 				/>
 			</svg>
+			{#if level}<span class="count {level}" aria-hidden="true">{attention.length}</span>{/if}
 		</a>
 	</nav>
 
@@ -83,6 +95,33 @@
 	}
 	nav a.settings {
 		width: 80px;
+		position: relative;
+	}
+	/* Over the cog's top-right corner, ringed in the bar's colour to stand off it. */
+	.count {
+		position: absolute;
+		top: -18px;
+		right: -20px;
+		min-width: 44px;
+		height: 44px;
+		padding: 0 10px;
+		box-sizing: border-box;
+		border-radius: 22px;
+		border: 3px solid var(--segment);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 24px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.count.red {
+		background: var(--danger);
+		color: var(--on-danger);
+	}
+	.count.amber {
+		background: var(--peak);
+		color: var(--on-peak);
 	}
 	nav a[aria-current='page'] {
 		background: var(--selected);

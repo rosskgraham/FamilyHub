@@ -145,6 +145,7 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 	function startOctopus(client: NonNullable<EnergySources['octopus']>) {
 		const tariff = createSync({
 			name: 'Octopus tariff',
+			source: 'Octopus',
 			fetch: () => client.tariff(),
 			everyMs: TARIFF_MS,
 			clock,
@@ -155,6 +156,7 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 		const slotsFile = onDisk<Slot[]>('energy-slots.json');
 		const slots = createSync({
 			name: 'Octopus slots',
+			source: 'Octopus',
 			fetch: async () => {
 				const since = ukTime(addDays(dayKey(at()), -1), '00:00');
 				kept = merge(kept, await client.slots(), at()).filter((s) => new Date(s.to) > since);
@@ -172,6 +174,7 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 		// A reading is kept only while the Zappi says the car's plugged in, so the line covers just those times.
 		const charge = createSync({
 			name: 'Octopus car charge',
+			source: 'Octopus',
 			fetch: async () => {
 				const reading = await client.charge();
 				const plugged = lastLive?.value != null && lastLive.value.car !== 'unplugged';
@@ -229,9 +232,16 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 		const store = usageStore();
 		// UTC days whose whole history is already in the store.
 		const settled = new Set<string>();
-		const live = createSync({ name: 'Zappi status', fetch: () => client.live(), everyMs: LIVE_MS, clock });
+		const live = createSync({
+			name: 'Zappi status',
+			source: 'Zappi',
+			fetch: () => client.live(),
+			everyMs: LIVE_MS,
+			clock
+		});
 		const history = createSync({
 			name: 'Zappi history',
+			source: 'Zappi',
 			fetch: async () => {
 				const since = ukTime(addDays(dayKey(at()), -1), '00:00');
 				for (const day of utcDays(since, at()).filter((d) => !settled.has(d))) {

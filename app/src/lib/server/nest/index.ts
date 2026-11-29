@@ -156,7 +156,7 @@ export function heatingNow(snapshot: Snapshot<HeatingReading>, now: number): Hea
 /** The heating as the header shows it, asking the thermostat again when the last answer is due. */
 export function createHeating(read: () => Promise<HeatingReading>, clock: () => number = Date.now): HeatingSource {
 	// Logged once for a run of failures: the Nest going offline overnight would otherwise log every couple of minutes.
-	const sync = createSync({ name: 'Heating', fetch: read, everyMs: POLL_MS, clock, logOnce: true });
+	const sync = createSync({ name: 'Heating', source: 'Nest', fetch: read, everyMs: POLL_MS, clock, logOnce: true });
 	const now = async (): Promise<Heating> => heatingNow(await sync.read(), clock());
 	return Object.assign(now, {
 		async refresh() {
