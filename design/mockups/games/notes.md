@@ -95,7 +95,7 @@ The second game (Feature AB#89), designed on 26 November 2026. Boards E–H are 
 - **Finishing:** make the target, or choose Finish with… to settle on your closest. Either keeps the streak going. Cards show "Got it" or "N away", never the working.
 - **One way to reach it**, the solver's, is shown in both endings, to the player who just finished, and only until the celebration closes. It's shown even when it's the same as the player's own.
 - **Its own streak, and no Stars**, with the same rules as Word of the day.
-- **The Games tab opens on the last game chosen**, which goes back to Word of the day at midnight.
+- **The Games tab opens on the last game chosen**, which goes back to Word of the day at midnight. _Replaced by AB#113 (27 November 2026): the Games tab opens on a front page with both games and this week's leaderboard._
 
 ## How it works at the wall
 

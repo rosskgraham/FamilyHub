@@ -1,5 +1,5 @@
 <script lang="ts">
-	import GamesList from '#lib/components/GamesList.svelte';
+	import GameSide from '#lib/components/GameSide.svelte';
 	import PlayerCard from '#lib/components/PlayerCard.svelte';
 	import WhosPlaying from '#lib/components/WhosPlaying.svelte';
 	import { numberResult, numberStatus } from '#lib/number-game.ts';
@@ -8,9 +8,9 @@
 	let { data }: PageProps = $props();
 </script>
 
-<!-- The Games Section with Number of the day chosen, and a card for each Member to start or carry on their game. -->
+<!-- Number of the day's Who's playing: a card for each Member to start or carry on their game. -->
 <div class="games">
-	<GamesList chosen="numbers" />
+	<GameSide game="numbers" />
 
 	<WhosPlaying
 		about="Everyone gets the same numbers today. Tap your name to play."

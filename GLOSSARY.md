@@ -202,6 +202,14 @@ _Avoid_: Goal, answer
 Two numbers joined with + − × or ÷ into one new number in Number of the day. A Step is allowed only if its answer is a positive whole number, and each number can be used once.
 _Avoid_: Go (that's Word of the day), move, sum
 
+**Win**:
+Solving Word of the day, or finishing Number of the day exactly on its Target. A game finished any other way keeps a streak going but isn't a Win.
+_Avoid_: Point, score, Star (that's Chores)
+
+**Leaderboard**:
+The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Every Member is listed, and Members with the same Wins share a place.
+_Avoid_: League table, rankings
+
 ### Energy
 
 **Peak rate / Off-peak rate**:

@@ -154,6 +154,18 @@ export function drawFor(day: DayKey): Draw {
 	return { numbers: [...numbers], target };
 }
 
+const targets = new Map<DayKey, number>();
+
+/**
+ * A day's target, kept once worked out, as the leaderboard asks for every day of two weeks each minute (AB#113). It's
+ * one number a day, so it's never cleared.
+ */
+export function targetFor(day: DayKey): number {
+	let target = targets.get(day);
+	if (target === undefined) targets.set(day, (target = dayOf(day).draw.target));
+	return target;
+}
+
 /** One of the shortest ways to reach the day's target. Only for a Member whose game is finished. */
 export function solutionFor(day: DayKey): Step[] {
 	return dayOf(day).solution.steps.map((step) => ({ ...step }));
