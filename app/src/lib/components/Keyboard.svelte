@@ -178,7 +178,6 @@
 						onpointerup={stopRepeat}
 						onpointerleave={stopRepeat}
 						onpointercancel={stopRepeat}
-						oncontextmenu={(e) => e.preventDefault()}
 					>
 						{#if key.kind === 'shift'}
 							<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"
@@ -238,7 +237,6 @@
 		flex-direction: column;
 		gap: 10px;
 		touch-action: manipulation;
-		user-select: none;
 	}
 	.row {
 		display: flex;

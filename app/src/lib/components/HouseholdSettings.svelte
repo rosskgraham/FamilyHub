@@ -93,7 +93,6 @@
 				onpointerup={letGo}
 				onpointerleave={letGo}
 				onpointercancel={letGo}
-				oncontextmenu={(e) => e.preventDefault()}
 				onkeydown={(e) => e.key === 'Enter' && (unlocked = true)}
 				aria-label="Hold to change the Household and Google"
 			>
@@ -285,7 +284,6 @@
 		font-size: 24px;
 		font-weight: 700;
 		touch-action: none;
-		user-select: none;
 	}
 	.fill {
 		position: absolute;

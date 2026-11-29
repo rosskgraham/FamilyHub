@@ -79,7 +79,6 @@
 		onpointerup={pressEnd}
 		onpointerleave={pressEnd}
 		onpointercancel={pressEnd}
-		oncontextmenu={(e) => e.preventDefault()}
 	>
 		<span class="mark">
 			{#if tickedOff}
@@ -113,8 +112,6 @@
 		align-items: center;
 		gap: 16px;
 		text-align: left;
-		user-select: none;
-		-webkit-user-select: none;
 		touch-action: manipulation;
 	}
 	/* A 64px touch target around a 44px box, as on the Shopping list. */
