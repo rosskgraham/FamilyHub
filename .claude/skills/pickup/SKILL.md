@@ -46,6 +46,8 @@ only when Ross asks, in another session. Never review your own work, never start
 
 ## 4. Open the PR
 
+- A card's sender (a `from-kids` card says who sent it) never goes in the repo: not in a commit, the PR, the branch
+  name, a test, a doc or anything else.
 - Commit with `AB#<id>` in every message (and the attribution lines from the session's instructions), push, and open
   the PR with `gh pr create`. Its description has `AB#<id>`, what changed and why, and the evidence (step 5). Use
   `Fixes AB#<id>` only if nothing needs checking after the merge.

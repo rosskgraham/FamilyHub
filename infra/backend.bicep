@@ -34,6 +34,9 @@ param appClientId string = ''
 @description('The Key Vault holding family-app-client-secret, which the API reads through a Key Vault reference.')
 param keyVaultName string
 
+@description('Whether devops-ideas-token, the Azure DevOps personal access token for the Household\'s ideas (ADR 0018), is in the Key Vault yet (the ideas runbook). Until it is, the API can\'t be given a role on it, and its ideas endpoints say 503.')
+param ideasTokenReady bool = false
+
 @description('The family app\'s address on Static Web Apps, such as https://lively-beach-0.azurestaticapps.net. The API answers CORS for it.')
 param familyAppUrl string = ''
 
@@ -51,12 +54,20 @@ var storageBlobDataOwner = 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
 // Built-in role: send messages and hand out client access tokens through Web PubSub.
 var webPubSubServiceOwner = '12cf5a90-567b-43ae-8102-96cf46c7d9b4'
 
-// Built-in role: read secrets' values, nothing else. Given on the one secret the API needs, not the whole vault,
+// Built-in role: read secrets' values, nothing else. Given on each secret the API needs, not the whole vault,
 // which holds the Hub's private key too.
 var keyVaultSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
 
 // The FamilyHub app registration's client secret, made by hand (the sign-in runbook, step 5).
 var clientSecretName = 'family-app-client-secret'
+
+// The Azure DevOps personal access token for the Household's ideas (ADR 0018), made by hand (the ideas runbook):
+// Work Items (Read & write) only.
+var devopsTokenName = 'devops-ideas-token'
+
+// The private board the ideas go on. Not secret: ways of working names it.
+var devopsOrganizationUrl = 'https://rossgraham.visualstudio.com'
+var devopsProject = 'FamilyHub'
 
 // Where signing in may return to: the family app, and its dev server on the PC.
 var familyAppOrigins = filter([familyAppUrl, 'http://localhost:5173'], origin => !empty(origin))
@@ -305,6 +316,20 @@ resource api 'Microsoft.Web/sites@2025-03-01' = {
           name: 'APP_CLIENT_SECRET'
           value: empty(appClientId) ? '' : '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=${clientSecretName})'
         }
+        // The Household's ideas on the board (ADR 0018). The token is a Key Vault reference, like the client
+        // secret, so it's never in Bicep, the pipeline or the app's settings as text.
+        {
+          name: 'DEVOPS_ORGANIZATION_URL'
+          value: devopsOrganizationUrl
+        }
+        {
+          name: 'DEVOPS_PROJECT'
+          value: devopsProject
+        }
+        {
+          name: 'DEVOPS_TOKEN'
+          value: ideasTokenReady ? '@Microsoft.KeyVault(VaultName=${keyVaultName};SecretName=${devopsTokenName})' : ''
+        }
         {
           name: 'FAMILY_APP_ORIGINS'
           value: join(familyAppOrigins, ',')
@@ -369,12 +394,27 @@ resource vault 'Microsoft.KeyVault/vaults@2026-05-15' existing = {
   resource clientSecret 'secrets' existing = {
     name: clientSecretName
   }
+
+  resource devopsToken 'secrets' existing = {
+    name: devopsTokenName
+  }
 }
 
 // Only once there's an app registration to sign in as, as the secret has to exist first (the sign-in runbook).
 resource apiCanReadClientSecret 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(appClientId)) {
   name: guid(vault::clientSecret.id, api.id, keyVaultSecretsUser)
   scope: vault::clientSecret
+  properties: {
+    principalId: api.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUser)
+  }
+}
+
+// Only once the token is in the vault, as a role can't be given on a secret that doesn't exist (the ideas runbook).
+resource apiCanReadDevopsToken 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (ideasTokenReady) {
+  name: guid(vault::devopsToken.id, api.id, keyVaultSecretsUser)
+  scope: vault::devopsToken
   properties: {
     principalId: api.identity.principalId
     principalType: 'ServicePrincipal'

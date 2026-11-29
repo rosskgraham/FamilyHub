@@ -146,6 +146,16 @@ _Avoid_: Recipe, dish
 Which Meal is for dinner on each day, one per day, for today and the next 6 days. Planning a day again replaces its Meal.
 _Avoid_: Menu, schedule, rota
 
+### Ideas
+
+**Idea**:
+Something a Member asks for from the wall, or a bug they report there, which the backend puts on the private board as a card in Idea, tagged `from-kids`, saying who sent it. Who sent it never goes in the repo.
+_Avoid_: Request, suggestion, ticket
+
+**Me too**:
+A Member backing someone else's Idea. The count shows on the board card as one `me too: N` tag.
+_Avoid_: Like, +1 (the API calls the count votes)
+
 ### To-dos
 
 **To-do**:
