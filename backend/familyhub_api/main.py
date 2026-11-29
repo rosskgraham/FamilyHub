@@ -28,6 +28,17 @@ from familyhub_api.auth import (
     bearer_token,
 )
 from familyhub_api.cosmos_lists import CosmosLists
+from familyhub_api.ideas import (
+    Board,
+    BoardUnavailable,
+    Ideas,
+    IdeaShown,
+    NewIdea,
+    NotAnIdea,
+    NotFound,
+    Votes,
+    board_from_environment,
+)
 from familyhub_api.lists import MOST_REGULARS, Applied, Busy, Item, Lists, Operations, ShopShown, Store
 from familyhub_api.live import Live, WebPubSubLive
 from familyhub_api.meals import MEALS, Meal, MealOperations, Meals, PlanDay, UnknownMeal
@@ -105,6 +116,17 @@ class ChangedItems(BaseModel):
     seq: int
 
 
+class SentIdea(BaseModel):
+    # The card's id on the board.
+    id: int
+
+
+class IdeasShown(BaseModel):
+    """Every idea sent from the Hub, and where it is now (#115)."""
+
+    ideas: list[IdeaShown]
+
+
 class RegularShown(BaseModel):
     name: str
 
@@ -125,6 +147,7 @@ def create_app(
     sessions: Sessions | None = None,
     app_origins: list[str] | None = None,
     public_url: str | None = None,
+    board: Board | None = None,
 ) -> FastAPI:
     """The app. Without a checker, accounts, store, live updates or sessions, it makes them from the app
     settings, as in Azure."""
@@ -142,10 +165,13 @@ def create_app(
         app_origins = _family_app_origins_from_environment()
     if public_url is None:
         public_url = _public_url_from_environment()
+    if board is None:
+        board = board_from_environment()
     signed_in = SignIn(checker, accounts, sessions)
     lists = Lists(store, clock) if store is not None else None
     meals = Meals(store, clock) if store is not None else None
     todos = Todos(store, clock) if store is not None else None
+    ideas = Ideas(board) if board is not None else None
 
     def signing_in() -> Sessions:
         if sessions is None:
@@ -167,6 +193,14 @@ def create_app(
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The lists aren't set up yet.")
         return todos
 
+    def the_hubs_ideas(caller: Annotated[Caller, Depends(signed_in)]) -> Ideas:
+        # Only the Hub sends ideas, as it knows who's who at the wall and limits how many each sends.
+        if caller.kind != "hub":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the Hub can send and read ideas.")
+        if ideas is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Ideas aren't set up yet.")
+        return ideas
+
     app = FastAPI(title="FamilyHub API", docs_url=None, redoc_url=None, openapi_url=None)
     # CORS for running the API on a PC (ALLOWED_ORIGINS). In Azure the Functions host answers the browser's
     # preflight itself, so CORS there is the function app's own setting, in infra/backend.bicep (AB#56); this
@@ -174,7 +208,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins if allowed_origins is not None else _origins_from_environment(),
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
         allow_credentials=False,
         max_age=3600,
@@ -369,6 +403,33 @@ def create_app(
             caught_up = meals.changed_since(after)
         return ChangedMeals(meals=caught_up.meals, plan=caught_up.plan, seq=caught_up.seq)
 
+    @app.post("/ideas", status_code=status.HTTP_201_CREATED)
+    def send_idea(body: NewIdea, ideas: Annotated[Ideas, Depends(the_hubs_ideas)]) -> SentIdea:
+        """Puts an idea or a bug report from the wall on the board, in Idea, tagged from-kids, and gives the
+        card's id. Hub only."""
+        with _unavailable_if_the_board_fails():
+            return SentIdea(id=ideas.send(body))
+
+    @app.put("/ideas/{work_item_id}/votes", status_code=status.HTTP_204_NO_CONTENT)
+    def set_votes(
+        work_item_id: int, body: Votes, ideas: Annotated[Ideas, Depends(the_hubs_ideas)]
+    ) -> Response:
+        """Sets an idea's "me too" count, as one "me too: N" tag on its card. Only for from-kids cards."""
+        try:
+            with _unavailable_if_the_board_fails():
+                ideas.set_votes(work_item_id, body.count)
+        except NotFound as error:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "There's no such card.") from error
+        except NotAnIdea as error:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "That card wasn't sent from the Hub.") from error
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.get("/ideas")
+    def list_ideas(ideas: Annotated[Ideas, Depends(the_hubs_ideas)]) -> IdeasShown:
+        """Every from-kids card, with its column (Removed included) and when it last changed state."""
+        with _unavailable_if_the_board_fails():
+            return IdeasShown(ideas=ideas.list())
+
     return app
 
 
@@ -403,6 +464,16 @@ def _tell(live: Live | None, list_id: str, seq: int) -> None:
     except Exception:
         # The message carries no item text, so neither does the failure.
         logger.warning("Couldn't tell clients the %s list changed, up to %s.", list_id, seq, exc_info=True)
+
+
+@contextmanager
+def _unavailable_if_the_board_fails() -> Iterator[None]:
+    """Turns the board failing, or refusing the token, into a 503: not the Hub's fault, and worth retrying."""
+    try:
+        yield
+    except BoardUnavailable as error:
+        unavailable = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Can't reach the board right now.")
+        raise unavailable from error
 
 
 @contextmanager

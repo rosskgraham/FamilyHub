@@ -9,3 +9,6 @@ param entraTenantId = readEnvironmentVariable('FAMILYHUB_ENTRA_TENANT_ID', '')
 param entraSubdomain = readEnvironmentVariable('FAMILYHUB_ENTRA_SUBDOMAIN', '')
 param apiClientId = readEnvironmentVariable('FAMILYHUB_API_CLIENT_ID', '')
 param appClientId = readEnvironmentVariable('FAMILYHUB_APP_CLIENT_ID', '')
+
+// Whether the Azure DevOps token for the Household's ideas is in the Key Vault (the ideas runbook): true once it is.
+param ideasTokenReady = bool(readEnvironmentVariable('FAMILYHUB_IDEAS_TOKEN_READY', 'false'))
