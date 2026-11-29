@@ -26,7 +26,9 @@
 		choices: { calendars: Record<string, string>; todoList: string; birthdays: string };
 		google: { step: 'credentials' } | { step: 'sign-in' } | { step: 'signed-in' };
 		/** What Google says, once it answers: streamed, so Settings never waits for it (AB#61). */
-		lists: Promise<{ step: 'unreachable' } | { step: 'ended' } | { step: 'ready'; calendars: Choice[]; taskLists: Choice[] }> | null;
+		lists: Promise<
+			{ step: 'unreachable' } | { step: 'ended' } | { step: 'ready'; calendars: Choice[]; taskLists: Choice[] }
+		> | null;
 		nest: { step: 'hidden' } | { step: 'project' } | { step: 'connect' } | { step: 'connected'; ended: boolean };
 		problem: string | null;
 		backup: { lastAt?: string | null; failingSince?: string | null; needsSignIn?: boolean } | null;
@@ -50,7 +52,7 @@
 	// What Google last said. A save asks again, and what it said before stays until the new answer comes, so the
 	// choices don't flicker back to Loading.
 	type Answer = Awaited<NonNullable<typeof lists>>;
-	let answer: Answer | null = $state(null);
+	let answer = $state<Answer | null>(null);
 	$effect(() => {
 		let current = true;
 		lists?.then((a) => current && (answer = a));
@@ -58,21 +60,18 @@
 	});
 	// Where Google is up to: signed out, waiting for its answer, or what it answered.
 	const status = $derived(
-		google.step !== 'signed-in'
-			? google.step
-			: answer?.step === 'ended'
-				? 'sign-in'
-				: (answer?.step ?? 'loading')
+		google.step !== 'signed-in' ? google.step : answer?.step === 'ended' ? 'sign-in' : (answer?.step ?? 'loading')
 	);
+	const ready = $derived(status === 'ready' && answer?.step === 'ready' ? answer : null);
 
 	const calendars = $derived(
-		answer?.step === 'ready' && status === 'ready'
-			? answer.calendars.map((c) => ({ id: c.id, summary: c.summary ?? c.id }))
+		ready
+			? ready.calendars.map((c) => ({ id: c.id, summary: c.summary ?? c.id }))
 			: status === 'loading'
 				? ('loading' as const)
 				: null
 	);
-	const taskLists = $derived(answer?.step === 'ready' && status === 'ready' ? answer.taskLists : null);
+	const taskLists = $derived(ready?.taskLists ?? null);
 	const memberColours = $derived(household.members.map((m) => m.colour));
 	const messageFor = (key: string) => (form?.form === key ? (form.message ?? null) : null);
 

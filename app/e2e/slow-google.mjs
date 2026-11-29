@@ -3,6 +3,7 @@
 // Google's Calendars and lists are on their way, however long a test takes (AB#61). Nothing reaches Google.
 const realFetch = globalThis.fetch;
 
+/** @type {typeof fetch} */
 globalThis.fetch = (input, init) => {
 	const url = new URL(input instanceof Request ? input.url : String(input));
 	if (url.hostname.endsWith('googleapis.com')) return new Promise(() => {});
