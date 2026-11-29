@@ -4,6 +4,7 @@ import { startLiveUpdates } from '#lib/server/backend/live.ts';
 import { meals, onMealsMessage } from '#lib/server/meals/index.ts';
 import { onLiveConnected, onLiveMessage } from '#lib/server/shopping/index.ts';
 import { startBackups } from '#lib/server/backup/index.ts';
+import { sendWaitingIdeas, startIdeaChecks } from '#lib/server/ideas/index.ts';
 import { importOldFiles } from '#lib/server/import-files.ts';
 import { startTemperatureWatch } from '#lib/server/pi-temperature.ts';
 import { startScreenWatch } from '#lib/server/screen-asks.ts';
@@ -18,6 +19,8 @@ export const init: ServerInit = () => {
 	startBackups();
 	startTemperatureWatch();
 	void checkBackendSignIn();
+	// Sends ideas that waited, and reads where each is, every 15 minutes outside Sleep hours (AB#116).
+	startIdeaChecks();
 	startLiveUpdates({
 		onMessage: (list) =>
 			Promise.all([onLiveMessage(list), onMealsMessage(list)]).catch((e) =>
@@ -29,6 +32,8 @@ export const init: ServerInit = () => {
 			meals
 				.sendWaiting()
 				.catch((e) => console.error('Meals: couldn’t send what was waiting:', e instanceof Error ? e.message : e));
+			// And ideas (AB#116).
+			sendWaitingIdeas();
 		}
 	});
 };

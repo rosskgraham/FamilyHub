@@ -23,6 +23,7 @@ test('the bottom bar has no Day tab', async ({ page }) => {
 		'Chores',
 		'Energy',
 		'Games',
+		'Ideas',
 		''
 	]);
 	await expect(views(page).getByRole('link', { name: 'Day', exact: true })).toHaveCount(0);

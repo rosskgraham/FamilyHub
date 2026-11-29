@@ -90,8 +90,9 @@ class Board(Protocol):
         """The work item, or None if there isn't one."""
         ...
 
-    def update(self, work_item_id: int, rev: int, fields: dict[str, str]) -> None:
-        """Sets these fields, if the work item is still at rev. Raises Conflict if it isn't."""
+    def set_tags(self, work_item_id: int, rev: int, tags: list[str]) -> None:
+        """Leaves exactly these tags on the work item, removing any others, if it's still at rev. Raises
+        Conflict if it isn't."""
         ...
 
     def tagged(self, tag: str) -> list[WorkItem]:
@@ -147,7 +148,7 @@ class Ideas:
             if wanted == tags:
                 return
             try:
-                self._board.update(work_item_id, item.rev, {"System.Tags": "; ".join(wanted)})
+                self._board.set_tags(work_item_id, item.rev, wanted)
                 return
             except Conflict:
                 continue
@@ -229,9 +230,13 @@ class AzureDevOpsBoard:
         answer = self._send("GET", f"/workitems/{work_item_id}", missing_ok=True)
         return None if answer is None else _work_item(answer)
 
-    def update(self, work_item_id: int, rev: int, fields: dict[str, str]) -> None:
-        patch: list[dict[str, Any]] = [{"op": "test", "path": "/rev", "value": rev}]
-        patch += [{"op": "add", "path": f"/fields/{name}", "value": value} for name, value in fields.items()]
+    def set_tags(self, work_item_id: int, rev: int, tags: list[str]) -> None:
+        # An "add" on System.Tags only adds tags, keeping every old one (AB#127). A "replace" with the whole
+        # list, as one "; "-joined string, is what removes them (Work Items - Update, "Update a tag").
+        patch = [
+            {"op": "test", "path": "/rev", "value": rev},
+            {"op": "replace", "path": "/fields/System.Tags", "value": "; ".join(tags)},
+        ]
         self._send("PATCH", f"/workitems/{work_item_id}", patch, patch=True)
 
     def tagged(self, tag: str) -> list[WorkItem]:
