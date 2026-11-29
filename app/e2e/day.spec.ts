@@ -81,8 +81,12 @@ test('the arrows step a day either way, and Back to today opens the Today view',
 	await page.getByRole('link', { name: 'Previous day' }).click();
 	await expect(page).toHaveURL(/\/day\?date=2026-10-26$/);
 
+	// Each step waits for the day before it: an arrow's link is the shown day's, so a tap before the last step lands
+	// would go to the same day again (AB#130).
 	await page.getByRole('link', { name: 'Next day' }).click();
+	await expect(page).toHaveURL(/\/day\?date=2026-10-27$/);
 	await page.getByRole('link', { name: 'Next day' }).click();
+	await expect(page).toHaveURL(/\/day\?date=2026-10-28$/);
 	await page.getByRole('link', { name: 'Next day' }).click();
 	await expect(page).toHaveURL(/\/day\?date=2026-10-29$/);
 	await expect(dayTitle(page)).toHaveText('Tomorrow');
