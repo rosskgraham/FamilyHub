@@ -43,7 +43,7 @@ from familyhub_api.lists import MOST_REGULARS, Applied, Busy, Item, Lists, Opera
 from familyhub_api.live import Live, WebPubSubLive
 from familyhub_api.meals import MEALS, Meal, MealOperations, Meals, PlanDay, UnknownMeal
 from familyhub_api.sessions import Sessions, SignInRefused, sessions_from_environment
-from familyhub_api.todos import TODOS, Todo, TodoOperations, Todos
+from familyhub_api.todos import TODOS, NoDueDate, Todo, TodoOperations, Todos
 
 SHOPPING = "shopping"
 
@@ -349,12 +349,18 @@ def create_app(
         caller: Annotated[Caller, Depends(signed_in)],
         todos: Annotated[Todos, Depends(shared_todos)],
     ) -> AppliedOperations:
-        """Applies a batch of operations to the To-dos, in order. Sending one again does no harm."""
+        """Applies a batch of operations to the To-dos, in order. Sending one again does no harm. An edit
+        that would leave a repeating To-do without a due date is refused, and then nothing in the batch is
+        applied."""
         by = caller.member_id if caller.kind == "member" and caller.member_id else "hub"
         changes: list[int] = []
         try:
             with _unavailable_if_cosmos_fails():
                 return AppliedOperations(results=todos.apply(body.operations, by, changes))
+        except NoDueDate as error:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"a repeat needs a due date: {error}"
+            ) from error
         finally:
             if changes:
                 _tell(live, TODOS, max(changes))

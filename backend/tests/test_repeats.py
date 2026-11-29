@@ -6,7 +6,6 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from familyhub_api.repeats import canonical, household_today, next_due
 from fastapi.testclient import TestClient
 from test_lists import START, Clock, FakeStore
 from test_live import FakeLive
@@ -15,6 +14,7 @@ from test_todos import add_todo, edit_todo, op, send, sent, todos
 
 from familyhub_api.auth import TokenChecker
 from familyhub_api.main import create_app
+from familyhub_api.repeats import canonical, household_today, next_due
 
 # START is Sunday 22 November 2026, 9am UTC, so the Household's today is the 22nd.
 TODAY = "2026-11-22"
