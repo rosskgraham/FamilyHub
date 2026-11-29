@@ -152,6 +152,20 @@ jobs:
       - name: Build
         run: npm run build
 
+  # The repo's own scripts in scripts/ (the board helper and the review launcher): their tests, in scripts/*.test.mjs
+  # next to what they test, with Node's built-in runner and no packages. Add a script's tests there and this runs them.
+  scripts:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Unit tests
+        run: node --test 'scripts/**/*.test.mjs'
+
   # Every merge to main that passes the checks becomes a release the Pi can pull (ADR 0004). A docs-only merge skips
   # check, and so skips this too.
   release:

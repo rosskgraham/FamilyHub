@@ -6,48 +6,17 @@
 //
 // It takes only the card's number, on purpose: the session that wrote the code can't brief the reviewer. The reviewer
 // can read and run tests but not edit, commit or push. It posts its own verdict; if it doesn't finish, this marks the
-// story-review status red. Reviews run only when Ross asks for one.
+// story-review status red. Reviews run only when Ross asks for one. What it allows the reviewer, and what it reports
+// when the reviewer fails, are in review-story-lib.mjs.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { logName, readReviewerRun, reviewerArgs } from './review-story-lib.mjs';
 
 const REPO = 'rosskgraham/FamilyHub';
 const windows = process.platform === 'win32';
 const here = dirname(fileURLToPath(import.meta.url));
-
-// What the reviewer may do. Anything else is refused, as nobody is there to approve it.
-const ALLOWED = [
-	'Read',
-	'Grep',
-	'Glob',
-	'Skill',
-	'Bash(node scripts/board.mjs:*)',
-	'Bash(gh pr view:*)',
-	'Bash(gh pr diff:*)',
-	'Bash(gh pr checks:*)',
-	'Bash(gh pr list:*)',
-	'Bash(gh pr comment:*)',
-	'Bash(git log:*)',
-	'Bash(git diff:*)',
-	'Bash(git show:*)',
-	'Bash(git status:*)',
-	'Bash(git rev-parse:*)',
-	'Bash(cd:*)',
-	'Bash(ls:*)',
-	'Bash(npm test:*)',
-	'Bash(npm run check:*)',
-	'Bash(npm run lint:*)',
-	'Bash(npx vitest:*)',
-	'Bash(npx playwright test:*)',
-	'Bash(npx prettier --check:*)',
-	'Bash(npx eslint:*)',
-	'Bash(uv run pytest:*)',
-	'Bash(uv run ruff check:*)',
-	'Bash(uv sync:*)',
-	'Bash(az bicep build:*)'
-];
-const DISALLOWED = ['Edit', 'Write', 'NotebookEdit', 'Agent'];
 
 const where = (name) =>
 	new TextDecoder()
@@ -55,8 +24,8 @@ const where = (name) =>
 		.split(/\r?\n/)
 		.find((p) => /\.(cmd|exe)$/i.test(p));
 
-/** Runs a command and returns its output, failing loudly. */
-function run(command, args, { cwd, quiet } = {}) {
+/** Runs a command and returns spawnSync's result, with its output as strings. */
+function spawn(command, args, { cwd } = {}) {
 	const exe = windows ? (where(command) ?? command) : command;
 	const options = {
 		cwd,
@@ -71,14 +40,18 @@ function run(command, args, { cwd, quiet } = {}) {
 					shell: true
 				})
 			: spawnSync(exe, args, options);
-	const out = new TextDecoder().decode(result.stdout);
+	const text = (bytes) => (bytes ? new TextDecoder().decode(bytes) : '');
+	return { ...result, stdout: text(result.stdout), stderr: text(result.stderr) };
+}
+
+/** Runs a command and returns its output, failing loudly. */
+function run(command, args, { cwd, quiet } = {}) {
+	const result = spawn(command, args, { cwd });
 	if (result.status !== 0) {
 		if (quiet) return null;
-		throw new Error(
-			`${command} ${args.slice(0, 3).join(' ')} failed:\n${new TextDecoder().decode(result.stderr) || out}`
-		);
+		throw new Error(`${command} ${args.slice(0, 3).join(' ')} failed:\n${result.stderr || result.stdout}`);
 	}
-	return out;
+	return result.stdout;
 }
 
 const board = (...args) => run('node', [join(here, 'board.mjs'), ...args]);
@@ -143,26 +116,16 @@ try {
 	}
 
 	console.log('Starting the reviewer. This takes several minutes.');
-	const out = run(
-		'claude',
-		[
-			'-p',
-			`/review-story ${id} ${pr.number}`,
-			'--output-format',
-			'json',
-			'--no-session-persistence',
-			'--strict-mcp-config',
-			'--allowedTools',
-			...ALLOWED,
-			'--disallowedTools',
-			...DISALLOWED
-		],
-		{ cwd: worktree, quiet: true }
-	);
-	const log = join(logs, `AB${id}-PR${pr.number}-${sha.slice(0, 7)}.json`);
-	if (out) writeFileSync(log, out);
-	const result = out ? JSON.parse(out) : null;
-	if (result) console.log(`\n${result.result}\n\nCost $${result.total_cost_usd?.toFixed(2)} · log ${log}`);
+	const { json, raw, failure } = readReviewerRun(spawn('claude', reviewerArgs(id, pr.number), { cwd: worktree }));
+	if (json) {
+		const log = join(logs, logName(id, pr.number, sha));
+		writeFileSync(log, raw);
+		console.log(`\n${json.result}\n\nCost $${json.total_cost_usd?.toFixed(2)} · log ${log}`);
+	} else {
+		const log = join(logs, logName(id, pr.number, sha, true));
+		writeFileSync(log, failure);
+		console.error(`\n${failure}\nLog ${log}`);
+	}
 	verdict = reviewState(sha);
 } catch (e) {
 	console.error(e.message);

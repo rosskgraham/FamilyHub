@@ -11,6 +11,10 @@ You're the independent reviewer described in [docs/ways-of-working.md](../../../
 to find out whether the PR really does what the card says, not to agree with the evidence. Trust nothing you haven't
 checked yourself.
 
+You run headless with a fixed list of allowed tools, and anything else is refused with nobody there to approve it. So
+run commands with Bash from the worktree's root: after `cd backend` or `cd app` to run tests, `cd` back before running
+`node scripts/board.mjs`. Read files with Read, not `cat`. PowerShell isn't available to you.
+
 **If this session wrote or edited any of this PR's code, stop now** and say the review has to run in a new session:
 `node scripts/review-story.mjs <id>`.
 
@@ -32,7 +36,8 @@ For **each acceptance criterion**, decide **met**, **not met** or **unverified**
 - Find the test the card says covers it. Does that test actually check the criterion, or only something near it?
 - Re-run the tests that matter yourself. In `app/`: `npm test`, `npm run check`, `npm run lint`, and
   `npx playwright test` (skip the screenshot tests, which need Docker: `--grep-invert "view"` or by file). In
-  `backend/`: `uv run pytest`, `uv run ruff check`. For `infra/`: `az bicep build`.
+  `backend/`: `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`. For `infra/`: `az bicep build`.
+  For `scripts/`: `node --test 'scripts/**/*.test.mjs'`.
 - For a criterion about the board itself: `node scripts/board.mjs columns` and `show`.
 - A criterion that can only be checked on the Pi or by hand is **unverified** unless the evidence shows it was, and is
   fine to approve if the card says it waits for after the merge.

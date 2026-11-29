@@ -34,7 +34,8 @@ only when Ross asks, in another session. Never review your own work, never start
 - Work through the acceptance criteria. Each says how it's checked; write or update that test as you go.
 - Run what CI runs for the parts you touched: in `app/`, `npm test`, `npm run check` and `npm run lint`, and the e2e
   tests with `npx playwright test`; screenshot tests only through `npm run test:screenshots` (needs Docker). In
-  `backend/`, `uv run pytest` and `uv run ruff check`. For `infra/`, `az bicep build`.
+  `backend/`, `uv run pytest`, `uv run ruff check` and `uv run ruff format --check`. For `infra/`, `az bicep build`. For
+  `scripts/`, `node --test 'scripts/**/*.test.mjs'`.
 - Update the root README if what the Hub does changes, the glossary for new terms, and an ADR if the card says one is
   needed.
 - Screenshots: if anyone can see the change, take them (in each theme it affects) for the evidence. For a UI bug, show
