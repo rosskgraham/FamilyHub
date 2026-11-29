@@ -13,6 +13,7 @@
 		close = 'Nice one!',
 		onclose,
 		showFor = 6000,
+		buttonOnly = false,
 		aside,
 		children
 	}: {
@@ -27,6 +28,11 @@
 		onclose: () => void;
 		/** How long it stays, in milliseconds, before it closes by itself, so the next child isn't kept waiting. */
 		showFor?: number;
+		/**
+		 * Closes only by its button or by itself, never by a tap anywhere else, for a game's ending: a child still
+		 * tapping the keyboard mustn't close it before it's read (AB#133). Chores' celebration closes on any tap.
+		 */
+		buttonOnly?: boolean;
 		/** Something to read beside it, such as Number of the day's steps (AB#92). */
 		aside?: Snippet;
 		children?: Snippet;
@@ -58,7 +64,7 @@
 	<button class="close" style:background={owner.solid} style:color={owner.on} onclick={onclose}>{close}</button>
 {/snippet}
 
-<div class="backdrop" role="presentation" onclick={onclose}>
+<div class="backdrop" role="presentation" onclick={buttonOnly ? undefined : onclose}>
 	<div class="card" class:wide={aside} role="alertdialog" aria-labelledby="celebration-title">
 		{#if aside}
 			<div class="aside">{@render aside()}</div>

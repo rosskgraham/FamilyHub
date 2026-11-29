@@ -17,6 +17,9 @@
 	let { data }: PageProps = $props();
 
 	const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+	// How long the ending stays by itself. A missed word stays longer, so a slow reader sees it (AB#133).
+	const SHOW_SOLVED_MS = 6_000;
+	const SHOW_MISSED_MS = 15_000;
 	const problems: Record<string, string> = {
 		'too short': 'Five letters needed',
 		'not a word': 'That isn’t a word the Hub knows'
@@ -146,6 +149,8 @@
 		title={ended.solved ? `You got it, ${data.owner.name}!` : `The word was ${ended.answer.toUpperCase()}`}
 		cheer={ended.solved}
 		close={ended.solved ? 'Nice one!' : 'OK'}
+		showFor={ended.solved ? SHOW_SOLVED_MS : SHOW_MISSED_MS}
+		buttonOnly
 		onclose={() => goto('/games/word', { invalidateAll: true })}
 	>
 		<p class="how">

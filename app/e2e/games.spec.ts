@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { HEATING_URL, NOW } from '../playwright.config.ts';
 import { wordFor } from '../src/lib/server/games/today.ts';
@@ -41,6 +41,18 @@ async function typeWord(page: Page, word: string) {
 
 const check = (page: Page) => page.getByRole('button', { name: 'Check' }).click();
 const card = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
+
+/**
+ * Taps on a game's ending everywhere but its button: its title, its card, and the dimmed screen around it. None of
+ * them closes it (AB#133), so a child still tapping can't lose what it shows.
+ */
+async function strayTaps(page: Page, end: Locator) {
+	await end.getByRole('heading', { level: 2 }).click();
+	await end.getByRole('list', { name: 'Everyone today' }).click();
+	await page.mouse.click(20, 1060);
+	await page.mouse.click(1900, 540);
+	await expect(end).toBeVisible();
+}
 
 // The front page (AB#113). On the sample's day, Wednesday 28 October, this week has Maya with three Words and a
 // Number, Leo and Sam with two Words each, and Ross with today's Word. Last week Maya solved three Words.
@@ -199,6 +211,7 @@ test('solving the word ends the game, and the Games Section shows only its colou
 	expect(has(await end.innerHTML(), ANSWER)).toBe(false);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-celebration.png');
+	await strayTaps(page, end);
 
 	// It closes by itself, as the Chores celebration does, and hides the word again.
 	await page.clock.fastForward('00:06');
@@ -234,18 +247,37 @@ test('the Hub going back to Today keeps the game', async ({ page }) => {
 	await expect(card(page, 'Leo')).toContainText('4 of 6 goes so far');
 });
 
-test('six goes without the word ends the game and shows the word', async ({ page }) => {
+test('six goes without the word ends the game and shows the word, and a stray tap doesn’t close it', async ({
+	page
+}) => {
 	await page.goto('/games/word/leo');
-	for (const [i, word] of MISSES.slice(3, 5).entries()) {
-		await typeWord(page, word);
-		await check(page);
-		await expect(page.getByText(`Go ${6 + i} of 6`).or(page.getByRole('alertdialog'))).toBeVisible();
-	}
+	await typeWord(page, MISSES[3]!);
+	await check(page);
+	await expect(page.getByText('Go 6 of 6')).toBeVisible();
+	const keys = (await page.getByRole('group', { name: 'Letters' }).boundingBox())!;
+	const checkButton = (await page.getByRole('button', { name: 'Check' }).boundingBox())!;
+	await typeWord(page, MISSES[4]!);
+	// A double tap on Check: the second tap lands on the ending, as the Pi answers in well under a second.
+	const onCheck = [checkButton.x + checkButton.width / 2, checkButton.y + checkButton.height / 2] as const;
+	await page.mouse.click(...onCheck);
+	await expect(page.getByRole('alertdialog')).toBeVisible();
+	await page.mouse.click(...onCheck);
+
 	// A kind ending: the word, and the streak carries on. No chime for a word not found.
 	const end = page.getByRole('alertdialog', { name: `The word was ${ANSWER.toUpperCase()}` });
 	await expect(end).toBeVisible();
 	await expect(end).toContainText('Good try! Your streak carries on: 5 days in a row.');
 	expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(0);
+
+	// A child still tapping the keyboard (AB#133): where the keyboard was, and anywhere else but OK, leaves it open.
+	await page.mouse.click(keys.x + keys.width / 2, keys.y + keys.height / 2);
+	await page.mouse.click(keys.x + 40, keys.y + keys.height - 20);
+	await strayTaps(page, end);
+
+	// Long past the Chores celebration's 6 seconds, it's still there to read.
+	await page.clock.fastForward('00:12');
+	await expect(end).toBeVisible();
+	await expect(page).toHaveURL(/\/games\/word\/leo$/);
 	await end.getByRole('button', { name: 'OK' }).click();
 	await expect(card(page, 'Leo')).toContainText('Not this time');
 	await expect(card(page, 'Leo')).toContainText('5 days in a row');
@@ -263,9 +295,28 @@ test('the celebration in the Evening theme, closed with Nice one!', async ({ pag
 	await page.addStyleTag({ content: '.heating { visibility: hidden; }' });
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-celebration-evening.png');
+	await strayTaps(page, end);
 	await end.getByRole('button', { name: 'Nice one!' }).click();
 	await expect(page).toHaveURL(/\/games\/word(\?theme=evening)?$/);
 	await expect(card(page, 'Sam')).toContainText('Got it in 1');
+});
+
+test('a missed word stays 15 seconds by itself, then closes', async ({ page }) => {
+	// The heating tests' Hub has its own sample games, where Leo is two goes in.
+	await page.goto(`${HEATING_URL}/games/word/leo`);
+	for (const [i, word] of MISSES.slice(0, 4).entries()) {
+		await typeWord(page, word);
+		await check(page);
+		await expect(page.getByText(`Go ${4 + i} of 6`).or(page.getByRole('alertdialog'))).toBeVisible();
+	}
+	const end = page.getByRole('alertdialog', { name: `The word was ${ANSWER.toUpperCase()}` });
+	await expect(end).toBeVisible();
+	await page.clock.fastForward('00:13');
+	await expect(end).toBeVisible();
+	await page.clock.fastForward('00:02');
+	await expect(page).toHaveURL(/\/games\/word$/);
+	await expect(card(page, 'Leo')).toContainText('Not this time');
+	expect(has(await page.content(), ANSWER)).toBe(false);
 });
 
 // Number of the day (AB#91). On the sample's day the draw is 100, 50, 8, 4, 3 and 3, with 424 to reach. Maya got it,
@@ -441,6 +492,7 @@ test('Number of the day: Stop for now keeps the steps, and Finish with… ends i
 	]);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-numbers-close.png');
+	await strayTaps(page, end);
 
 	// It closes by itself, and the way to do it goes with it.
 	await page.clock.fastForward('00:12');
@@ -474,6 +526,7 @@ test('Number of the day: making the target ends the game with a celebration', as
 	await expect(end.getByRole('list', { name: 'One way to do it' }).getByRole('listitem')).toHaveCount(2);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-numbers-celebration.png');
+	await strayTaps(page, end);
 
 	await end.getByRole('button', { name: 'Nice one!' }).click();
 	await expect(page).toHaveURL(/\/games\/numbers$/);
