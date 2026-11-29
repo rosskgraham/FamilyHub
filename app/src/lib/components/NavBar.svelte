@@ -1,12 +1,17 @@
 <script lang="ts">
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { worstLevel, type AttentionItem } from '#lib/attention.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { VIEWS as links } from '#lib/views.ts';
 
 	// A view's own pages, such as a game in Games, keep its tab marked.
-	const current = (href: string) =>
-		page.url.pathname === href || (href !== '/' && page.url.pathname.startsWith(`${href}/`));
+	const opens = (href: string, pathname: string) =>
+		pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
+	const current = (href: string) => opens(href, page.url.pathname);
+	// The button whose page is on its way is marked as soon as it's tapped, until that page shows, so a slow page never
+	// looks like a dead button (AB#61).
+	const going = (href: string) => !!navigating.to && opens(href, navigating.to.url.pathname);
+	const moving = $derived(!!navigating.to);
 
 	const status = $derived(page.data.calendarStatus);
 	// What needs Ross (AB#71): how many, red if any needs doing, amber if they only need watching.
@@ -23,15 +28,20 @@
 </script>
 
 <footer>
-	<nav aria-label="Views">
+	<nav aria-label="Views" class:moving>
 		{#each links as link (link.href)}
-			<a href={link.href} aria-current={current(link.href) ? 'page' : undefined}>{link.label}</a>
+			<a
+				href={link.href}
+				aria-current={current(link.href) ? 'page' : undefined}
+				aria-busy={going(link.href) ? 'true' : undefined}>{link.label}</a
+			>
 		{/each}
 		<a
 			class="settings"
 			href={preview ? `/settings?attention=${encodeURIComponent(preview)}` : '/settings'}
 			aria-label={settingsLabel}
 			aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
+			aria-busy={going('/settings') ? 'true' : undefined}
 		>
 			<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
 				<path
@@ -113,9 +123,39 @@
 		background: var(--peak);
 		color: var(--on-peak);
 	}
-	nav a[aria-current='page'] {
+	nav a[aria-current='page'],
+	nav a[aria-busy='true'] {
 		background: var(--selected);
 		font-weight: 700;
+	}
+	/* While a page is on its way, only its button looks selected. */
+	nav.moving a[aria-current='page']:not([aria-busy='true']) {
+		background: none;
+		font-weight: 600;
+	}
+	/* A thin bar sweeping along the foot of the tapped button, so it reads as on its way. */
+	nav a[aria-busy='true'] {
+		position: relative;
+	}
+	nav a[aria-busy='true']::after {
+		content: '';
+		position: absolute;
+		left: 14px;
+		right: 14px;
+		bottom: 6px;
+		height: 4px;
+		border-radius: 2px;
+		/* Still, the ink sits in the middle of its track, as drawn. */
+		background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 30% 100% no-repeat var(--line);
+		animation: sweep 0.8s ease-in-out infinite alternate;
+	}
+	@keyframes sweep {
+		from {
+			background-position: 0 0;
+		}
+		to {
+			background-position: 100% 0;
+		}
 	}
 	.status {
 		height: 56px;

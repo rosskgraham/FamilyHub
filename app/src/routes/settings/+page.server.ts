@@ -26,22 +26,30 @@ import type { Actions, PageServerLoad } from './$types';
 // Settings, including the Household and Google, which used to be the setup page (ADR 0012). The layout already gives
 // every page the clock format and the theme chosen.
 
-type Google =
-	| { step: 'credentials' }
-	| { step: 'sign-in' }
-	| { step: 'ready'; calendars: GoogleCalendar[]; taskLists: GoogleTaskList[] }
-	| { step: 'unreachable' };
+// Whether the Hub can ask Google, known straight away from its own files.
+type Google = { step: 'credentials' } | { step: 'sign-in' } | { step: 'signed-in' };
 
-async function google(): Promise<{ google: Google; ended: boolean }> {
-	if (!isConfigured()) return { google: { step: 'credentials' }, ended: false };
-	if (!(await isSignedIn())) return { google: { step: 'sign-in' }, ended: false };
+// What Google says the Calendars and task lists are. They're asked for live every time, so they come after the page,
+// streamed: Settings opens without waiting for Google (AB#61).
+type GoogleLists =
+	| { step: 'ready'; calendars: GoogleCalendar[]; taskLists: GoogleTaskList[] }
+	// Offline: the Household can still be changed, but not which Calendars and lists are whose.
+	| { step: 'unreachable' }
+	| { step: 'ended' };
+
+async function google(): Promise<Google> {
+	if (!isConfigured()) return { step: 'credentials' };
+	if (!(await isSignedIn())) return { step: 'sign-in' };
+	return { step: 'signed-in' };
+}
+
+/** Never rejects, so a stream nobody reads can't be an unhandled rejection. */
+async function googleLists(): Promise<GoogleLists> {
 	try {
 		const [calendars, taskLists] = await Promise.all([listCalendars(), listTaskLists()]);
-		return { google: { step: 'ready', calendars, taskLists }, ended: false };
+		return { step: 'ready', calendars, taskLists };
 	} catch (e) {
-		if (e instanceof SignInNeeded) return { google: { step: 'sign-in' }, ended: true };
-		// Offline: the Household can still be changed, but not which Calendars and lists are whose.
-		return { google: { step: 'unreachable' }, ended: false };
+		return e instanceof SignInNeeded ? { step: 'ended' } : { step: 'unreachable' };
 	}
 }
 
@@ -58,7 +66,7 @@ async function nest(): Promise<Nest> {
 }
 
 export const load: PageServerLoad = async ({ url }) => {
-	const [{ google: g, ended }, settings, backup, n, network, updateStatus] = await Promise.all([
+	const [g, settings, backup, n, network, updateStatus] = await Promise.all([
 		google(),
 		readSettings(),
 		readBackupStatus(),
@@ -81,8 +89,10 @@ export const load: PageServerLoad = async ({ url }) => {
 			birthdays: settings.birthdays ?? ''
 		},
 		google: g,
+		// Not awaited: SvelteKit streams it to the page once Google answers.
+		googleLists: g.step === 'signed-in' ? googleLists() : null,
 		nest: n,
-		problem: ended ? 'ended' : url.searchParams.get('problem'),
+		problem: url.searchParams.get('problem'),
 		backup
 	};
 };

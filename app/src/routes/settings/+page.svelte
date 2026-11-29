@@ -118,6 +118,7 @@
 		household={data.household}
 		choices={data.choices}
 		google={data.google}
+		lists={data.googleLists}
 		nest={data.nest}
 		problem={data.problem}
 		backup={data.backup}
