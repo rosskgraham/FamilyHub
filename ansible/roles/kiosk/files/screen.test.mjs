@@ -37,6 +37,29 @@ test('tells the Hub to wake when a touch lights a dark screen, and only then', a
 	assert.equal(wakes.length, 1, 'lit because Lights out ended, not by a touch');
 });
 
+test('one touch lights a dark screen once and wakes the Hub once, however many events it sends', async () => {
+	const { screen, clock, switches, wakes } = pretend();
+	await screen.hubSays(true);
+	clock.now += AWAKE_MS;
+	await screen.tick();
+	// The touchscreen sends its events while the screen is still switching on, without waiting for each.
+	await Promise.all([screen.touched(), screen.touched(), screen.touched(), screen.touched()]);
+	assert.deepEqual(switches, ['on', 'off', 'on']);
+	assert.equal(wakes.length, 1);
+});
+
+test('each lighting from dark gets its own wake', async () => {
+	const { screen, clock, wakes } = pretend();
+	await screen.hubSays(true);
+	clock.now += AWAKE_MS;
+	await screen.tick();
+	await Promise.all([screen.touched(), screen.touched()]);
+	clock.now += AWAKE_MS;
+	await screen.tick();
+	await Promise.all([screen.touched(), screen.touched()]);
+	assert.equal(wakes.length, 2);
+});
+
 test("a Hub that can't be told doesn't stop the screen lighting", async () => {
 	const clock = { now: 0 };
 	const switches = [];
