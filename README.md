@@ -2,7 +2,7 @@
 
 **A family wall display for the kitchen.** One glance at a touchscreen by the kettle shows what's on today and who it's for, the week ahead, the jobs that are due, and what the electricity is costing. Nobody has to ask, shout up the stairs, or check four phones.
 
-![The Today view: the inside temperature with the heating on beside the outdoor weather, the next Event with a countdown, the rest of today, the next four days, an Energy card with what the house is using, today's cost so far, a car icon showing it plugged in, and a Smart-charging slot, and the To-dos due today followed by one with no date](docs/images/today-view.png)
+![The Today view: the inside temperature with the heating on beside the outdoor weather, the next Event with a countdown, the rest of today, the next four days, an Energy card with what the house is using, today's cost so far, a car icon showing it plugged in, and a Smart-charging slot, tonight's dinner, and the To-dos due today followed by one with no date](docs/images/today-view.png)
 
 <sub>The Today view, running on a PC with sample data.</sub>
 
@@ -28,7 +28,7 @@ FamilyHub is a personal project, built by one family for its own kitchen. Buildi
 | Week view | Day view |
 |---|---|
 | ![The Week view: the next seven days of Events from today, Wednesday, with a busy Saturday in compact rows and "+3 more"](docs/images/week-view.png) | ![The Day view: one day's Events with start and end times, in two columns](docs/images/day-view.png) |
-| The next seven days at a glance, starting with today. A busy day switches to compact rows, and "+3 more" opens the full day. All-day Events (outlined, like "Bin day") sit above timed ones (filled, led by their time). | Every Event in one day, in two columns when it's busy. Reached from "+N more", any day's heading, or the bottom bar. |
+| The next seven days at a glance, starting with today. A busy day switches to compact rows, and "+3 more" opens the full day. All-day Events (outlined, like "Bin day") sit above timed ones (filled, led by their time). | Every Event in one day, in two columns when it's busy. Opened from "+N more" or any day's heading on the Today and Week views; its arrows step a day either way. |
 
 | Chores | Finishing a Routine |
 |---|---|

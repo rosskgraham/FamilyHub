@@ -5,7 +5,6 @@
 
 	const links = [
 		{ href: '/', label: 'Today' },
-		{ href: '/day', label: 'Day' },
 		{ href: '/week', label: 'Week' },
 		{ href: '/shopping', label: 'Shopping' },
 		{ href: '/meals', label: 'Meals' },

@@ -10,6 +10,11 @@ describe('returnsToToday', () => {
 		expect(returnsToToday('/week', after(120), touched)).toBe(true);
 	});
 
+	it('goes back from the Day view too, now it is opened from the Today and Week views', () => {
+		expect(returnsToToday('/day', after(119), touched)).toBe(false);
+		expect(returnsToToday('/day', after(120), touched)).toBe(true);
+	});
+
 	it('stays put on the Today view and while signing in to Google', () => {
 		expect(returnsToToday('/', after(600), touched)).toBe(false);
 		expect(returnsToToday('/auth/google/callback', after(600), touched)).toBe(false);
