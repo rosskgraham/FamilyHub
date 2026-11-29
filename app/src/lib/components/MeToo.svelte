@@ -58,7 +58,7 @@
 				>
 					<Badge owner={member} size={60} />
 					<span
-						>{member.name}{#if own}<span class="your">{' · your idea'}</span>{/if}</span
+						>{member.name}{#if own}<span class="your">&nbsp;· your idea</span>{/if}</span
 					>
 					{#if ticked}
 						<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg>
