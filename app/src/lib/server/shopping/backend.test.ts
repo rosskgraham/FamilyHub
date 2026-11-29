@@ -319,12 +319,19 @@ describe('sending what waits (AB#108)', () => {
 		const { backend, sent } = await queuedWhileOffline();
 		const tries = () =>
 			(errors.mock.calls as unknown[][]).filter(([line]) => line === 'Shopping list still offline:').length;
-		expect(tries()).toBe(1);
+		// A try is over once the next is set: the queue is written to disk after the log line and before the retry's
+		// timer, so a slow write left the 20 seconds advanced before the timer was there to run (AB#130).
+		const tried = (n: number) =>
+			vi.waitFor(() => {
+				expect(tries()).toBe(n);
+				expect(vi.getTimerCount()).toBe(1);
+			});
+		await tried(1);
 
 		await vi.advanceTimersByTimeAsync(20_000);
-		await vi.waitFor(() => expect(tries()).toBe(2));
+		await tried(2);
 		await vi.advanceTimersByTimeAsync(20_000);
-		await vi.waitFor(() => expect(tries()).toBe(3));
+		await tried(3);
 
 		backend.down = null;
 		await vi.advanceTimersByTimeAsync(20_000);
