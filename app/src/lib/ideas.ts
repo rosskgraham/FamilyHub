@@ -24,6 +24,14 @@ export interface Idea {
 	column: string | null;
 	/** When it last changed state on the board, as an ISO instant. */
 	movedAt: string | null;
+	/** Who's said Me too (AB#117), in the order they did, with their name then. */
+	backers: Backer[];
+}
+
+/** Someone backing someone else's idea. */
+export interface Backer {
+	member: string;
+	name: string;
 }
 
 /** The most an idea can say. */

@@ -37,7 +37,7 @@ function fakeBackend() {
 		/** How often the regulars were asked for. */
 		regularsAsked: 0
 	};
-	const request: BackendRequest = async <T>(method: 'GET' | 'POST', path: string, body?: unknown) => {
+	const request: BackendRequest = async <T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) => {
 		if (backend.down) throw backend.down;
 		if (method === 'GET' && path.startsWith('/lists/shopping/regulars')) {
 			backend.regularsAsked += 1;

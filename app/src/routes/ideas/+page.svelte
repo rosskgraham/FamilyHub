@@ -1,13 +1,17 @@
 <script lang="ts">
 	import Badge from '#lib/components/Badge.svelte';
 	import IdeaForm from '#lib/components/IdeaForm.svelte';
-	import { sentWhen, whereItIs, type IdeaKind } from '#lib/ideas.ts';
+	import MeToo from '#lib/components/MeToo.svelte';
+	import { canBack, sentWhen, whereItIs, type IdeaKind } from '#lib/ideas.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	// The form that's open, for an idea or a bug, or none.
 	let open: IdeaKind | null = $state(null);
+	// The idea whose Me too is open, kept by id so it shows each change as the page reloads.
+	let backing: number | null = $state(null);
+	const backingIdea = $derived(data.ideas.find((i) => i.id === backing) ?? null);
 	const now = $derived(new Date(data.now));
 	// A Member who's left the Household since keeps their name, in their own grey.
 	const ownerOf = (sender: string, name: string) =>
@@ -17,7 +21,10 @@
 {#if open}
 	<IdeaForm kind={open} members={data.members} ideas={data.ideas} {now} onclose={() => (open = null)} />
 {:else}
-	<!-- The Ideas tab (AB#116, mockup A): sending one on the left, and everyone's ideas, newest first. -->
+	{#if backingIdea}
+		<MeToo idea={backingIdea} members={data.members} onclose={() => (backing = null)} />
+	{/if}
+	<!-- The Ideas tab (AB#116, mockup A): sending one on the left, and everyone's ideas, the most wanted first (AB#117). -->
 	<section class="send" aria-labelledby="ideas-title">
 		<h2 id="ideas-title">Ideas</h2>
 		<p>Got an idea for the Hub, or found something that doesn't work?</p>
@@ -43,7 +50,7 @@
 	<section class="list" aria-labelledby="everyone-title">
 		<div class="head">
 			<h2 id="everyone-title">Everyone's ideas</h2>
-			<p>Newest first</p>
+			<p>Most wanted first</p>
 		</div>
 		{#if data.ideas.length === 0}
 			<p class="empty">No ideas yet. Send the first one!</p>
@@ -53,6 +60,7 @@
 					{@const where = whereItIs(idea)}
 					{@const owner = ownerOf(idea.sender, idea.senderName)}
 					{@const removed = idea.cardId !== null && idea.column === 'Removed'}
+					{@const backable = canBack(idea)}
 					<li class:removed>
 						<Badge {owner} size={60} />
 						<div class="words">
@@ -71,6 +79,21 @@
 										{#each [1, 2, 3, 4, 5] as step (step)}<i class:on={step <= where.steps}></i>{/each}
 									</span>
 								{/if}
+							{/if}
+						</div>
+						<!-- Me too: who's backing it, and the button until it's being built. The count stays after. -->
+						<div class="backers">
+							{#if idea.backers.length > 0}
+								<span class="faces">
+									{#each idea.backers as backer (backer.member)}
+										<Badge owner={ownerOf(backer.member, backer.name)} size={40} />
+									{/each}
+								</span>
+							{/if}
+							{#if backable}
+								<button class="me-too" onclick={() => (backing = idea.id)}>Me too · {idea.backers.length}</button>
+							{:else if idea.backers.length > 0}
+								<span class="count" aria-label="{idea.backers.length} want this too">{idea.backers.length}</span>
 							{/if}
 						</div>
 					</li>
@@ -231,6 +254,41 @@
 	.removed .where b {
 		color: var(--dim);
 		font-weight: 600;
+	}
+	.backers {
+		width: 290px;
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 16px;
+	}
+	.faces {
+		display: flex;
+	}
+	/* Overlapping, each ringed in the card's colour. */
+	.faces :global(.badge) {
+		box-shadow: 0 0 0 3px var(--card);
+	}
+	.faces :global(.badge + .badge) {
+		margin-left: -8px;
+	}
+	.me-too {
+		height: 60px;
+		padding: 0 24px;
+		border: 2px solid var(--line);
+		border-radius: 30px;
+		background: var(--card);
+		color: var(--ink);
+		font-size: 24px;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.count {
+		min-width: 24px;
+		font-size: 24px;
+		font-weight: 700;
+		text-align: center;
 	}
 	.steps {
 		display: flex;
