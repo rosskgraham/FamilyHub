@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
 	endOfReview,
+	findPr,
 	logName,
 	prepareReviewWorktree,
 	readReviewerRun,
@@ -64,27 +65,6 @@ function run(command, args, { cwd, quiet } = {}) {
 
 const board = (...args) => run('node', [join(here, 'board.mjs'), ...args]);
 
-function findPr(id, given) {
-	if (given) return JSON.parse(run('gh', ['pr', 'view', given, '--repo', REPO, '--json', 'number,headRefOid,state']));
-	const prs = JSON.parse(
-		run('gh', [
-			'pr',
-			'list',
-			'--repo',
-			REPO,
-			'--state',
-			'open',
-			'--search',
-			`AB#${id}`,
-			'--json',
-			'number,headRefOid,state'
-		])
-	);
-	if (prs.length !== 1)
-		throw new Error(`Found ${prs.length} open PRs mentioning AB#${id}. Say which with --pr <number>.`);
-	return prs[0];
-}
-
 const reviewState = (sha) =>
 	JSON.parse(run('gh', ['api', `repos/${REPO}/commits/${sha}/status`])).statuses.find(
 		(s) => s.context === 'story-review'
@@ -96,15 +76,21 @@ if (!/^\d+$/.test(id ?? '') || (flag && flag !== '--pr')) {
 	process.exit(1);
 }
 
-const pr = findPr(id, prArg);
-if (pr.state && pr.state !== 'OPEN') throw new Error(`PR #${pr.number} is ${pr.state}.`);
-const sha = pr.headRefOid;
-const root = resolve(run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), '..');
-const worktree = reviewWorktreePath(root, pr.number, sha);
-const logs = join(root, '.claude', 'worktrees', 'review-logs');
-mkdirSync(logs, { recursive: true });
-
-board('status', sha, 'pending', `Independent review of AB#${id} running`);
+// Anything that stops it starting (a PR that isn't open, no open PR or several) is one line, not a stack trace, and
+// leaves story-review as it was.
+let pr, sha, root, worktree, logs;
+try {
+	pr = findPr(id, prArg, (args) => JSON.parse(run('gh', args)));
+	sha = pr.headRefOid;
+	root = resolve(run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), '..');
+	worktree = reviewWorktreePath(root, pr.number, sha);
+	logs = join(root, '.claude', 'worktrees', 'review-logs');
+	mkdirSync(logs, { recursive: true });
+	board('status', sha, 'pending', `Independent review of AB#${id} running`);
+} catch (e) {
+	console.error(e.message);
+	process.exit(1);
+}
 console.log(`Reviewing AB#${id}: PR #${pr.number} at ${sha.slice(0, 7)}, in ${worktree}`);
 
 try {

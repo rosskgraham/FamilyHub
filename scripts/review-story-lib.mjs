@@ -1,10 +1,34 @@
-// The parts of scripts/review-story.mjs that can be tested without starting a reviewer: what it may do, how it's
-// started, what a failed run reports, its worktree, and what it does with story-review at the end. Tested by
-// review-story-lib.test.mjs: `node --test 'scripts/**/*.test.mjs'`.
+// The parts of scripts/review-story.mjs that can be tested without starting a reviewer: which PR it reviews, what it may
+// do, how it's started, what a failed run reports, its worktree, and what it does with story-review at the end. Tested
+// by review-story-lib.test.mjs: `node --test 'scripts/**/*.test.mjs'`.
 
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+
+const REPO = 'rosskgraham/FamilyHub';
+const PR_FIELDS = 'number,headRefOid,state';
+
+/**
+ * The PR to review: the one given, or the one open PR that mentions the card. Refuses, with a one-line message, a PR
+ * that isn't open, no open PR, or several, so nothing starts and no status is set.
+ *
+ * @param {string} id the card
+ * @param {string} [given] the PR number from --pr
+ * @param {(args: string[]) => any} gh runs gh with these arguments and returns its JSON output, parsed
+ */
+export function findPr(id, given, gh) {
+	let pr;
+	if (given) pr = gh(['pr', 'view', given, '--repo', REPO, '--json', PR_FIELDS]);
+	else {
+		const prs = gh(['pr', 'list', '--repo', REPO, '--state', 'open', '--search', `AB#${id}`, '--json', PR_FIELDS]);
+		if (prs.length !== 1)
+			throw new Error(`Found ${prs.length} open PRs mentioning AB#${id}. Say which with --pr <number>.`);
+		pr = prs[0];
+	}
+	if (pr.state && pr.state !== 'OPEN') throw new Error(`PR #${pr.number} is ${pr.state}.`);
+	return pr;
+}
 
 // The reviewer may run board.mjs from the worktree's root, or from a folder or two down (backend/, app/src), as it
 // often cd's into one to run the tests.

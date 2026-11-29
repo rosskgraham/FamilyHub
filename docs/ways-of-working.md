@@ -152,13 +152,19 @@ updated with `node scripts/card-dev.mjs --main`, and the card's is stopped befor
 ## scripts/board.mjs
 
 ```
-node scripts/board.mjs show <id>                 the card: fields, links and discussion
+node scripts/board.mjs show <id>                 the card: fields, links, comments
 node scripts/board.mjs next <column> [type]      cards in a column, top priority first
-node scripts/board.mjs move <id> <column>        Idea, Refined, Active, In review or Done
-node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card
-node scripts/board.mjs attach <id> <file> [caption]  attaches a screenshot and shows it in a comment
+node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done, if its board has it
+node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
+node scripts/board.mjs set <id> <title|description|acceptance> < value.html
+                                                 replaces a field with HTML (or text) from stdin
+node scripts/board.mjs create <type> <title> [parent id] < description.html
+                                                 a new card in Idea, as a child of the parent
+node scripts/board.mjs attach <id> <file> [caption]
+                                                 attaches a screenshot to the card and shows it in a comment
 node scripts/board.mjs columns [board]           each board's columns and their rules
 node scripts/board.mjs status <commit> <success|failure|pending> <description>
+                                                 the story-review status on the commit that was reviewed
 ```
 
 It needs the Azure CLI with the `azure-devops` extension, signed in, and `gh`. `attach` also needs a personal access
