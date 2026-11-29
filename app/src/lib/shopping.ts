@@ -32,6 +32,22 @@ export function matchName(text: string): string {
 		.trimEnd();
 }
 
+/** The most items the Hub adds in one go: a meal's ingredients, all of them (AB#100). */
+export const MOST_ADDED_AT_ONCE = 50;
+
+/**
+ * Whether a name is already on the Shopping list (AB#100, and the Regulars panel's planned ingredients, AB#107): an item
+ * still to get whose matchName is the same, so " Onions." is on a list with "onions". Give it the list as the Hub has it,
+ * which includes adds still waiting to be sent. Items ticked off don't count, as they've been bought.
+ */
+export function onTheList(items: readonly { text: string; tickedOff: boolean }[]): (name: string) => boolean {
+	const toGet = new Set(items.filter((i) => !i.tickedOff).map((i) => matchName(i.text)));
+	return (name) => {
+		const key = matchName(name);
+		return key !== '' && toGet.has(key);
+	};
+}
+
 /** What an item is sorted by: its matchName, without accents or anything before its first letter or digit. */
 function sortKey(text: string): string {
 	return matchName(text)

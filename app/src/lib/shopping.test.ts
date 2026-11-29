@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inShoppingOrder, matchName } from './shopping.ts';
+import { inShoppingOrder, matchName, onTheList } from './shopping.ts';
 
 describe('matchName', () => {
 	it('matches names as the backend does: lowercase, trimmed, runs of spaces collapsed, trailing punctuation off', () => {
@@ -11,6 +11,35 @@ describe('matchName', () => {
 	it('keeps plurals apart, and a name that’s all punctuation matches nothing', () => {
 		expect(matchName('apple')).not.toBe(matchName('apples'));
 		expect(matchName('...')).toBe('');
+	});
+});
+
+describe('onTheList', () => {
+	const item = (text: string, tickedOff = false) => ({ text, tickedOff });
+
+	it('says a name is on the list when an item still to get matches it with matchName (AB#100)', () => {
+		const listed = onTheList([item('onions'), item('Milk'), item('Cheddar')]);
+		expect([' Onions.', 'MILK', 'cheddar!', 'garlic'].map(listed)).toEqual([true, true, true, false]);
+	});
+
+	it('leaves out items ticked off there, as they’ve been bought', () => {
+		const listed = onTheList([item('Milk', true), item('Eggs')]);
+		expect(listed('milk')).toBe(false);
+		expect(listed('eggs')).toBe(true);
+	});
+
+	it('counts a name that’s ticked off once and on the list to get again', () => {
+		expect(onTheList([item('Milk', true), item('milk')])('Milk')).toBe(true);
+	});
+
+	it('keeps plurals apart, and a name that’s all punctuation is never on the list', () => {
+		const listed = onTheList([item('apple'), item('...')]);
+		expect(listed('apples')).toBe(false);
+		expect(listed('!')).toBe(false);
+	});
+
+	it('finds nothing on an empty list', () => {
+		expect(onTheList([])('milk')).toBe(false);
 	});
 });
 

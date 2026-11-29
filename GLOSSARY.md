@@ -144,6 +144,10 @@ _Avoid_: Sort order, aisle order, layout
 The Shopping items the Household buys most often and most recently, offered to add in a few taps instead of typed. Worked out from the last 12 weeks of what was ticked off, leaving out what's already on the list. Anyone can mark one Don't suggest, which holds until that item is added again.
 _Avoid_: Favourites, recent items, staples, usuals
 
+**On the list**:
+A name that matches a Shopping item still to get, ignoring case, spacing and trailing punctuation as the backend does. Adds still waiting to be sent count; items ticked off don't, as they've been bought. An ingredient on the list can't be ticked to add again.
+_Avoid_: Already added, duplicate, in the basket
+
 ### Meals
 
 **Meal**:

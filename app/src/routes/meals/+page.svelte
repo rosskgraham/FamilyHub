@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IngredientsPanel from '#lib/components/IngredientsPanel.svelte';
 	import MealEditor from '#lib/components/MealEditor.svelte';
 	import MealPicker from '#lib/components/MealPicker.svelte';
 	import { byName, dinnerOn, mealDetail, plannedFrom, weekFrom, type Meal } from '#lib/meals.ts';
@@ -26,9 +27,23 @@
 	// The day whose picker is open.
 	let picking: string | null = $state(null);
 
+	// The planned day whose ingredients are open, to add to Shopping (AB#100).
+	let shoppingFor: { date: string; meal: Meal } | null = $state(null);
+
 	function editMeal(meal: Meal | 'new', forDay?: string) {
 		planFor = forDay;
 		open = meal;
+	}
+
+	// Says how many went on the Shopping list, for a few seconds after the ingredients close.
+	const NOTE_MS = 4000;
+	let addedNote: string | null = $state(null);
+	let noteTimer: ReturnType<typeof setTimeout> | undefined;
+	function added(count: number) {
+		if (count === 0) return;
+		addedNote = `Added ${count} to Shopping`;
+		clearTimeout(noteTimer);
+		noteTimer = setTimeout(() => (addedNote = null), NOTE_MS);
 	}
 </script>
 
@@ -40,14 +55,34 @@
 	<ol>
 		{#each week as day, i (day.date)}
 			{@const dinner = dinnerOn(day.date, data.meals.plan, data.meals.meals)}
-			<li>
-				<button class="day" class:today={i === 0} class:empty={!dinner} onclick={() => (picking = day.date)}>
+			<li class="day" class:today={i === 0} class:empty={!dinner}>
+				<button class="pick" onclick={() => (picking = day.date)}>
 					<span class="when">
 						<span class="label">{day.label}</span>
 						<span class="date">{day.detail}</span>
 					</span>
 					<span class="dinner">{dinner?.name ?? 'Nothing planned'}</span>
 				</button>
+				{#if dinner && dinner.ingredients.length > 0}
+					<button
+						class="basket"
+						aria-label="Add {dinner.name} to Shopping"
+						onclick={() => (shoppingFor = { date: day.date, meal: dinner })}
+					>
+						<svg
+							width="30"
+							height="30"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2.2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+							><path d="M3 9h18l-2 11H5L3 9z" /><path d="M8 9l4-6 4 6" /><path d="M12 13v4M9 13v4M15 13v4" /></svg
+						>
+					</button>
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -113,8 +148,39 @@
 		meal={open === 'new' ? null : open}
 		plannedFor={open === 'new' ? null : plannedFrom(data.meals.plan, open.id, data.today)}
 		{planFor}
+		shopping={data.shopping}
+		onadded={added}
 		onclose={() => (open = null)}
 	/>
+{/if}
+
+{#if shoppingFor}
+	<IngredientsPanel
+		name={shoppingFor.meal.name}
+		ingredients={shoppingFor.meal.ingredients}
+		date={shoppingFor.date}
+		shopping={data.shopping}
+		onclose={(count) => {
+			shoppingFor = null;
+			added(count);
+		}}
+	/>
+{/if}
+
+{#if addedNote}
+	<p class="added" role="status">
+		<svg
+			width="28"
+			height="28"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="3"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg
+		>{addedNote}
+	</p>
 {/if}
 
 <style>
@@ -142,24 +208,47 @@
 		flex-direction: column;
 		gap: 10px;
 	}
-	ol li {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-	}
+	/* A planned day with ingredients has a basket at its right end; the rest of it opens the picker (AB#100). */
 	.day {
 		flex: 1;
-		min-width: 0;
+		min-height: 0;
 		box-sizing: border-box;
-		padding: 0 22px;
+		padding-right: 10px;
 		border-radius: 18px;
 		border: 3px solid transparent;
 		background: var(--soft);
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.pick {
+		flex: 1;
+		min-width: 0;
+		align-self: stretch;
+		box-sizing: border-box;
+		padding: 0 12px 0 22px;
+		border: 0;
+		background: transparent;
 		color: var(--ink);
 		display: flex;
 		align-items: center;
 		gap: 20px;
 		text-align: left;
+	}
+	.basket {
+		width: 60px;
+		height: 60px;
+		flex: none;
+		border: 0;
+		border-radius: 30px;
+		background: var(--card);
+		color: var(--ink);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.today .basket {
+		background: var(--soft);
 	}
 	.day.empty {
 		border: 2px dashed var(--line);
@@ -300,7 +389,27 @@
 		font-size: 20px;
 		color: var(--dim);
 	}
-	.empty {
+	.added {
+		position: fixed;
+		left: 50%;
+		bottom: 128px;
+		z-index: 7;
+		transform: translateX(-50%);
+		height: 72px;
+		box-sizing: border-box;
+		margin: 0;
+		padding: 0 32px;
+		border-radius: 36px;
+		background: var(--ink);
+		color: var(--on-ink);
+		font-size: 28px;
+		font-weight: 600;
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+	}
+	p.empty {
 		flex: 1;
 		margin: 0;
 		display: flex;
