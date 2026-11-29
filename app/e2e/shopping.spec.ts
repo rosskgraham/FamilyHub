@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { NO_NEST_URL, NOW } from '../playwright.config.ts';
 
 // The Shopping list A–Z, and a new item flashing in its place (AB#124). The first test reads the sample list the
@@ -9,6 +9,8 @@ const row = (page: Page, text: string) => rows(page).filter({ hasText: text });
 const flashing = (page: Page) => page.locator('section.shopping li.flash');
 const texts = (page: Page) => page.locator('section.shopping li .text').allInnerTexts();
 const unique = () => Math.random().toString(36).slice(2, 7);
+// Only a test's own items, named with its unique() tag: the same test repeated on another worker adds to the same list.
+const ours = (items: Locator, tag: string) => items.filter({ hasText: tag });
 
 test('the sample list is A–Z, still to get first, ticked off after, and nothing flashes when it loads', async ({
 	page
@@ -84,16 +86,20 @@ test.describe('on a Hub whose list changes', () => {
 		await page.clock.runFor(60_000);
 
 		await expect(row(page, name)).toHaveClass(/flash/);
-		await expect(flashing(page)).toHaveCount(1);
-		await expect(row(page, name)).toBeInViewport({ ratio: 1 });
+		await expect(ours(flashing(page), tag)).toHaveCount(1);
+		// All but a pixel's sliver: the columns sit at fractional offsets, and Chromium scrolls by whole pixels (AB#130).
+		await expect(row(page, name)).toBeInViewport({ ratio: 0.99 });
 		expect(await page.locator('section.shopping ul').evaluate((ul) => ul.scrollLeft)).toBeGreaterThan(0);
 
 		await page.clock.runFor(2_100);
 		await expect(flashing(page)).toHaveCount(0);
 
-		// The next check finds the same list, so nothing flashes again; nor when the page loads afresh.
+		// The next check finds the same list, so nothing flashes again; nor when the page loads afresh. Touched first, as
+		// two minutes untouched would take the Hub back to the Today view, racing the reload (AB#130).
+		await page.getByRole('heading', { name: 'Shopping' }).click();
 		await page.clock.runFor(60_000);
-		await expect(flashing(page)).toHaveCount(0);
+		await expect(page).toHaveURL(/\/shopping$/);
+		await expect(ours(flashing(page), tag)).toHaveCount(0);
 		await page.reload({ waitUntil: 'networkidle' });
 		await expect(row(page, name)).toHaveCount(1);
 		await expect(flashing(page)).toHaveCount(0);
