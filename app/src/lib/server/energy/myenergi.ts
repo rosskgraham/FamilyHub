@@ -2,9 +2,9 @@
 // Everything myenergi-specific is in this file, so when the API changes this is the one place to fix.
 import { createHash, randomBytes } from 'node:crypto';
 import type { CarState, HalfHourUse, Live } from '#lib/energy.ts';
+import { timedFetch } from '../timed-fetch.ts';
 
 const DIRECTOR = 'https://director.myenergi.net';
-const TIMEOUT_MS = 10_000;
 const JOULES_PER_KWH = 3_600_000;
 const HALF_HOUR_MS = 30 * 60_000;
 
@@ -133,11 +133,11 @@ export class Myenergi {
 	}
 
 	async #fetch(base: string, path: string): Promise<Response> {
-		const first = await fetch(base + path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+		const first = await timedFetch(base + path);
 		if (first.status !== 401) return first;
 		const challenge = first.headers.get('www-authenticate') ?? '';
 		const authorization = digest(challenge, this.#serial, this.#apiKey, 'GET', path, randomBytes(8).toString('hex'));
-		return fetch(base + path, { headers: { authorization }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+		return timedFetch(base + path, { headers: { authorization } });
 	}
 }
 
