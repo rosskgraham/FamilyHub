@@ -102,8 +102,8 @@ const peeking = (page: Page) =>
 test('when there’s more below, part of the next row shows, so it’s clear the panel scrolls', async ({ page }) => {
 	await openRegulars(page);
 	// The sample plan's 18 ingredients and 20 regulars.
-	expect(await peeking(page)).toBeGreaterThan(0.25);
-	expect(await peeking(page)).toBeLessThan(0.75);
+	expect(await peeking(page)).toBeGreaterThan(0.2);
+	expect(await peeking(page)).toBeLessThan(0.5);
 
 	const planned = Array.from({ length: 30 }, (_, i) => ({ name: `ingredient ${i + 1}`, for: 'Tonight · Big dinner' }));
 	await page.route('/api/shopping/regulars', (route) =>
@@ -112,8 +112,8 @@ test('when there’s more below, part of the next row shows, so it’s clear the
 	await page.getByRole('button', { name: 'Cancel' }).click();
 	await page.getByRole('button', { name: 'Regulars' }).click();
 	await expect(plannedList(page).getByRole('button')).toHaveCount(30);
-	expect(await peeking(page)).toBeGreaterThan(0.25);
-	expect(await peeking(page)).toBeLessThan(0.75);
+	expect(await peeking(page)).toBeGreaterThan(0.2);
+	expect(await peeking(page)).toBeLessThan(0.5);
 	await expect(page.getByRole('button', { name: 'Add to Shopping' })).toBeInViewport();
 });
 

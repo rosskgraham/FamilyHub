@@ -32,7 +32,7 @@
 	});
 
 	/**
-	 * Ends the scrolling groups halfway down a row when there's more below, so it's clear the panel scrolls (AB#107). The
+	 * Ends the scrolling groups a third of the way down a row, above its words, when there's more below, so it's clear the panel scrolls (AB#107). The
 	 * space it leaves goes above the buttons. Fitted again when the panel changes size or what it offers changes.
 	 */
 	function peek(groups: HTMLElement, offered: Suggestions) {
@@ -42,11 +42,11 @@
 			const available = groups.clientHeight;
 			if (groups.scrollHeight <= available) return;
 			const top = groups.getBoundingClientRect().top - groups.scrollTop;
-			const middles = [...groups.querySelectorAll('li')].map((li) => {
+			const cuts = [...groups.querySelectorAll('li')].map((li) => {
 				const tile = li.getBoundingClientRect();
-				return tile.top - top + tile.height / 2;
+				return tile.top - top + tile.height * 0.3;
 			});
-			const cut = middles.filter((middle) => middle <= available).at(-1);
+			const cut = cuts.filter((at) => at <= available).at(-1);
 			if (cut !== undefined) groups.style.maxHeight = `${cut}px`;
 		};
 		const observer = new ResizeObserver(fit);
