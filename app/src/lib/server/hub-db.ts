@@ -61,6 +61,20 @@ export const MIGRATIONS = [
 		value INTEGER NOT NULL,
 		at TEXT NOT NULL,
 		PRIMARY KEY (day, member)
+	);`,
+	// Ideas and bugs sent from the Ideas tab (AB#116): who sent it, and once the backend has put it on the board, its
+	// card's id, the column it's in and when it moved there. Each is deleted a while after it's done or removed.
+	`CREATE TABLE ideas (
+		id INTEGER PRIMARY KEY,
+		sender TEXT NOT NULL,
+		sender_name TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		part TEXT,
+		text TEXT NOT NULL,
+		at TEXT NOT NULL,
+		card_id INTEGER UNIQUE,
+		board_column TEXT,
+		moved_at TEXT
 	);`
 ];
 
