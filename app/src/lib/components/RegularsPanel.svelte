@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { sendChange } from '#lib/quick-action.ts';
-	import type { Regulars } from '#lib/shopping.ts';
+	import type { Suggestions } from '#lib/shopping.ts';
 
 	let {
 		onclose
@@ -12,7 +12,9 @@
 
 	const LONG_PRESS_MS = 600;
 
-	let regulars: Regulars | null = $state(null);
+	let regulars: Suggestions | null = $state(null);
+	const planned = $derived(regulars?.planned ?? []);
+	const nothing = $derived(regulars !== null && regulars.names.length === 0 && planned.length === 0);
 	let ticked: string[] = $state([]);
 	let stopping: string | null = $state(null);
 	let problem: string | null = $state(null);
@@ -24,7 +26,7 @@
 			if (!response.ok) throw new Error(`${response.status}`);
 			regulars = await response.json();
 		} catch {
-			regulars = { names: [], offline: true };
+			regulars = { planned: [], names: [], offline: true };
 			problem = 'Couldn’t reach the Hub. Try again.';
 		}
 	});
@@ -38,7 +40,8 @@
 	}
 
 	async function add() {
-		const names = regulars?.names.filter((n) => ticked.includes(n)) ?? [];
+		// In the order the panel shows them: planned meals' ingredients, then the regulars.
+		const names = [...planned.map((p) => p.name), ...(regulars?.names ?? [])].filter((n) => ticked.includes(n));
 		if (names.length === 0) return;
 		sending = true;
 		problem = await sendChange('/api/shopping/regulars', { action: 'add', names });
@@ -70,6 +73,42 @@
 	}
 </script>
 
+{#snippet mark(on: boolean)}
+	<span class="mark">
+		{#if on}
+			<svg
+				width="26"
+				height="26"
+				viewBox="0 0 24 24"
+				fill="none"
+				style="stroke: var(--on-ink)"
+				stroke-width="3"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg
+			>
+		{/if}
+	</span>
+{/snippet}
+
+<!-- A regular: tap to tick, or a long press to stop suggesting it. -->
+{#snippet regular(name: string)}
+	{@const on = ticked.includes(name)}
+	<button
+		class="tile"
+		class:on
+		aria-pressed={on}
+		onclick={() => toggle(name)}
+		onpointerdown={() => pressStart(name)}
+		onpointerup={pressEnd}
+		onpointerleave={pressEnd}
+		onpointercancel={pressEnd}
+	>
+		{@render mark(on)}
+		<span class="name">{name}</span>
+	</button>
+{/snippet}
+
 <div class="backdrop" role="presentation">
 	<div class="panel" role="dialog" aria-modal="true" aria-labelledby="regulars-title">
 		<div class="head">
@@ -85,46 +124,44 @@
 
 		{#if regulars === null}
 			<div class="empty" aria-busy="true"></div>
-		{:else if regulars.names.length === 0}
+		{:else if nothing}
 			<div class="empty">
 				<p class="big">Nothing to suggest yet</p>
 				<p>Regulars show here once things on the list have been bought and ticked off.</p>
 			</div>
-		{:else}
-			<ul class="grid">
+		{:else if planned.length === 0}
+			<ul class="grid" aria-label="Regulars">
 				{#each regulars.names as name (name)}
-					{@const on = ticked.includes(name)}
-					<li>
-						<button
-							class="tile"
-							class:on
-							aria-pressed={on}
-							onclick={() => toggle(name)}
-							onpointerdown={() => pressStart(name)}
-							onpointerup={pressEnd}
-							onpointerleave={pressEnd}
-							onpointercancel={pressEnd}
-						>
-							<span class="mark">
-								{#if on}
-									<svg
-										width="26"
-										height="26"
-										viewBox="0 0 24 24"
-										fill="none"
-										style="stroke: var(--on-ink)"
-										stroke-width="3"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg
-									>
-								{/if}
-							</span>
-							<span class="name">{name}</span>
-						</button>
-					</li>
+					<li>{@render regular(name)}</li>
 				{/each}
 			</ul>
+		{:else}
+			<!-- Planned meals' ingredients first, all of them, so the panel scrolls; the regulars stay at up to 24 (AB#107). -->
+			<div class="groups">
+				<h3 id="planned-title">For planned meals</h3>
+				<ul class="grid grouped" aria-labelledby="planned-title">
+					{#each planned as ingredient (ingredient.name)}
+						{@const on = ticked.includes(ingredient.name)}
+						<li>
+							<button class="tile" class:on aria-pressed={on} onclick={() => toggle(ingredient.name)}>
+								{@render mark(on)}
+								<span class="words">
+									<span class="name">{ingredient.name}</span>
+									<span class="for">{ingredient.for}</span>
+								</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+				{#if regulars.names.length > 0}
+					<h3 id="regulars-group">Regulars</h3>
+					<ul class="grid grouped" aria-labelledby="regulars-group">
+						{#each regulars.names as name (name)}
+							<li>{@render regular(name)}</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
 		{/if}
 
 		<div class="foot">
@@ -220,6 +257,42 @@
 	li {
 		min-width: 0;
 		display: flex;
+	}
+
+	/* With planned meals' ingredients, two groups that scroll, their tiles the height board C gives them. */
+	.groups {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	h3 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--dim);
+	}
+	.grid.grouped {
+		flex: none;
+		grid-template-rows: none;
+		grid-auto-rows: 104px;
+	}
+	.words {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.for {
+		font-size: 20px;
+		color: var(--dim);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.tile {
 		flex: 1;
