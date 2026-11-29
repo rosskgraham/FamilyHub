@@ -3,7 +3,8 @@ import { NOW } from '../playwright.config.ts';
 
 test('two minutes untouched, the Hub goes back to the Today view', async ({ page }) => {
 	await page.clock.install({ time: new Date(NOW) });
-	await page.goto('/week');
+	// Once the page has started, as its two minutes count from then: the clock mustn't run ahead of it (AB#130).
+	await page.goto('/week', { waitUntil: 'networkidle' });
 
 	await page.clock.fastForward('01:50');
 	await expect(page).toHaveURL(/\/week$/);
