@@ -11,6 +11,20 @@ body {
 	font-family: var(--font);
 }
 
+/* Nothing on the Hub can be selected: a long press on its touch screen would otherwise select a word and show
+   Chromium's Copy menu (AB#74). Text fields still can, so typing and the caret work. The page also prevents the
+   context menu, in +layout.svelte. */
+* {
+	-webkit-user-select: none;
+	user-select: none;
+}
+input,
+textarea,
+[contenteditable] {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 button {
 	font-family: inherit;
 	color: inherit;
