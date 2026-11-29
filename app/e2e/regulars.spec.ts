@@ -86,6 +86,37 @@ test('the planned meals’ ingredients not on the list come first, by day, each 
 		await expect(regularsList(page).getByRole('button', { name, exact: true })).toHaveCount(0);
 });
 
+/**
+ * How much of the row cut by the bottom of the panel's scrolling groups shows, as a share of its height: 0 when the
+ * bottom falls between rows, so nothing hints there's more below.
+ */
+const peeking = (page: Page) =>
+	page.locator('.groups').evaluate((groups) => {
+		const bottom = groups.getBoundingClientRect().bottom;
+		const cut = [...groups.querySelectorAll('li')]
+			.map((li) => li.getBoundingClientRect())
+			.find((tile) => tile.top < bottom && tile.bottom > bottom);
+		return cut ? (bottom - cut.top) / cut.height : 0;
+	});
+
+test('when there’s more below, part of the next row shows, so it’s clear the panel scrolls', async ({ page }) => {
+	await openRegulars(page);
+	// The sample plan's 18 ingredients and 20 regulars.
+	expect(await peeking(page)).toBeGreaterThan(0.25);
+	expect(await peeking(page)).toBeLessThan(0.75);
+
+	const planned = Array.from({ length: 30 }, (_, i) => ({ name: `ingredient ${i + 1}`, for: 'Tonight · Big dinner' }));
+	await page.route('/api/shopping/regulars', (route) =>
+		route.fulfill({ json: { planned, names: ['Bread'], offline: false } })
+	);
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: 'Regulars' }).click();
+	await expect(plannedList(page).getByRole('button')).toHaveCount(30);
+	expect(await peeking(page)).toBeGreaterThan(0.25);
+	expect(await peeking(page)).toBeLessThan(0.75);
+	await expect(page.getByRole('button', { name: 'Add to Shopping' })).toBeInViewport();
+});
+
 test('every planned ingredient shows, the panel scrolls, and the regulars stay at 24', async ({ page }) => {
 	const planned = Array.from({ length: 30 }, (_, i) => ({ name: `ingredient ${i + 1}`, for: 'Tonight · Big dinner' }));
 	const names = Array.from({ length: 24 }, (_, i) => (i === 0 ? 'Bread' : `Regular ${i + 1}`));
