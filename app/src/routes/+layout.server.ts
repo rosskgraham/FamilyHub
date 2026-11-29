@@ -23,7 +23,7 @@ export const load: LayoutServerLoad = async ({ url }) => {
 		readClockFormat(),
 		readThemeChoice(),
 		readSleepHours(),
-		// `?attention=sign-in`, `offline` or `warm` shows a sample Needs attention list, with sample data only.
+		// `?attention=sign-in`, `offline`, `drops` or `warm` shows a sample Needs attention list, with sample data only.
 		loadAttention(url.searchParams.get('attention'))
 	]);
 	// `?theme=evening` or `?theme=day` shows that theme whatever the time, to try it on the PC.

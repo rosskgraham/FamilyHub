@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { attentionItems, type Signals } from './attention.ts';
+import { createDropLog } from './drops.ts';
 import { SignInNeeded } from './google/errors.ts';
+import { TimedOut } from './timed-fetch.ts';
 import type { SourceHealth } from './sync.ts';
 
 const NOW = new Date('2026-10-28T08:15:00Z');
@@ -21,6 +23,7 @@ const signals = (more: Partial<Signals>): Signals => ({
 	googleSignInEnded: null,
 	temperature: null,
 	backupAge: true,
+	drops: null,
 	...more
 });
 
@@ -147,5 +150,50 @@ describe('attentionItems', () => {
 			})
 		);
 		expect(items.map((i) => i.kind)).toEqual(['source:Octopus', 'source:Weather', 'temperature']);
+	});
+
+	describe('internet drops (AB#72)', () => {
+		const drops = (count: number, since = ago(0.75)) => ({ count, since });
+
+		it('flags 2 or more drops in the last hour in amber, saying how many, since the first of the run', () => {
+			const items = attentionItems(signals({ sources: [fine('Calendar'), fine('Weather')], drops: drops(3) }));
+			expect(items).toEqual([
+				{
+					kind: 'internet-drops',
+					level: 'amber',
+					what: 'The internet keeps dropping',
+					means: '3 short drops. The screen may be a minute or two behind.',
+					todo: 'Check the network cable and the router. On the Pi, check Energy-Efficient Ethernet is off: ethtool --show-eee eth0.',
+					since: ago(0.75)
+				}
+			]);
+		});
+
+		it('leaves a single drop alone, or none in the last hour', () => {
+			expect(attentionItems(signals({ drops: drops(1) }))).toEqual([]);
+			expect(attentionItems(signals({ drops: null }))).toEqual([]);
+		});
+
+		it('hides while “Can’t reach the internet” shows, so one problem is never two items', () => {
+			const items = attentionItems(
+				signals({ sources: [failing('Calendar', ago(1.2)), failing('Weather', ago(1.5))], drops: drops(4) })
+			);
+			expect(items.map((i) => i.kind)).toEqual(['internet']);
+		});
+
+		it('goes away by itself an hour after the last drop', () => {
+			const log = createDropLog();
+			const dropAt = (ms: number) =>
+				['Calendar', 'Weather', 'Nest'].forEach((source) => log.failed(source, new TimedOut(false, 10_000, null), ms));
+			const first = NOW.getTime() - 0.5 * HOUR;
+			dropAt(first);
+			dropAt(NOW.getTime());
+			const at = (ms: number) => attentionItems(signals({ now: new Date(ms), drops: log.recent(ms) }));
+			expect(at(NOW.getTime()).map((i) => [i.kind, i.since])).toEqual([
+				['internet-drops', new Date(first).toISOString()]
+			]);
+			expect(at(NOW.getTime() + HOUR - 1000).map((i) => i.kind)).toEqual(['internet-drops']);
+			expect(at(NOW.getTime() + HOUR + 1000)).toEqual([]);
+		});
 	});
 });
