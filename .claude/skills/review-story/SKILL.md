@@ -60,13 +60,14 @@ not worth holding the merge).
 **Approve** only if every criterion is met or acceptably unverified, and nothing is blocking. Otherwise **request
 changes**.
 
-1. A **Review** comment on the card, as HTML on stdin to `node scripts/board.mjs comment <id>`:
-   the verdict and the commit reviewed; a table of each criterion with met / not met / unverified and why; findings
-   with file and line, blocking first; the commands you ran and their results.
-2. The same on the PR, in Markdown: `gh pr comment <pr> --body-file -` with the text on stdin.
-3. The status, on the commit you reviewed (from `git rev-parse HEAD`), never looked up again from the PR:
+1. The status first, so a run cut off after it still leaves the verdict where the merge sees it. On the commit you
+   reviewed (from `git rev-parse HEAD`), never looked up again from the PR:
    `node scripts/board.mjs status <commit> success "Approved: <one line>"`, or
    `node scripts/board.mjs status <commit> failure "Changes requested: <one line>"`.
+2. A **Review** comment on the card, as HTML on stdin to `node scripts/board.mjs comment <id>`:
+   the verdict and the commit reviewed; a table of each criterion with met / not met / unverified and why; findings
+   with file and line, blocking first; the commands you ran and their results.
+3. The same on the PR, in Markdown: `gh pr comment <pr> --body-file -` with the text on stdin.
 4. If you requested changes: `node scripts/board.mjs move <id> Active`.
 
 End with the verdict in two or three lines. Never edit, commit, push or merge anything.

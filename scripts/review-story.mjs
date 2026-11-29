@@ -5,14 +5,22 @@
 //   node scripts/review-story.mjs <id> [--pr <number>]
 //
 // It takes only the card's number, on purpose: the session that wrote the code can't brief the reviewer. The reviewer
-// can read and run tests but not edit, commit or push. It posts its own verdict; if it doesn't finish, this marks the
-// story-review status red. Reviews run only when Ross asks for one. What it allows the reviewer, and what it reports
-// when the reviewer fails, are in review-story-lib.mjs.
+// can read and run tests but not edit, commit or push. It posts its own verdict; if it doesn't set the story-review
+// status, this marks it red, but it never overwrites a verdict, nor sets red when it can't read the status. Reviews run
+// only when Ross asks for one. What it allows the reviewer, what it reports when the reviewer fails, how it makes the
+// worktree and what it does with the status at the end are in review-story-lib.mjs.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { logName, readReviewerRun, reviewerArgs } from './review-story-lib.mjs';
+import {
+	endOfReview,
+	logName,
+	prepareReviewWorktree,
+	readReviewerRun,
+	reviewerArgs,
+	reviewWorktreePath
+} from './review-story-lib.mjs';
 
 const REPO = 'rosskgraham/FamilyHub';
 const windows = process.platform === 'win32';
@@ -92,22 +100,18 @@ const pr = findPr(id, prArg);
 if (pr.state && pr.state !== 'OPEN') throw new Error(`PR #${pr.number} is ${pr.state}.`);
 const sha = pr.headRefOid;
 const root = resolve(run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), '..');
-const worktree = join(root, '.claude', 'worktrees', `review-${pr.number}-${sha.slice(0, 7)}`);
+const worktree = reviewWorktreePath(root, pr.number, sha);
 const logs = join(root, '.claude', 'worktrees', 'review-logs');
 mkdirSync(logs, { recursive: true });
 
 board('status', sha, 'pending', `Independent review of AB#${id} running`);
 console.log(`Reviewing AB#${id}: PR #${pr.number} at ${sha.slice(0, 7)}, in ${worktree}`);
 
-let verdict;
 try {
 	run('git', ['fetch', '--quiet', 'origin', `pull/${pr.number}/head`], {
 		cwd: root
 	});
-	if (!existsSync(worktree))
-		run('git', ['worktree', 'add', '--quiet', '--detach', worktree, sha], {
-			cwd: root
-		});
+	prepareReviewWorktree(root, worktree, sha);
 	if (existsSync(join(worktree, 'app', 'package-lock.json'))) {
 		console.log('Installing the app’s packages for the reviewer…');
 		run('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], {
@@ -126,7 +130,6 @@ try {
 		writeFileSync(log, failure);
 		console.error(`\n${failure}\nLog ${log}`);
 	}
-	verdict = reviewState(sha);
 } catch (e) {
 	console.error(e.message);
 } finally {
@@ -136,10 +139,8 @@ try {
 	});
 }
 
-if (verdict === 'success' || verdict === 'failure') {
-	console.log(`story-review: ${verdict === 'success' ? 'approved' : 'changes requested'}.`);
-} else {
-	board('status', sha, 'failure', 'The review did not finish. Run it again.');
-	console.error('The reviewer did not post a verdict, so story-review is red. Run it again.');
-	process.exit(1);
-}
+const end = await endOfReview({ id, pr: pr.number, sha, read: async () => reviewState(sha) });
+if (end.setFailure)
+	board('status', sha, 'failure', 'The review set no verdict. See the card for a Review comment, or run it again.');
+(end.ok ? console.log : console.error)(end.message);
+if (!end.ok) process.exit(1);

@@ -108,21 +108,26 @@ automatically, and `/pickup` hands over without one. When he wants a PR reviewed
 `node scripts/review-story.mjs <id>` (or asks a session to), which runs `/review-story` in a new, headless Claude Code
 session that didn't write the code:
 
-- It starts in a fresh worktree at the PR's latest commit, with no conversation behind it. It gets only the card number;
-  it reads the card and the PR itself. The implementing session can't brief it.
+- It starts in a fresh worktree at the PR's latest commit, with no conversation behind it. The launcher makes it afresh
+  every time, removing whatever a failed run left at its path (and nothing outside `.claude/worktrees/review-*`). It
+  gets only the card number; it reads the card and the PR itself. The implementing session can't brief it.
 - It can read code and run the checks CI runs, but it has no tools to edit files, commit or push. It's not a sandbox:
   running the PR's tests and `scripts/board.mjs` runs the PR's own code, which is reviewed with that in mind.
 - It checks each acceptance criterion against the code and the evidence, re-runs the tests it needs rather than trusting
   the evidence, and looks for bugs.
-- It posts a **Review** comment on the card and the PR: a verdict for each criterion (met, not met or unverified),
-  findings with files and lines, and the commands it ran.
 - It sets the `story-review` status on the commit it reviewed, never on whatever is latest when it finishes: green to
-  approve, red for changes. `Protect main` doesn't require it, so it doesn't block a merge by itself; a red review means
-  don't merge until it's addressed. It's a status rather than an approval because GitHub won't let Ross approve his own
-  PRs.
+  approve, red for changes. It sets the status first, so a run cut off after it still leaves the verdict. `Protect
+  main` doesn't require it, so it doesn't block a merge by itself; a red review means don't merge until it's addressed.
+  It's a status rather than an approval because GitHub won't let Ross approve his own PRs.
+- Then it posts a **Review** comment on the card and the PR: a verdict for each criterion (met, not met or
+  unverified), findings with files and lines, and the commands it ran.
 - It runs with a fixed list of allowed tools (`scripts/review-story-lib.mjs`): Bash for the checks and the board, not
   PowerShell. Its log goes in `.claude/worktrees/review-logs/`. If its run fails without a verdict, the launcher prints
   why (the exit code and the end of its error output), saves that as the log, and marks `story-review` red.
+- The launcher never overwrites a status the reviewer set. If the reviewer set none, it marks it red and says to look
+  for a Review comment on the card first, and set the status from it by hand if there is one. If it can't read the
+  status after 3 tries, it leaves it as it is (pending, from the start of the run) and says to check with
+  `gh pr checks <pr>`.
 
 Ross can also run `/review-story <id>` in a new terminal. Never in the session that wrote the code.
 
