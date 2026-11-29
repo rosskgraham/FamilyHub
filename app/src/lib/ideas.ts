@@ -60,6 +60,16 @@ export function whereItIs(idea: Pick<Idea, 'cardId' | 'column'>): WhereItIs {
 	return { ...(STEPS[idea.column ?? ''] ?? STEPS.Idea!) };
 }
 
+/** Whether Me too can be added or taken back: once an idea's on the board, until it's being built (AB#117). */
+export function canBack(idea: Pick<Idea, 'cardId' | 'column'>): boolean {
+	return idea.cardId !== null && (idea.column === 'Idea' || idea.column === 'Refined');
+}
+
+/** The list's order: the most backed first, then the newest. */
+export function mostWantedFirst(a: Idea, b: Idea): number {
+	return b.backers.length - a.backers.length || b.at.localeCompare(a.at) || b.id - a.id;
+}
+
 /** How many more a Member can send today, in the UK. */
 export function leftToday(ideas: Pick<Idea, 'sender' | 'at'>[], member: string, now: Date): number {
 	const today = dayKey(now);

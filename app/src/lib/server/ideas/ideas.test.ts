@@ -11,12 +11,14 @@ interface Call {
 	body?: unknown;
 }
 
-/** A pretend backend: each POST /ideas makes the next card, and GET /ideas says where each is. */
+/** A pretend backend: each POST /ideas makes the next card, GET /ideas says where each is, and PUT votes keeps the count. */
 function fakeBackend() {
 	const calls: Call[] = [];
 	let up = true;
 	let nextId = 500;
 	const board = new Map<number, { column: string; state_changed_at: string }>();
+	const votes = new Map<number, number>();
+	let gone = false;
 	const request = (async (method: string, path: string, body?: unknown) => {
 		calls.push({ method, path, body });
 		if (!up) throw new BackendRequestFailed('Backend answered 503', 503);
@@ -26,13 +28,22 @@ function fakeBackend() {
 			return { id };
 		}
 		if (method === 'GET' && path === '/ideas') return { ideas: [...board].map(([id, where]) => ({ id, ...where })) };
+		const put = method === 'PUT' && /^\/ideas\/(\d+)\/votes$/.exec(path);
+		if (put) {
+			if (gone) throw new BackendRequestFailed('Backend answered 404', 404);
+			votes.set(Number(put[1]), (body as { count: number }).count);
+			return undefined;
+		}
 		throw new Error(`Unexpected ${method} ${path}`);
 	}) as BackendRequest;
 	return {
 		calls,
 		board,
 		request,
+		votes,
 		posts: () => calls.filter((c) => c.method === 'POST'),
+		puts: () => calls.filter((c) => c.method === 'PUT'),
+		cardGone: () => (gone = true),
 		goDown: () => (up = false),
 		comeBack: () => (up = true)
 	};
@@ -251,5 +262,135 @@ describe('reading where ideas are', () => {
 		backend.comeBack();
 		await hub.tick({ from: '22:00', until: '06:30' });
 		expect(hub.list()).toMatchObject([{ cardId: 501 }]);
+	});
+});
+
+describe('me too', () => {
+	const sam = { member: 'sam', name: 'Sam' };
+	const leo = { member: 'leo', name: 'Leo' };
+
+	/** A Hub with Maya's idea on the board, as card 501, in Idea. */
+	async function withIdea() {
+		const hub = ideas();
+		await hub.send(idea());
+		return { hub, id: hub.list()[0]!.id };
+	}
+
+	it('backs someone else’s idea, keeping who, and sends the new count to the card', async () => {
+		const { hub, id } = await withIdea();
+		expect(await hub.setBacking(id, sam, true)).toBe('done');
+		expect(await hub.setBacking(id, leo, true)).toBe('done');
+		expect(hub.list()[0]?.backers).toEqual([sam, leo]);
+		expect(backend.puts()).toEqual([
+			{ method: 'PUT', path: '/ideas/501/votes', body: { count: 1 } },
+			{ method: 'PUT', path: '/ideas/501/votes', body: { count: 2 } }
+		]);
+	});
+
+	it('takes a Me too back, and sends the count down again', async () => {
+		const { hub, id } = await withIdea();
+		await hub.setBacking(id, sam, true);
+		expect(await hub.setBacking(id, sam, false)).toBe('done');
+		expect(hub.list()[0]?.backers).toEqual([]);
+		expect(backend.votes.get(501)).toBe(0);
+	});
+
+	it('counts each person once, and sends nothing when nothing changed', async () => {
+		const { hub, id } = await withIdea();
+		await hub.setBacking(id, sam, true);
+		await hub.setBacking(id, sam, true);
+		await hub.setBacking(id, leo, false);
+		expect(hub.list()[0]?.backers).toEqual([sam]);
+		expect(backend.puts()).toHaveLength(1);
+	});
+
+	it('won’t let the sender back their own idea', async () => {
+		const { hub, id } = await withIdea();
+		expect(await hub.setBacking(id, { member: 'maya', name: 'Maya' }, true)).toBe('own');
+		expect(hub.list()[0]?.backers).toEqual([]);
+		expect(backend.puts()).toEqual([]);
+	});
+
+	it('stops once an idea is being built, keeping who backed it', async () => {
+		const { hub, id } = await withIdea();
+		await hub.setBacking(id, sam, true);
+		backend.board.set(501, { column: 'Active', state_changed_at: '2026-10-28T09:00:00Z' });
+		await hub.check();
+		expect(await hub.setBacking(id, leo, true)).toBe('closed');
+		expect(await hub.setBacking(id, sam, false)).toBe('closed');
+		expect(hub.list()[0]?.backers).toEqual([sam]);
+	});
+
+	it('can be added in Planned, but not before an idea has reached the board', async () => {
+		const { hub, id } = await withIdea();
+		backend.board.set(501, { column: 'Refined', state_changed_at: '2026-10-28T09:00:00Z' });
+		await hub.check();
+		expect(await hub.setBacking(id, sam, true)).toBe('done');
+
+		backend.goDown();
+		await hub.send(idea({ text: 'not sent yet' }));
+		const waiting = hub.list().find((i) => i.cardId === null)!;
+		expect(await hub.setBacking(waiting.id, sam, true)).toBe('closed');
+	});
+
+	it('says so for an idea that isn’t there', async () => {
+		const { hub } = await withIdea();
+		expect(await hub.setBacking(999, sam, true)).toBe('unknown');
+	});
+
+	it('lists the most backed first, then the newest', async () => {
+		const hub = ideas();
+		await hub.send(idea({ text: 'first' }));
+		now = new Date('2026-10-28T08:20:00Z');
+		await hub.send(idea({ text: 'second' }));
+		const first = hub.list().find((i) => i.text === 'first')!;
+		await hub.setBacking(first.id, sam, true);
+		expect(hub.list().map((i) => i.text)).toEqual(['first', 'second']);
+	});
+
+	it('keeps the count while the backend is down, and sends only the latest once it’s back', async () => {
+		const { hub, id } = await withIdea();
+		backend.goDown();
+		expect(await hub.setBacking(id, sam, true)).toBe('done');
+		expect(await hub.setBacking(id, leo, true)).toBe('done');
+		expect(await hub.setBacking(id, sam, false)).toBe('done');
+		expect(hub.list()[0]?.backers).toEqual([leo]);
+
+		backend.comeBack();
+		backend.calls.length = 0;
+		await hub.sendWaiting();
+		await hub.sendWaiting();
+		expect(backend.puts()).toEqual([{ method: 'PUT', path: '/ideas/501/votes', body: { count: 1 } }]);
+	});
+
+	it('sends a count that waited each time it reads where ideas are', async () => {
+		const { hub, id } = await withIdea();
+		backend.goDown();
+		await hub.setBacking(id, sam, true);
+		backend.comeBack();
+		await hub.tick({ from: '22:00', until: '06:30' });
+		expect(backend.votes.get(501)).toBe(1);
+	});
+
+	it('gives up on a count for a card that’s gone, rather than trying for ever', async () => {
+		const { hub, id } = await withIdea();
+		backend.cardGone();
+		await hub.setBacking(id, sam, true);
+		backend.calls.length = 0;
+		await hub.sendWaiting();
+		expect(backend.puts()).toEqual([]);
+	});
+
+	it('forgets who backed an idea once it drops off the list', async () => {
+		const db = openHubDatabase(':memory:');
+		const hub = createIdeas({ db, api: () => backend.request, clock });
+		await hub.send(idea());
+		const id = hub.list()[0]!.id;
+		await hub.setBacking(id, sam, true);
+		backend.board.set(501, { column: 'Removed', state_changed_at: '2026-10-28T09:00:00Z' });
+		await hub.check();
+		now = new Date('2026-11-04T09:00:00Z');
+		expect(hub.list()).toEqual([]);
+		expect(db.prepare('SELECT * FROM idea_backers').all()).toEqual([]);
 	});
 });

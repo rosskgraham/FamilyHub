@@ -107,6 +107,13 @@ describe('backendClient', () => {
 		});
 	});
 
+	it('PUTs, and takes a 204 with no body as done', async () => {
+		const { fetcher, calls } = fake([new Response(null, { status: 204 })]);
+		expect(await backendClient(settings, fetcher).request('PUT', '/ideas/501/votes', { count: 2 })).toBeUndefined();
+		expect(calls[1]!.url).toBe('https://func-familyhub-test.azurewebsites.net/ideas/501/votes');
+		expect(calls[1]!.init).toMatchObject({ method: 'PUT', body: '{"count":2}' });
+	});
+
 	it('reuses the token until it’s within five minutes of expiring, then gets a new one', async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(Date.UTC(2026, 10, 24, 12));

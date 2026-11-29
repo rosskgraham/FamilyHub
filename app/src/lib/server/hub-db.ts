@@ -75,7 +75,17 @@ export const MIGRATIONS = [
 		card_id INTEGER UNIQUE,
 		board_column TEXT,
 		moved_at TEXT
-	);`
+	);`,
+	// Me too (AB#117): who's backing which idea, once each, with their name then; and the count last sent to the idea's
+	// card, so a count that couldn't be sent goes later, and only the latest.
+	`CREATE TABLE idea_backers (
+		idea INTEGER NOT NULL,
+		member TEXT NOT NULL,
+		name TEXT NOT NULL,
+		at TEXT NOT NULL,
+		PRIMARY KEY (idea, member)
+	);
+	ALTER TABLE ideas ADD COLUMN votes_sent INTEGER NOT NULL DEFAULT 0;`
 ];
 
 /** Opens the database at `path`, creating and upgrading it as needed. `:memory:` keeps it in memory. */
