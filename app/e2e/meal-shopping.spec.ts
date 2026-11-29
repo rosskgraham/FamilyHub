@@ -221,3 +221,17 @@ for (const theme of ['day', 'evening']) {
 		await expect(page).toHaveScreenshot(`meal-ingredients${theme === 'day' ? '' : '-evening'}.png`);
 	});
 }
+
+// After adding, as on the mockup's board G, in each theme. The add is caught, so the sample list is unchanged.
+for (const theme of ['day', 'evening']) {
+	test(`added to Shopping in the ${theme === 'day' ? 'Day' : 'Evening'} theme`, async ({ page }) => {
+		await catchAdds(page);
+		await page.goto(`/meals?theme=${theme}`, { waitUntil: 'networkidle' });
+		await dayRow(page, 'Sunday').getByRole('button', { name: 'Add Spaghetti bolognese to Shopping' }).click();
+		for (const name of ['beef mince', 'spaghetti', 'parmesan']) await box(page, 'Spaghetti bolognese', name).check();
+		await ingredients(page, 'Spaghetti bolognese').getByRole('button', { name: 'Add 3 to Shopping' }).click();
+		await expect(page.getByRole('status')).toHaveText('Added 3 to Shopping');
+		await page.evaluate(() => document.fonts.ready);
+		await expect(page).toHaveScreenshot(`meal-added${theme === 'day' ? '' : '-evening'}.png`);
+	});
+}
