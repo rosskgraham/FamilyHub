@@ -81,6 +81,16 @@ They merge as Shopping items do: ticked-off, the text and the due date are separ
 
 `scripts/todos.py` signs in as `whoami.py` does and lists the To-dos, or runs through a test To-do (`check`) due on 31 December 2099, adding, editing, ticking and removing it.
 
+## Ideas
+
+The Household's ideas and bug reports from the wall, on the private Azure DevOps board (#115, [ADR 0018](../docs/adr/0018-the-backend-talks-to-azure-devops-with-a-key-vault-token.md)). Only the Hub can call these: a Member's token or session gets a 403. The backend only ever creates cards in Idea, and only ever changes or reads cards tagged `from-kids`.
+
+- `POST /ideas` takes `{"kind": "idea" | "bug", "text": "…", "sender": "…", "part": "…"}` and answers 201 with `{"id": 123}`, the card's id. An idea is a User Story and a bug a Bug, created in Idea (New) and tagged `from-kids`, titled with the text, with the text, who sent it and the part in its description (and a Bug's repro steps), HTML-escaped. The text is trimmed and must be 1 to 200 characters; the sender and the part 1 to 50. A bug needs its part. Anything else is a 422, and nothing is created.
+- `PUT /ideas/{id}/votes` takes `{"count": N}`, 0 to 999, and answers 204. It leaves exactly one `me too: N` tag on the card, or none for 0, and keeps its other tags. If the card changed in between, it reads it again and tries again. A card not tagged `from-kids` is a 403 and is left alone; one that doesn't exist is a 404.
+- `GET /ideas` answers `{"ideas": [{"id": 123, "column": "Refined", "state_changed_at": "2026-11-28T09:30:00Z"}, ...]}`: every `from-kids` card, by id, with its column (Idea, Refined, Active, In review, Done or Removed) and when it last changed state.
+
+It signs in to Azure DevOps with a personal access token, Work Items (Read & write) only, from the Key Vault (`DEVOPS_TOKEN`, a Key Vault reference), on the board at `DEVOPS_ORGANIZATION_URL` and `DEVOPS_PROJECT`. Until the token is there ([the ideas runbook](../docs/runbooks/ideas-setup.md)), these say 503, "Ideas aren't set up yet". If Azure DevOps can't be reached, or refuses the token, as when it's expired, it's a 503 and the log says why.
+
 ## Live updates
 
 Devices hear about a change made elsewhere within about a second, through Azure Web PubSub, rather than asking over and over.

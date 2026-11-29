@@ -42,11 +42,67 @@ async function typeWord(page: Page, word: string) {
 const check = (page: Page) => page.getByRole('button', { name: 'Check' }).click();
 const card = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
 
-test('the Games tab opens Word of the day, with a card for each Member', async ({ page }) => {
+// The front page (AB#113). On the sample's day, Wednesday 28 October, this week has Maya with three Words and a
+// Number, Leo and Sam with two Words each, and Ross with today's Word. Last week Maya solved three Words.
+const gameCard = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) });
+const leaderboard = (page: Page) => page.getByRole('list', { name: 'Leaderboard' }).getByRole('listitem');
+
+test('the Games tab opens the front page: the games, who’s played today, and this week’s leaderboard', async ({
+	page
+}) => {
 	await page.goto('/');
-	await page.getByRole('link', { name: 'Games' }).click();
+	await page.getByRole('link', { name: 'Games', exact: true }).click();
 	await expect(page).toHaveURL(/\/games$/);
-	await expect(page.getByRole('link', { name: 'Games' })).toHaveAttribute('aria-current', 'page');
+	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
+
+	// Ross, Maya and Leo have started or finished each game today; Sam hasn't played either.
+	for (const game of ['Word of the day', 'Number of the day']) {
+		const card = gameCard(page, game);
+		await expect(card).toContainText('3 of 4 played today');
+		for (const name of ['Ross', 'Maya', 'Leo']) await expect(card.getByTitle(name, { exact: true })).toBeVisible();
+		await expect(card.getByTitle('Sam: not yet')).toBeVisible();
+	}
+
+	await expect(page.getByText('Mon 26 Oct – Sun 1 Nov')).toBeVisible();
+	await expect(leaderboard(page)).toHaveText([
+		/^\s*1st\s*M\s*Maya\s*Word 3 · Number 1 · 6 days in a row\s*4 wins\s*$/,
+		/^\s*Joint 2nd\s*L\s*Leo\s*Word 2 · Number 0 · 5 days in a row\s*2 wins\s*$/,
+		/^\s*Joint 2nd\s*S\s*Sam\s*Word 2 · Number 0 · 3 days in a row\s*2 wins\s*$/,
+		/^\s*4th\s*R\s*Ross\s*Word 1 · Number 0\s*1 win\s*$/
+	]);
+	await expect(page.getByText('Last week: Maya won, with 3 wins')).toBeVisible();
+
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-front.png');
+	await page.goto('/games?theme=evening');
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-front-evening.png');
+});
+
+test('a game card opens its Who’s playing, and All games goes back', async ({ page }) => {
+	for (const [game, path] of [
+		['Word of the day', /\/games\/word$/],
+		['Number of the day', /\/games\/numbers$/]
+	] as const) {
+		await page.goto('/games');
+		await gameCard(page, game).click();
+		await expect(page).toHaveURL(path);
+		await expect(page.getByRole('heading', { name: "Who's playing?" })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
+		await page.getByRole('link', { name: 'All games' }).click();
+		await expect(page).toHaveURL(/\/games$/);
+	}
+	// Whichever game was opened last, the Games tab opens the front page.
+	await page.goto('/games/numbers');
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Games', exact: true }).click();
+	await expect(page).toHaveURL(/\/games$/);
+	await expect(page.getByRole('list', { name: 'Leaderboard' })).toBeVisible();
+});
+
+test('Word of the day’s Who’s playing has a card for each Member', async ({ page }) => {
+	await page.goto('/games/word');
+	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
 	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/]);
 	await expect(card(page, 'Ross')).toContainText('Got it in 3');
 	await expect(card(page, 'Sam')).toContainText('Not played yet');
@@ -60,26 +116,33 @@ test('the Games tab opens Word of the day, with a card for each Member', async (
 
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games.png');
-	await page.goto('/games?theme=evening');
+	await page.goto('/games/word?theme=evening');
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-evening.png');
 });
 
 test('no spoilers: the word isn’t sent to the screen until a game is finished', async ({ page, request }) => {
-	for (const path of ['/games', '/games/leo', '/games/__data.json', '/games/leo/__data.json']) {
+	for (const path of [
+		'/games',
+		'/games/__data.json',
+		'/games/word',
+		'/games/word/leo',
+		'/games/word/__data.json',
+		'/games/word/leo/__data.json'
+	]) {
 		const html = await (await request.get(path)).text();
 		expect(has(html, ANSWER), path).toBe(false);
 	}
-	await page.goto('/games');
+	await page.goto('/games/word');
 	await expect(card(page, 'Ross').getByRole('link')).toHaveCount(0);
 });
 
 test('a game carries on where it was left, and the keyboard shows the letters tried', async ({ page }) => {
-	await page.goto('/games');
+	await page.goto('/games/word');
 	await card(page, 'Leo')
 		.getByRole('link', { name: /Carry on/ })
 		.click();
-	await expect(page).toHaveURL(/\/games\/leo$/);
+	await expect(page).toHaveURL(/\/games\/word\/leo$/);
 	await expect(page.getByRole('link', { name: 'Games' })).toHaveAttribute('aria-current', 'page');
 	await expect(page.getByText('Go 3 of 6')).toBeVisible();
 	await expect(page.getByLabel('Go 1')).toHaveText(/^\s*s\s*t\s*o\s*r\s*m\s*$/i);
@@ -88,14 +151,14 @@ test('a game carries on where it was left, and the keyboard shows the letters tr
 	await expect(page.getByLabel('Go 3')).toHaveText(/^\s*p\s*l\s*a\s*$/i);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-playing.png');
-	await page.goto('/games/leo?theme=evening');
+	await page.goto('/games/word/leo?theme=evening');
 	await typeWord(page, 'pla');
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-playing-evening.png');
 });
 
 test('typing fills the row, Delete takes a letter off, and a short or unknown word uses no go', async ({ page }) => {
-	await page.goto('/games/leo');
+	await page.goto('/games/word/leo');
 	await typeWord(page, 'plan');
 	await page.getByRole('button', { name: 'Delete a letter' }).click();
 	await expect(page.getByLabel('Go 3')).toHaveText(/^\s*p\s*l\s*a\s*$/i);
@@ -114,7 +177,7 @@ test('typing fills the row, Delete takes a letter off, and a short or unknown wo
 });
 
 test('solving the word ends the game, and the Games Section shows only its colours', async ({ page }) => {
-	await page.goto('/games');
+	await page.goto('/games/word');
 	await card(page, 'Sam').getByRole('link', { name: /Play/ }).click();
 	await typeWord(page, MISSES[0]!);
 	await check(page);
@@ -139,40 +202,40 @@ test('solving the word ends the game, and the Games Section shows only its colou
 
 	// It closes by itself, as the Chores celebration does, and hides the word again.
 	await page.clock.fastForward('00:06');
-	await expect(page).toHaveURL(/\/games$/);
+	await expect(page).toHaveURL(/\/games\/word$/);
 	await expect(card(page, 'Sam')).toContainText('Got it in 2');
 	await expect(card(page, 'Sam')).toContainText('4 days in a row');
 	await expect(page.getByRole('img', { name: 'Sam: Got it in 2' })).toBeVisible();
 	expect(has(await page.content(), ANSWER)).toBe(false);
 
-	await page.goto('/games/sam');
-	await expect(page).toHaveURL(/\/games$/);
+	await page.goto('/games/word/sam');
+	await expect(page).toHaveURL(/\/games\/word$/);
 });
 
 test('Stop for now keeps the game', async ({ page }) => {
-	await page.goto('/games/leo');
+	await page.goto('/games/word/leo');
 	await typeWord(page, MISSES[1]!);
 	await check(page);
 	await expect(page.getByText('Go 4 of 6')).toBeVisible();
 	await page.getByRole('link', { name: 'Stop for now' }).click();
-	await expect(page).toHaveURL(/\/games$/);
+	await expect(page).toHaveURL(/\/games\/word$/);
 	await expect(card(page, 'Leo')).toContainText('3 of 6 goes so far');
 });
 
 test('the Hub going back to Today keeps the game', async ({ page }) => {
-	await page.goto('/games/leo');
+	await page.goto('/games/word/leo');
 	await typeWord(page, MISSES[2]!);
 	await check(page);
 	await expect(page.getByText('Go 5 of 6')).toBeVisible();
 	await page.clock.fastForward('01:50');
 	await page.clock.fastForward('00:15');
 	await expect(page).toHaveURL(/\/$/);
-	await page.goto('/games');
+	await page.goto('/games/word');
 	await expect(card(page, 'Leo')).toContainText('4 of 6 goes so far');
 });
 
 test('six goes without the word ends the game and shows the word', async ({ page }) => {
-	await page.goto('/games/leo');
+	await page.goto('/games/word/leo');
 	for (const [i, word] of MISSES.slice(3, 5).entries()) {
 		await typeWord(page, word);
 		await check(page);
@@ -191,7 +254,7 @@ test('six goes without the word ends the game and shows the word', async ({ page
 
 test('the celebration in the Evening theme, closed with Nice one!', async ({ page }) => {
 	// The heating tests' Hub has its own sample games, where Sam hasn't played yet.
-	await page.goto(`${HEATING_URL}/games/sam?theme=evening`);
+	await page.goto(`${HEATING_URL}/games/word/sam?theme=evening`);
 	await typeWord(page, ANSWER);
 	await check(page);
 	const end = page.getByRole('alertdialog', { name: 'You got it, Sam!' });
@@ -201,7 +264,7 @@ test('the celebration in the Evening theme, closed with Nice one!', async ({ pag
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-celebration-evening.png');
 	await end.getByRole('button', { name: 'Nice one!' }).click();
-	await expect(page).toHaveURL(/\/games(\?theme=evening)?$/);
+	await expect(page).toHaveURL(/\/games\/word(\?theme=evening)?$/);
 	await expect(card(page, 'Sam')).toContainText('Got it in 1');
 });
 
@@ -223,12 +286,8 @@ async function step(page: Page, a: number, sign: string, b: number) {
 	await tapNumber(page, b);
 }
 
-test('Number of the day: choosing it shows its cards, and the Games tab opens on it', async ({ page }) => {
-	await page.goto('/games');
-	await expect(page).toHaveURL(/\/games$/);
-	await page.getByRole('link', { name: /^Number of the day/ }).click();
-	await expect(page).toHaveURL(/\/games\/numbers$/);
-	await expect(page.getByRole('link', { name: /^Number of the day/ })).toHaveAttribute('aria-current', 'true');
+test('Number of the day: its Who’s playing shows its cards', async ({ page }) => {
+	await page.goto('/games/numbers');
 	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
 
 	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/]);
@@ -250,17 +309,6 @@ test('Number of the day: choosing it shows its cards, and the Games tab opens on
 	await page.goto('/games/numbers?theme=evening');
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-numbers-evening.png');
-
-	// The Games tab now opens on Number of the day, until Word of the day is chosen again.
-	await page.goto('/');
-	await page.getByRole('link', { name: 'Games', exact: true }).click();
-	await expect(page).toHaveURL(/\/games\/numbers$/);
-	await page.getByRole('link', { name: /^Word of the day/ }).click();
-	await expect(page).toHaveURL(/\/games\?game=word$/);
-	await expect(card(page, 'Ross')).toContainText('Got it in 3');
-	await page.goto('/');
-	await page.getByRole('link', { name: 'Games', exact: true }).click();
-	await expect(page).toHaveURL(/\/games$/);
 });
 
 // A page's own data from SvelteKit's __data.json, where values point to each other by their place in one array.

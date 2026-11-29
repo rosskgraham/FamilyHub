@@ -127,7 +127,13 @@
 	<link rel="icon" href="/logo.svg" type="image/svg+xml" />
 </svelte:head>
 
-<svelte:window bind:innerWidth bind:innerHeight onpointerdowncapture={touched} />
+<!-- No long press or right-click shows Chromium's menu anywhere on the Hub (AB#74). -->
+<svelte:window
+	bind:innerWidth
+	bind:innerHeight
+	onpointerdowncapture={touched}
+	oncontextmenu={(e) => e.preventDefault()}
+/>
 
 <!-- The theme changes within a minute of sunset or sunrise, when the page next checks for changes. -->
 <div class="hub {theme}" style={cssVariables(palettes[theme])} style:background={asleep ? sleepPalette.bg : null}>

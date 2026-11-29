@@ -133,6 +133,9 @@ updated with `node scripts/card-dev.mjs --main`, and the card's is stopped befor
 
 ## Commits and pull requests
 
+- A card's sender, as on the Household's ideas and bug reports from the wall (cards tagged `from-kids`), never goes in
+  the repo: not in a commit, PR, branch name, test, doc or anything else. It's on the card, which is private, and stays
+  there.
 - Branches are named `ab<id>-<short-name>`, such as `ab38-ways-of-working`.
 - Every commit message and PR description mentions `AB#<id>`, which links them to the card. The PR description uses
   `Fixes AB#<id>` only if merging should close the card, which is only when nothing needs checking after the merge.

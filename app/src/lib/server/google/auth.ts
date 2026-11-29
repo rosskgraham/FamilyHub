@@ -1,5 +1,6 @@
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '$app/env/private';
 import { readJson, remove, writeJson } from '../store.ts';
+import { timedFetch } from '../timed-fetch.ts';
 import { forLogs, googleError, SignInNeeded } from './errors.ts';
 
 export { GoogleRefused, SignInNeeded } from './errors.ts';
@@ -14,8 +15,6 @@ const SCOPES = [
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-// A request that hangs is as good as none, and holds up the page while it waits.
-const TIMEOUT_MS = 10_000;
 
 interface StoredToken {
 	refreshToken: string;
@@ -58,11 +57,10 @@ export function signInUrl(redirectUri: string, state: string): string {
 
 async function requestToken(body: Record<string, string>): Promise<TokenResponse> {
 	const { id, secret } = client()!;
-	const response = await fetch(TOKEN_URL, {
+	const response = await timedFetch(TOKEN_URL, {
 		method: 'POST',
 		headers: { 'content-type': 'application/x-www-form-urlencoded' },
-		body: new URLSearchParams({ client_id: id, client_secret: secret, ...body }),
-		signal: AbortSignal.timeout(TIMEOUT_MS)
+		body: new URLSearchParams({ client_id: id, client_secret: secret, ...body })
 	});
 	if (response.ok) return (await response.json()) as TokenResponse;
 	const problem = (await response.json().catch(() => ({}))) as { error?: string };
@@ -122,11 +120,10 @@ export function googleAccount(tokenFile: string): GoogleAccount {
 			for (let attempt = 0; ; attempt++) {
 				const headers: Record<string, string> = { authorization: `Bearer ${await accessToken()}` };
 				if (body !== undefined) headers['content-type'] = raw ? raw.contentType : 'application/json';
-				const response = await fetch(url, {
+				const response = await timedFetch(url, {
 					method,
 					headers,
-					body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
-					signal: AbortSignal.timeout(TIMEOUT_MS)
+					body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body)
 				});
 				if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T;
 				// An access token Google no longer accepts: forget it and try once more.

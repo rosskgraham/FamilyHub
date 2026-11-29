@@ -1,62 +1,229 @@
 <script lang="ts">
-	import GamesList from '#lib/components/GamesList.svelte';
-	import PlayerCard from '#lib/components/PlayerCard.svelte';
-	import WhosPlaying from '#lib/components/WhosPlaying.svelte';
-	import WordTile from '#lib/components/WordTile.svelte';
-	import { gameStatus } from '#lib/word-game.ts';
+	import Badge from '#lib/components/Badge.svelte';
+	import GameTiles from '#lib/components/GameTiles.svelte';
+	import { GAMES, lastWeekLine, placeLabel, playedToday, weekLabel, winsDetail } from '#lib/games.ts';
+	import { EVERYONE } from '#lib/household.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const members = $derived(Object.values(data.owners).filter((owner) => owner.id !== EVERYONE));
+	const names = $derived(Object.fromEntries(members.map((owner) => [owner.id, owner.name])));
 </script>
 
-<!-- The Games Section with Word of the day chosen, and a card for each Member to start or carry on their game. -->
-<div class="games">
-	<GamesList chosen="word" />
-
-	<WhosPlaying
-		about="Everyone gets the same word today. Tap your name to play."
-		when="New word at midnight"
-		note="Finished games show only their colours, so nobody sees the word before they've had their go."
-	>
-		{#each data.cards as card (card.member)}
-			{@const owner = data.owners[card.member]!}
-			{@const status = gameStatus(card.state, card.goes)}
-			{@const playing = card.state === 'new' || card.state === 'playing'}
-			<li>
-				<PlayerCard
-					{owner}
-					{status}
-					streak={card.streak}
-					href={playing ? `/games/${card.member}` : undefined}
-					action={card.state === 'new' ? 'Play' : 'Carry on'}
-				>
-					<span class="grid" role="img" aria-label="{owner.name}: {status}">
-						{#each card.marks as row, r (r)}
-							<span class="row">
-								{#each row as mark, i (i)}<WordTile {mark} size={22} />{/each}
-							</span>
+<!-- The Games front page: each game with who's played it today, and this week's leaderboard (board I). -->
+<div class="front">
+	<section class="games" aria-labelledby="games-title">
+		<h2 id="games-title">Games</h2>
+		{#each data.games as { game, played } (game)}
+			{@const about = GAMES[game]}
+			<a class="game" href={about.href}>
+				<GameTiles {game} />
+				<span class="name">{about.name}</span>
+				<span class="today">
+					<span class="badges">
+						{#each members as owner (owner.id)}
+							{#if played.includes(owner.id)}
+								<Badge {owner} size={40} />
+							{:else}
+								<span class="not-yet" title="{owner.name}: not yet">{owner.initial}</span>
+							{/if}
 						{/each}
 					</span>
-				</PlayerCard>
-			</li>
+					<span class="count">{playedToday(played.length, members.length)}</span>
+				</span>
+			</a>
 		{/each}
-	</WhosPlaying>
+	</section>
+
+	<section class="week" aria-labelledby="week-title">
+		<div class="head">
+			<h2 id="week-title">This week</h2>
+			<p>{weekLabel(data.board.from)} · a win is solving the Word or hitting the target</p>
+		</div>
+		<ol aria-label="Leaderboard">
+			{#each data.board.rows as row (row.member)}
+				{@const owner = data.owners[row.member]!}
+				<li style:background={owner.bg} style:color={owner.fg}>
+					<span class="place">{placeLabel(row.place, row.joint)}</span>
+					<Badge {owner} size={80} />
+					<span class="who">
+						<span class="who-name">{owner.name}</span>
+						<span class="detail">{winsDetail(row)}</span>
+					</span>
+					<span class="wins"><b>{row.wins}</b> {row.wins === 1 ? 'win' : 'wins'}</span>
+				</li>
+			{/each}
+		</ol>
+		{#if data.board.lastWeek}
+			<p class="last-week">
+				<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
+					<path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
+				</svg>
+				<span><b>Last week:</b> {lastWeekLine(data.board.lastWeek, names)}</span>
+			</p>
+		{/if}
+	</section>
 </div>
 
 <style>
-	.games {
+	.front {
 		flex: 1;
 		min-width: 0;
 		display: flex;
 		gap: 24px;
 	}
-	.grid,
-	.row {
+	section {
+		box-sizing: border-box;
+		border-radius: 28px;
+		background: var(--card);
 		display: flex;
+		flex-direction: column;
+	}
+	h2 {
+		margin: 0;
+		font-size: 40px;
+	}
+	p {
+		margin: 0;
+	}
+	.games {
+		width: 620px;
+		flex: none;
+		padding: 28px;
+		gap: 18px;
+	}
+	.game {
+		flex: 1;
+		min-height: 0;
+		box-sizing: border-box;
+		padding: 24px;
+		border-radius: 22px;
+		background: var(--bg);
+		color: var(--ink);
+		text-decoration: none;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 14px;
+	}
+	.name {
+		font-size: 36px;
+		font-weight: 700;
+	}
+	.today,
+	.badges {
+		display: flex;
+		align-items: center;
+	}
+	.today {
+		gap: 12px;
+	}
+	.badges {
+		gap: 6px;
+	}
+	.not-yet {
+		width: 40px;
+		height: 40px;
+		box-sizing: border-box;
+		border-radius: 50%;
+		border: 2px dashed var(--dim);
+		color: var(--dim);
+		font-size: 20px;
+		font-weight: 700;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.count {
+		font-size: 24px;
+	}
+	.week {
+		flex: 1;
+		min-width: 0;
+		padding: 28px 32px;
+		gap: 16px;
+	}
+	.head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 24px;
+	}
+	.head p {
+		font-size: 24px;
+		color: var(--dim);
+	}
+	ol {
+		flex: 1;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	li {
+		flex: 1;
+		min-height: 0;
+		max-height: 140px;
+		box-sizing: border-box;
+		padding: 0 28px;
+		border-radius: 22px;
+		display: flex;
+		align-items: center;
+		gap: 24px;
+	}
+	.place {
+		width: 150px;
+		flex: none;
+		font-size: 30px;
+		font-weight: 700;
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
 		gap: 4px;
 	}
-	.grid {
+	.who-name {
+		font-size: 40px;
+		font-weight: 700;
+		line-height: 1.1;
+	}
+	.detail {
+		font-size: 22px;
+	}
+	.wins {
 		flex: none;
-		flex-direction: column;
+		font-size: 24px;
+		font-weight: 600;
+	}
+	.wins b {
+		font-size: 64px;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+	}
+	.last-week {
+		height: 64px;
+		flex: none;
+		box-sizing: border-box;
+		padding: 0 24px;
+		border-radius: 18px;
+		border: 2px dashed var(--line);
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		font-size: 26px;
+	}
+	.last-week svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 </style>

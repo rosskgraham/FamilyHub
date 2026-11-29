@@ -39,6 +39,9 @@ param apiClientId string = ''
 @description('The client ID of the FamilyHub app registration, which the backend signs Members in as, a confidential client (ADR 0016). Its secret is family-app-client-secret in the Key Vault (the sign-in runbook).')
 param appClientId string = ''
 
+@description('Whether devops-ideas-token, the Azure DevOps personal access token for the Household\'s ideas (ADR 0018), is in the Key Vault yet (the ideas runbook).')
+param ideasTokenReady bool = false
+
 resource group 'Microsoft.Resources/resourceGroups@2025-04-01' = {
   name: 'rg-familyhub'
   location: location
@@ -59,6 +62,7 @@ module resources 'resources.bicep' = {
     entraSubdomain: entraSubdomain
     apiClientId: apiClientId
     appClientId: appClientId
+    ideasTokenReady: ideasTokenReady
   }
 }
 

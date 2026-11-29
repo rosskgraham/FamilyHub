@@ -48,6 +48,8 @@ export function createScreen({ power, display, wake = async () => {}, now = Date
 	let lit = null;
 	let shown = null;
 	let busy = Promise.resolve();
+	// A touch lighting the dark screen and then waking the Hub, while that's under way.
+	let lighting = null;
 
 	async function apply() {
 		const current = await display();
@@ -70,10 +72,16 @@ export function createScreen({ power, display, wake = async () => {}, now = Date
 	return {
 		// A touch sends hundreds of events: only a dark screen needs anything more than the time. Chromium doesn't see a
 		// touch made in the dark, so once it's lit, the Hub is told to wake as if it had.
+		// The events keep coming while the screen switches on, so they join the lighting already under way rather than
+		// each lighting it and waking the Hub again (AB#75).
 		touched() {
 			lastTouch = now();
+			if (lighting) return lighting;
 			if (lit !== false) return busy;
-			return queue().then(() => (lit === true ? wake().catch(() => {}) : undefined));
+			lighting = queue()
+				.then(() => (lit === true ? wake().catch(() => {}) : undefined))
+				.finally(() => (lighting = null));
+			return lighting;
 		},
 		hubSays(isLightsOut) {
 			lightsOut = isLightsOut;

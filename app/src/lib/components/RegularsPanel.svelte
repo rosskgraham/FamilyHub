@@ -104,7 +104,6 @@
 							onpointerup={pressEnd}
 							onpointerleave={pressEnd}
 							onpointercancel={pressEnd}
-							oncontextmenu={(e) => e.preventDefault()}
 						>
 							<span class="mark">
 								{#if on}
@@ -234,8 +233,6 @@
 		align-items: center;
 		gap: 18px;
 		text-align: left;
-		user-select: none;
-		-webkit-user-select: none;
 		touch-action: manipulation;
 	}
 	.tile.on {

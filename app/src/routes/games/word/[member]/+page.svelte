@@ -110,7 +110,7 @@
 				<h2>{data.owner.name}’s word of the day</h2>
 				<p>Go {Math.min(goes.length + 1, MAX_GOES)} of {MAX_GOES}</p>
 			</div>
-			<a class="stop" href="/games">Stop for now</a>
+			<a class="stop" href="/games/word">Stop for now</a>
 		</div>
 
 		<ul class="key-to-colours">
@@ -146,7 +146,7 @@
 		title={ended.solved ? `You got it, ${data.owner.name}!` : `The word was ${ended.answer.toUpperCase()}`}
 		cheer={ended.solved}
 		close={ended.solved ? 'Nice one!' : 'OK'}
-		onclose={() => goto('/games', { invalidateAll: true })}
+		onclose={() => goto('/games/word', { invalidateAll: true })}
 	>
 		<p class="how">
 			{ended.solved

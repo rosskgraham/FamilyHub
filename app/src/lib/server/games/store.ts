@@ -1,8 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { GameName } from '#lib/games.ts';
 import type { Operator } from '#lib/number-game.ts';
 import type { DayKey } from '#lib/time.ts';
-import { getSetting, openHubDatabase, setSetting } from '../hub-db.ts';
+import { openHubDatabase } from '../hub-db.ts';
 
 // The Games' record in the Hub's database (ADR 0006): Word of the day's goes and Number of the day's steps, each saved
 // as it's made, so a game carries on after a restart.
@@ -50,13 +49,8 @@ export interface GameStore {
 	/** How every Number of the day a Member has finished ended, on every day. */
 	numberResultsBy(member: string): NumberResultRow[];
 	recordResult(result: NumberResultRow): void;
-	/** The game chosen last on a day: Word of the day until another is chosen that day. */
-	chosenGame(day: DayKey): GameName;
-	chooseGame(game: GameName, day: DayKey): void;
 	close(): void;
 }
-
-const CHOSEN = 'games.chosen';
 
 /**
  * The goes in the Hub's database: the open one, or a new one at `path`, created and upgraded as needed. `:memory:`
@@ -108,13 +102,6 @@ export function openGameStore(at: string | DatabaseSync): GameStore {
 		},
 		recordResult(result) {
 			insertResult.run(result.day, result.member, result.value, result.at);
-		},
-		chosenGame(day) {
-			const chosen = getSetting<{ game: GameName; day: DayKey }>(db, CHOSEN);
-			return chosen?.day === day ? chosen.game : 'word';
-		},
-		chooseGame(game, day) {
-			setSetting(db, CHOSEN, { game, day });
 		},
 		close() {
 			if (owned) db.close();

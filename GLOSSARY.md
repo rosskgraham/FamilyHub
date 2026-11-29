@@ -146,6 +146,16 @@ _Avoid_: Recipe, dish
 Which Meal is for dinner on each day, one per day, for today and the next 6 days. Planning a day again replaces its Meal.
 _Avoid_: Menu, schedule, rota
 
+### Ideas
+
+**Idea**:
+Something a Member asks for from the wall, or a bug they report there, which the backend puts on the private board as a card in Idea, tagged `from-kids`, saying who sent it. Who sent it never goes in the repo.
+_Avoid_: Request, suggestion, ticket
+
+**Me too**:
+A Member backing someone else's Idea. The count shows on the board card as one `me too: N` tag.
+_Avoid_: Like, +1 (the API calls the count votes)
+
 ### To-dos
 
 **To-do**:
@@ -191,6 +201,14 @@ _Avoid_: Goal, answer
 **Step**:
 Two numbers joined with + − × or ÷ into one new number in Number of the day. A Step is allowed only if its answer is a positive whole number, and each number can be used once.
 _Avoid_: Go (that's Word of the day), move, sum
+
+**Win**:
+Solving Word of the day, or finishing Number of the day exactly on its Target. A game finished any other way keeps a streak going but isn't a Win.
+_Avoid_: Point, score, Star (that's Chores)
+
+**Leaderboard**:
+The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Every Member is listed, and Members with the same Wins share a place.
+_Avoid_: League table, rankings
 
 ### Energy
 

@@ -43,7 +43,8 @@ Then look for problems beyond the criteria:
 - anything the evidence claims that you couldn't reproduce;
 - the root README not updated when what the Hub does changed; missing glossary entries or ADRs the card asked for;
 - a UI change or UI bug fix without screenshots on the card;
-- Household members' names or other private details in the repo (it's public);
+- Household members' names or other private details in the repo (it's public), including a card's sender (a
+  `from-kids` card says who sent it) in a commit, the PR, the branch name or any file;
 - scope creep: changes the card didn't ask for.
 
 Grade each finding **blocking** (a criterion isn't met, a bug, a false claim, private data) or **minor** (worth fixing,
