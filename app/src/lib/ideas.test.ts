@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	checkDue,
-	CHECK_EVERY_MS,
-	expired,
-	IDEA_PARTS,
-	leftToday,
-	sentWhen,
-	whereItIs,
-	type Idea
-} from './ideas.ts';
+import { checkDue, CHECK_EVERY_MS, expired, IDEA_PARTS, leftToday, sentWhen, whereItIs, type Idea } from './ideas.ts';
 import { VIEWS } from './views.ts';
 
 const idea = (over: Partial<Idea> = {}): Idea => ({
@@ -39,11 +30,19 @@ describe('where an idea is', () => {
 	});
 
 	it('is Not sent yet until it has a card', () => {
-		expect(whereItIs(idea({ cardId: null, column: null }))).toEqual({ words: 'Not sent yet', steps: 0, shipped: false });
+		expect(whereItIs(idea({ cardId: null, column: null }))).toEqual({
+			words: 'Not sent yet',
+			steps: 0,
+			shipped: false
+		});
 	});
 
 	it('counts a column the board adds later as still being thought about', () => {
-		expect(whereItIs(idea({ column: 'Waiting' }))).toEqual({ words: "Dad's thinking about it", steps: 1, shipped: false });
+		expect(whereItIs(idea({ column: 'Waiting' }))).toEqual({
+			words: "Dad's thinking about it",
+			steps: 1,
+			shipped: false
+		});
 	});
 });
 
@@ -63,7 +62,7 @@ describe('3 a day each', () => {
 		expect(leftToday(ideas, 'leo', now)).toBe(0);
 	});
 
-	it("is 3 again after midnight UK time, even before midnight UTC", () => {
+	it('is 3 again after midnight UK time, even before midnight UTC', () => {
 		const ideas = [1, 2, 3].map((h) => sent(`2026-10-20T1${h}:00:00Z`));
 		expect(leftToday(ideas, 'leo', new Date('2026-10-20T22:59:00Z'))).toBe(0);
 		// 00:01 on the 21st in the UK (BST) is still the 20th in UTC.

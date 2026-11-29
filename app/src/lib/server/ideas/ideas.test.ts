@@ -25,8 +25,7 @@ function fakeBackend() {
 			board.set(id, { column: 'Idea', state_changed_at: '2026-10-28T08:15:00Z' });
 			return { id };
 		}
-		if (method === 'GET' && path === '/ideas')
-			return { ideas: [...board].map(([id, where]) => ({ id, ...where })) };
+		if (method === 'GET' && path === '/ideas') return { ideas: [...board].map(([id, where]) => ({ id, ...where })) };
 		throw new Error(`Unexpected ${method} ${path}`);
 	}) as BackendRequest;
 	return {
@@ -77,7 +76,15 @@ describe('sending an idea', () => {
 			}
 		]);
 		expect(hub.list()).toMatchObject([
-			{ sender: 'maya', senderName: 'Maya', kind: 'bug', part: 'Games', cardId: 501, column: 'Idea', at: now.toISOString() }
+			{
+				sender: 'maya',
+				senderName: 'Maya',
+				kind: 'bug',
+				part: 'Games',
+				cardId: 501,
+				column: 'Idea',
+				at: now.toISOString()
+			}
 		]);
 	});
 
@@ -130,7 +137,10 @@ describe('when the backend can’t be reached', () => {
 		await hub.send(idea({ text: 'two' }));
 		backend.comeBack();
 		await hub.send(idea({ text: 'three' }));
-		const sent = backend.posts().slice(-3).map((c) => (c.body as { text: string }).text);
+		const sent = backend
+			.posts()
+			.slice(-3)
+			.map((c) => (c.body as { text: string }).text);
 		expect(sent).toEqual(['one', 'two', 'three']);
 		expect(hub.list().map((i) => [i.text, i.cardId])).toEqual([
 			['three', 503],
