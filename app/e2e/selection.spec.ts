@@ -54,12 +54,16 @@ test('a text field’s text can still be selected', async ({ page }) => {
 
 test('a contextmenu event anywhere on the page is prevented', async ({ page }) => {
 	await page.goto('/');
-	const prevented = await page.evaluate(() =>
-		['body', 'section.todos', 'section.todos button'].map((selector) => {
-			const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-			document.querySelector(selector)!.dispatchEvent(event);
-			return event.defaultPrevented;
-		})
-	);
-	expect(prevented).toEqual([true, true, true]);
+	// Polled, as the page listens only once it has started.
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				['body', 'section.todos', 'section.todos button'].map((selector) => {
+					const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+					document.querySelector(selector)!.dispatchEvent(event);
+					return event.defaultPrevented;
+				})
+			)
+		)
+		.toEqual([true, true, true]);
 });
