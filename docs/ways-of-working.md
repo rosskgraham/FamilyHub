@@ -120,6 +120,9 @@ session that didn't write the code:
   approve, red for changes. `Protect main` doesn't require it, so it doesn't block a merge by itself; a red review means
   don't merge until it's addressed. It's a status rather than an approval because GitHub won't let Ross approve his own
   PRs.
+- It runs with a fixed list of allowed tools (`scripts/review-story-lib.mjs`): Bash for the checks and the board, not
+  PowerShell. Its log goes in `.claude/worktrees/review-logs/`. If its run fails without a verdict, the launcher prints
+  why (the exit code and the end of its error output), saves that as the log, and marks `story-review` red.
 
 Ross can also run `/review-story <id>` in a new terminal. Never in the session that wrote the code.
 
