@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
-import { ALLOWED, DISALLOWED, lastLines, logName, readReviewerRun, reviewerArgs } from './review-story-lib.mjs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import {
+	ALLOWED,
+	DISALLOWED,
+	endOfReview,
+	lastLines,
+	logName,
+	prepareReviewWorktree,
+	readReviewerRun,
+	reviewerArgs,
+	reviewWorktreePath
+} from './review-story-lib.mjs';
 
 describe("the reviewer's tools", () => {
 	test('it can post its verdict with board.mjs from the root, or a folder or two down', () => {
@@ -102,4 +116,156 @@ describe('lastLines', () => {
 		assert.deepEqual(lastLines(''), []);
 		assert.deepEqual(lastLines(undefined), []);
 	});
+});
+
+// A throwaway git repo with two commits, never the real checkout.
+describe("the reviewer's worktree", () => {
+	let root, first, second;
+	const git = (args, cwd = root) =>
+		execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+			cwd,
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'pipe']
+		}).trim();
+
+	before(() => {
+		root = realpathSync(mkdtempSync(join(tmpdir(), 'review-story-test-')));
+		git(['init', '--quiet']);
+		writeFileSync(join(root, 'a.txt'), 'one');
+		git(['add', '.']);
+		git(['commit', '--quiet', '-m', 'one']);
+		first = git(['rev-parse', 'HEAD']);
+		writeFileSync(join(root, 'a.txt'), 'two');
+		git(['commit', '--quiet', '-am', 'two']);
+		second = git(['rev-parse', 'HEAD']);
+	});
+
+	after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+
+	/** A worktree of its own at `path` (not the main checkout's git reached from a plain folder), at `sha`. */
+	const assertReadyAt = (path, sha) => {
+		assert.equal(realpathSync(git(['rev-parse', '--show-toplevel'], path)), realpathSync(path));
+		assert.equal(git(['rev-parse', 'HEAD'], path), sha);
+		const listed = git(['worktree', 'list', '--porcelain'])
+			.split('\n')
+			.filter((line) => line.startsWith('worktree '))
+			.map((line) => realpathSync(line.slice('worktree '.length)));
+		assert.ok(listed.includes(realpathSync(path)), `${path} is registered`);
+	};
+
+	test('is at the path named after the PR and the commit', () => {
+		assert.equal(
+			reviewWorktreePath(root, 160, second),
+			join(root, '.claude', 'worktrees', `review-160-${second.slice(0, 7)}`)
+		);
+	});
+
+	test('is made afresh where an empty, unregistered folder was left', () => {
+		const path = reviewWorktreePath(root, 1, second);
+		mkdirSync(path, { recursive: true });
+		prepareReviewWorktree(root, path, second);
+		assertReadyAt(path, second);
+	});
+
+	test('is made afresh where a registered worktree is at another commit', () => {
+		const path = reviewWorktreePath(root, 2, second);
+		git(['worktree', 'add', '--quiet', '--detach', path, first]);
+		prepareReviewWorktree(root, path, second);
+		assertReadyAt(path, second);
+	});
+
+	test('is made afresh where a folder has files but no .git', () => {
+		const path = reviewWorktreePath(root, 3, second);
+		mkdirSync(join(path, 'app'), { recursive: true });
+		writeFileSync(join(path, 'app', 'left-over.txt'), 'x');
+		prepareReviewWorktree(root, path, second);
+		assertReadyAt(path, second);
+		assert.equal(existsSync(join(path, 'app', 'left-over.txt')), false);
+		assert.ok(readdirSync(path).includes('a.txt'));
+	});
+
+	test('is made where nothing was', () => {
+		const path = reviewWorktreePath(root, 4, first);
+		prepareReviewWorktree(root, path, first);
+		assertReadyAt(path, first);
+	});
+
+	test("refuses to remove anything that isn't a review worktree under .claude/worktrees", () => {
+		const worktrees = join(root, '.claude', 'worktrees');
+		const review = join(worktrees, `review-5-${second.slice(0, 7)}`);
+		mkdirSync(join(worktrees, 'ab63'), { recursive: true });
+		mkdirSync(join(worktrees, 'review-logs'), { recursive: true });
+		writeFileSync(join(worktrees, 'review-logs', 'keep.json'), '{}');
+		mkdirSync(join(root, 'elsewhere', `review-5-${second.slice(0, 7)}`), { recursive: true });
+		for (const path of [
+			root,
+			join(root, 'a.txt'),
+			worktrees,
+			join(worktrees, 'ab63'),
+			join(worktrees, 'review-logs'),
+			join(root, 'elsewhere', `review-5-${second.slice(0, 7)}`),
+			join(review, '..', 'ab63'),
+			join(review, 'app')
+		])
+			assert.throws(() => prepareReviewWorktree(root, path, second), /Refusing/, path);
+		assert.ok(existsSync(join(root, 'a.txt')));
+		assert.ok(existsSync(join(worktrees, 'ab63')));
+		assert.ok(existsSync(join(worktrees, 'review-logs', 'keep.json')));
+		assert.ok(existsSync(join(root, 'elsewhere', `review-5-${second.slice(0, 7)}`)));
+	});
+});
+
+describe('the end of a review', () => {
+	const sha = 'cf2078e1234567890';
+	const end = (read, extra = {}) => endOfReview({ id: 63, pr: 160, sha, read, wait: async () => {}, ...extra });
+
+	for (const state of ['success', 'failure'])
+		test(`leaves story-review alone when the reviewer set ${state}`, async () => {
+			const result = await end(async () => state);
+			assert.equal(result.setFailure, false);
+			assert.equal(result.ok, true);
+			assert.match(result.message, state === 'success' ? /approved/ : /changes requested/);
+		});
+
+	test('retries a failed read a few seconds later, and uses the status once it reads it', async () => {
+		let calls = 0;
+		const waits = [];
+		const result = await end(
+			async () => {
+				calls++;
+				if (calls < 3) throw new Error('network blip');
+				return 'success';
+			},
+			{ wait: async (ms) => waits.push(ms) }
+		);
+		assert.equal(calls, 3);
+		assert.equal(waits.length, 2);
+		assert.ok(waits.every((ms) => ms >= 2000 && ms <= 10000));
+		assert.equal(result.setFailure, false);
+		assert.equal(result.ok, true);
+	});
+
+	test("after 3 failed reads it sets nothing, says it couldn't tell and how to check, and fails", async () => {
+		let calls = 0;
+		const result = await end(async () => {
+			calls++;
+			throw new Error('network blip');
+		});
+		assert.equal(calls, 3);
+		assert.equal(result.setFailure, false);
+		assert.equal(result.ok, false);
+		assert.match(result.message, /couldn't read story-review/i);
+		assert.match(result.message, /network blip/);
+		assert.match(result.message, /gh pr checks 160/);
+	});
+
+	for (const state of ['pending', undefined])
+		test(`sets red when story-review is ${state ?? 'missing'}, and says to look for a Review comment first`, async () => {
+			const result = await end(async () => state);
+			assert.equal(result.setFailure, true);
+			assert.equal(result.ok, false);
+			assert.match(result.message, /Review comment on AB#63/);
+			assert.match(result.message, /node scripts\/board\.mjs status cf2078e1234567890 success/);
+			assert.match(result.message, /run it again/i);
+		});
 });
