@@ -1,5 +1,10 @@
 // The parts of scripts/review-story.mjs that can be tested without starting a reviewer: what it may do, how it's
-// started, and what a failed run reports. Tested by review-story-lib.test.mjs: `node --test 'scripts/**/*.test.mjs'`.
+// started, what a failed run reports, its worktree, and what it does with story-review at the end. Tested by
+// review-story-lib.test.mjs: `node --test 'scripts/**/*.test.mjs'`.
+
+import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 // The reviewer may run board.mjs from the worktree's root, or from a folder or two down (backend/, app/src), as it
 // often cd's into one to run the tests.
@@ -100,4 +105,78 @@ export function readReviewerRun({ status, signal, error, stdout, stderr }) {
 		? `Its ${name}${lines.length === MAX_LINES ? `, the last ${MAX_LINES} lines` : ''}:\n${lines.join('\n')}`
 		: 'It printed nothing.';
 	return { failure: `The reviewer's claude run ${how}, without its JSON. ${shown}\n` };
+}
+
+/** Where the reviewer's worktree goes: a folder of its own, named after the PR and the commit. */
+export const reviewWorktreePath = (root, pr, sha) =>
+	join(root, '.claude', 'worktrees', `review-${pr}-${sha.slice(0, 7)}`);
+
+/**
+ * Makes the reviewer's worktree at `path` afresh, at `sha`, from the repo at `root`: whatever is there (a worktree at
+ * another commit, an empty folder a failed run left, a folder with files but no .git) is removed first, as a folder
+ * that isn't a worktree lets the reviewer's git commands reach the main checkout. Refuses any path but a review folder,
+ * `.claude/worktrees/review-<pr>-<sha>`, as it deletes what it finds.
+ */
+export function prepareReviewWorktree(root, path, sha) {
+	const worktrees = resolve(root, '.claude', 'worktrees');
+	const target = resolve(path);
+	if (dirname(target) !== worktrees || !/^review-\d+-[0-9a-f]{7,40}$/.test(basename(target)))
+		throw new Error(`Refusing to remove ${path}: only folders under ${worktrees} named review-<pr>-<sha>.`);
+	const git = (...args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+	try {
+		git('worktree', 'remove', '--force', target);
+	} catch {
+		// Not a registered worktree: removed below.
+	}
+	rmSync(target, { recursive: true, force: true, maxRetries: 3 });
+	git('worktree', 'prune');
+	git('worktree', 'add', '--quiet', '--detach', target, sha);
+}
+
+const READ_TRIES = 3;
+const READ_DELAY_MS = 5000;
+
+/**
+ * Decides what the launcher does with story-review once the reviewer has finished, or failed. It never overwrites a
+ * verdict the reviewer set, and never sets red when it can't tell: `read()` (the status for `sha`, or undefined) is
+ * tried 3 times, `wait`ing a few seconds between. Returns `{ setFailure, ok, message }`: whether to set story-review
+ * red, whether the launcher should exit 0, and what to print.
+ */
+export async function endOfReview({ id, pr, sha, read, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+	let state;
+	let lastError;
+	for (let attempt = 1; attempt <= READ_TRIES; attempt++) {
+		try {
+			state = await read();
+			lastError = undefined;
+			break;
+		} catch (e) {
+			lastError = e;
+			if (attempt < READ_TRIES) await wait(READ_DELAY_MS);
+		}
+	}
+	if (lastError)
+		return {
+			setFailure: false,
+			ok: false,
+			message:
+				`Couldn't read story-review for ${sha.slice(0, 7)} after ${READ_TRIES} tries (${lastError.message}), so ` +
+				`it's left as it is. Check it with gh pr checks ${pr}: if it's still pending, look for a Review comment on ` +
+				`AB#${id} and set the status from it by hand, or run the review again.`
+		};
+	if (state === 'success' || state === 'failure')
+		return {
+			setFailure: false,
+			ok: true,
+			message: `story-review: ${state === 'success' ? 'approved' : 'changes requested'}.`
+		};
+	return {
+		setFailure: true,
+		ok: false,
+		message:
+			`The reviewer didn't set story-review, so it's red. Look for a Review comment on AB#${id} for ` +
+			`${sha.slice(0, 7)} first: if there is one, set the status from its verdict by hand, with ` +
+			`node scripts/board.mjs status ${sha} success "Approved: ..." (or failure "Changes requested: ..."). ` +
+			`If there isn't, run it again.`
+	};
 }
