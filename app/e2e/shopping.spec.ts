@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { HEATING_URL, NOW } from '../playwright.config.ts';
+import { NO_NEST_URL, NOW } from '../playwright.config.ts';
 
 // The Shopping list A–Z, and a new item flashing in its place (AB#124). The first test reads the sample list the
-// screenshot tests share, without changing it. The rest add items for real on the third Hub, whose list no other test
-// looks at, with names of their own so they can't meet each other's.
+// screenshot tests share, without changing it. The rest add items for real on the second Hub, whose list and settings
+// no other test changes (the third's Sleep hours change under them), with names of their own.
 const rows = (page: Page) => page.locator('section.shopping li');
 const row = (page: Page, text: string) => rows(page).filter({ hasText: text });
 const flashing = (page: Page) => page.locator('section.shopping li.flash');
@@ -29,7 +29,7 @@ test('the sample list is A–Z, still to get first, ticked off after, and nothin
 });
 
 test.describe('on a Hub whose list changes', () => {
-	test.use({ baseURL: HEATING_URL });
+	test.use({ baseURL: NO_NEST_URL });
 
 	test('an item added at the Hub goes into its A–Z place at once, pending until saved, and flashes there', async ({
 		page
@@ -73,13 +73,13 @@ test.describe('on a Hub whose list changes', () => {
 		const tag = unique();
 		for (let i = 1; i <= 22; i++) {
 			const text = `Filler ${tag} ${String(i).padStart(2, '0')}`;
-			await request.post(`${HEATING_URL}/api/shopping`, { data: { action: 'add', text } });
+			await request.post(`${NO_NEST_URL}/api/shopping`, { data: { action: 'add', text } });
 		}
 		await page.goto('/shopping', { waitUntil: 'networkidle' });
 		await expect(flashing(page)).toHaveCount(0);
 
 		const name = `Zucchini ${tag}`;
-		await request.post(`${HEATING_URL}/api/shopping`, { data: { action: 'add', text: name } });
+		await request.post(`${NO_NEST_URL}/api/shopping`, { data: { action: 'add', text: name } });
 		// The screen checks for changes every minute.
 		await page.clock.runFor(60_000);
 
