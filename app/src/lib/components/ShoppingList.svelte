@@ -1,7 +1,14 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { sendChange } from '#lib/quick-action.ts';
 	import RegularsPanel from './RegularsPanel.svelte';
-	import type { ShoppingChange, ShoppingItem, ShoppingStatus } from '#lib/shopping.ts';
+	import {
+		inShoppingOrder,
+		matchName,
+		type ShoppingChange,
+		type ShoppingItem,
+		type ShoppingStatus
+	} from '#lib/shopping.ts';
 
 	let {
 		items,
@@ -51,11 +58,66 @@
 			.filter((i) => !removed[i.id])
 			.map((i) => ({ ...i, tickedOff: ticked[i.id] ?? i.tickedOff, pending: false }))
 	]);
-	const ordered = $derived([...shown.filter((i) => !i.tickedOff), ...shown.filter((i) => i.tickedOff)]);
+	// A–Z, still to get first (AB#124).
+	const ordered = $derived(inShoppingOrder(shown));
 	const toGet = $derived(shown.filter((i) => !i.tickedOff).length);
 	const capacity = $derived(rows * columns);
 	const visible = $derived(moreHref && ordered.length > capacity ? ordered.slice(0, capacity - 1) : ordered);
 	const more = $derived(ordered.length - visible.length);
+
+	// A new item flashes in its place for a couple of seconds, wherever it came from: added here, on a phone or from
+	// Regulars (AB#124). What's on the list when it first shows, or was seen before, never flashes. An item added here
+	// flashes as soon as it shows as pending, and the saved item that replaces it carries on the same flash.
+	const FLASH_MS = 2000;
+	let flashes: Record<string, number> = $state({});
+	let seen: Set<string> | null = null;
+	$effect(() => {
+		const items = shown;
+		untrack(() => {
+			if (seen === null) {
+				// Only ever read inside untrack, so it needn't be reactive.
+				// eslint-disable-next-line svelte/prefer-svelte-reactivity
+				seen = new Set(items.map((i) => i.id));
+				return;
+			}
+			const now = Date.now();
+			for (const item of items) {
+				if (seen.has(item.id)) continue;
+				seen.add(item.id);
+				const sameName = item.pending ? undefined : added.find((a) => matchName(a.text) === matchName(item.text));
+				// The pending item's flash, if it's still going. A save slower than the flash doesn't flash again.
+				const started = sameName ? flashes[sameName.id] : now;
+				if (started === undefined || now - started >= FLASH_MS) continue;
+				flashes[item.id] = started;
+				setTimeout(() => delete flashes[item.id], FLASH_MS - (now - started));
+			}
+		});
+	});
+
+	/** Fades the highlight behind a new item's row, carrying on from when it started, after scrolling it into view. */
+	function flash(node: HTMLElement, started: number | undefined) {
+		let animation: Animation | undefined;
+		function start(from: number | undefined) {
+			animation?.cancel();
+			if (from === undefined) return;
+			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: still ? 'instant' : 'smooth' });
+			const colour = getComputedStyle(node).getPropertyValue('--flash');
+			// Without motion, the highlight holds until it goes, rather than fading.
+			animation = node.animate([{ backgroundColor: colour }, { backgroundColor: 'transparent' }], {
+				duration: FLASH_MS,
+				easing: still ? 'step-end' : 'ease-in'
+			});
+			animation.currentTime = Math.min(Date.now() - from, FLASH_MS);
+		}
+		start(started);
+		return {
+			update(next: number | undefined) {
+				if (next !== started) start((started = next));
+			},
+			destroy: () => animation?.cancel()
+		};
+	}
 
 	async function send(change: ShoppingChange): Promise<boolean> {
 		problem = await sendChange('/api/shopping', change);
@@ -133,7 +195,7 @@
 		style:grid-auto-columns={columns > 1 ? `calc((100% - ${(columns - 1) * 24}px) / ${columns})` : '100%'}
 	>
 		{#each visible as item (item.id)}
-			<li>
+			<li class:flash={item.id in flashes} use:flash={flashes[item.id]}>
 				{#if removing === item.id}
 					<span class="text">{item.text}</span>
 					<button class="danger" onclick={() => remove(item.id)}>Remove</button>
@@ -286,6 +348,7 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
+		border-radius: 16px;
 	}
 	.tick {
 		flex: 1;
