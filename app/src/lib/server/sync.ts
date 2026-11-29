@@ -5,6 +5,7 @@
 // one request goes out behind the scenes, and the page after next shows it. Failures are tried again sooner at first,
 // then less often, and after an hour of them the Hub says it needs Ross.
 
+import { forgetDrops, noteFailure } from './drops.ts';
 import { howLong, whyFailed } from './logs.ts';
 
 /** An answer, and when it arrived. */
@@ -93,6 +94,7 @@ export function sourceHealth(): SourceHealth[] {
 /** For tests. */
 export function forgetSyncs(): void {
 	syncs.clear();
+	forgetDrops();
 }
 
 /** The first retry comes this soon after a failure, then twice as long each time, up to the source's own interval. */
@@ -152,6 +154,8 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 			error = e;
 			failures += 1;
 			failingSince ??= lastTry;
+			// Several sources failing on the network together is a short internet drop (AB#72).
+			noteFailure(options.source ?? options.name, e, clock());
 			// With the cause underneath, such as undici's code, which tells a service that's down from a stuck connection.
 			const why = whyFailed(e);
 			if (options.logOnce) {

@@ -6,6 +6,7 @@ import { CALENDAR_SOURCE } from '$app/env/private';
 import { worstFirst, type AttentionItem } from '#lib/attention.ts';
 import { HOT_C, THROTTLE_C, WARM_C } from '#lib/pi-temperature.ts';
 import { NEEDS_ROSS_MS as BACKUP_NEEDS_ROSS_MS, readBackupStatus, type BackupStatus } from './backup/index.ts';
+import { recentDrops, type RecentDrops } from './drops.ts';
 import { orElse } from './fallback.ts';
 import { googleSignInEnded } from './google/auth.ts';
 import { SignInNeeded } from './google/errors.ts';
@@ -24,6 +25,8 @@ export interface Signals {
 	temperature: LastHour | null;
 	/** Whether the backup's age counts: not on a dev server, which never backs up. */
 	backupAge: boolean;
+	/** The current run of short internet drops, from lib/server/drops.ts, or null. */
+	drops: RecentDrops | null;
 }
 
 // The sources that use the Household's Google sign-in, which the Google item covers once it has ended.
@@ -73,6 +76,24 @@ const internet: Check = (s) => {
 			means: 'Everything is showing what it last had.',
 			todo: 'Check the router, then the Hub’s network cable.',
 			since
+		}
+	];
+};
+
+// Two drops within an hour of each other, and it stays until an hour without one (AB#72).
+const DROPS_TO_SHOW = 2;
+
+const drops: Check = (s) => {
+	// A drop that lasts an hour is the internet being down, which the internet item says.
+	if (!s.drops || s.drops.count < DROPS_TO_SHOW || allFailing(s)) return [];
+	return [
+		{
+			kind: 'internet-drops',
+			level: 'amber',
+			what: 'The internet keeps dropping',
+			means: `${s.drops.count} short drops. The screen may be a minute or two behind.`,
+			todo: 'Check the network cable and the router. On the Pi, check Energy-Efficient Ethernet is off: ethtool --show-eee eth0.',
+			since: s.drops.since
 		}
 	];
 };
@@ -143,7 +164,7 @@ const temperature: Check = (s) => {
 	];
 };
 
-const checks: Check[] = [googleSignIn, internet, sources, backup, temperature];
+const checks: Check[] = [googleSignIn, internet, drops, sources, backup, temperature];
 
 /** Everything that needs Ross, worst first, then the oldest. */
 export function attentionItems(signals: Signals): AttentionItem[] {
@@ -160,7 +181,8 @@ const samplePreviews: Record<string, (at: Date) => AttentionItem[]> = {
 			backup: null,
 			googleSignInEnded: new Date(at.getTime() - (11 * 60 + 1) * 60_000).toISOString(),
 			temperature: { highest: 74, warmSince: new Date(at.getTime() - 35 * 60_000).toISOString(), hotSince: null },
-			backupAge: true
+			backupAge: true,
+			drops: null
 		}),
 	// Mockup C: every source failing since 07:02.
 	offline: (at) => {
@@ -172,9 +194,21 @@ const samplePreviews: Record<string, (at: Date) => AttentionItem[]> = {
 			backup: null,
 			googleSignInEnded: null,
 			temperature: null,
-			backupAge: true
+			backupAge: true,
+			drops: null
 		});
 	},
+	// Three short drops since 07:40 (AB#72), a row like mockup E's.
+	drops: (at) =>
+		attentionItems({
+			now: at,
+			sources: [],
+			backup: null,
+			googleSignInEnded: null,
+			temperature: null,
+			backupAge: true,
+			drops: { count: 3, since: new Date(at.getTime() - 35 * 60_000).toISOString() }
+		}),
 	// Mockups D and E: only the Pi warm.
 	warm: (at) =>
 		attentionItems({
@@ -183,7 +217,8 @@ const samplePreviews: Record<string, (at: Date) => AttentionItem[]> = {
 			backup: null,
 			googleSignInEnded: null,
 			temperature: { highest: 74, warmSince: new Date(at.getTime() - 35 * 60_000).toISOString(), hotSince: null },
-			backupAge: true
+			backupAge: true,
+			drops: null
 		})
 };
 
@@ -200,7 +235,8 @@ export function loadAttention(preview?: string | null): Promise<AttentionItem[]>
 				backup: await readBackupStatus(),
 				googleSignInEnded: googleSignInEnded(),
 				temperature: temperatureLastHour(),
-				backupAge: !dev
+				backupAge: !dev,
+				drops: recentDrops()
 			});
 		},
 		[]

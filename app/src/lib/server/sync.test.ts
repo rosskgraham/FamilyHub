@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSync, forgetSyncs, sourceHealth, type Kept } from './sync.ts';
+import { recentDrops } from './drops.ts';
+import { TimedOut } from './timed-fetch.ts';
 
 const MINUTE = 60_000;
 /** Lets promises that are already settled run their callbacks. */
@@ -405,5 +407,53 @@ describe('sourceHealth', () => {
 		await settle();
 		await settle();
 		expect(sourceHealth()[0]!.needsRoss).toBeNull();
+	});
+});
+
+describe('internet drops (AB#72)', () => {
+	let now = Date.parse('2026-10-28T08:00:00Z');
+	const clock = () => now;
+	const timingOut = (name: string, source?: string) =>
+		createSync({
+			name,
+			source,
+			fetch: async (): Promise<string> => {
+				throw new TimedOut(false, 10_000, null);
+			},
+			everyMs: 10 * MINUTE,
+			clock
+		});
+
+	beforeEach(() => {
+		now = Date.parse('2026-10-28T08:00:00Z');
+		forgetSyncs();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('notes each source’s network failures, so 3 failing together is a drop', async () => {
+		await timingOut('Calendar').read();
+		now += 2000;
+		await timingOut('Weather').read();
+		expect(recentDrops(now)).toBeNull();
+		now += 2000;
+		await timingOut('Nest').read();
+		expect(recentDrops(now)).toEqual({ count: 1, since: '2026-10-28T08:00:00.000Z' });
+	});
+
+	it('counts the syncs of one source as one source', async () => {
+		await timingOut('Octopus tariff', 'Octopus').read();
+		await timingOut('Octopus slots', 'Octopus').read();
+		await timingOut('Weather').read();
+		expect(recentDrops(now)).toBeNull();
+	});
+
+	it('forgets the drops with the syncs, for tests', async () => {
+		await Promise.all(['Calendar', 'Weather', 'Nest'].map((name) => timingOut(name).read()));
+		expect(recentDrops(now)).not.toBeNull();
+		forgetSyncs();
+		expect(recentDrops(now)).toBeNull();
 	});
 });

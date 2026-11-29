@@ -79,3 +79,26 @@ test('the list in the Evening theme, as in mockup E', async ({ page }) => {
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('attention-settings-evening.png');
 });
+
+test('repeated internet drops are one amber item, saying how many and since when (AB#72)', async ({ page }) => {
+	await page.goto('/week?attention=drops');
+	await expect(cog(page)).toHaveAccessibleName('Settings, 1 thing needs attention');
+	await cog(page).click();
+	await expect(page.getByRole('region', { name: 'Needs attention' }).getByRole('listitem')).toHaveText([
+		/The internet keeps dropping.*3 short drops.*Since 07:40/
+	]);
+});
+
+test('repeated internet drops in Settings, in the Day theme', async ({ page }) => {
+	await page.goto('/settings?attention=drops&theme=day');
+	await hideBuildDetails(page);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('attention-settings-drops.png');
+});
+
+test('repeated internet drops in Settings, in the Evening theme', async ({ page }) => {
+	await page.goto('/settings?attention=drops&theme=evening');
+	await hideBuildDetails(page);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('attention-settings-drops-evening.png');
+});
