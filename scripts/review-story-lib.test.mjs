@@ -8,6 +8,7 @@ import {
 	ALLOWED,
 	DISALLOWED,
 	endOfReview,
+	findPr,
 	lastLines,
 	logName,
 	prepareReviewWorktree,
@@ -268,4 +269,52 @@ describe('the end of a review', () => {
 			assert.match(result.message, /node scripts\/board\.mjs status cf2078e1234567890 success/);
 			assert.match(result.message, /run it again/i);
 		});
+});
+
+describe("finding the card's PR", () => {
+	/** A fake gh that answers pr view and pr list from the given PRs, and records what it was asked. */
+	function fakeGh(prs) {
+		const calls = [];
+		const gh = (args) => {
+			calls.push(args);
+			if (args[1] === 'view') return prs.find((pr) => String(pr.number) === args[2]);
+			if (args[1] === 'list') return prs.filter((pr) => pr.state === 'OPEN');
+			throw new Error(`unexpected gh ${args.join(' ')}`);
+		};
+		return { gh, calls };
+	}
+
+	test('uses the one open PR that mentions the card', () => {
+		const { gh, calls } = fakeGh([{ number: 170, headRefOid: 'abc', state: 'OPEN' }]);
+		assert.deepEqual(findPr('40', undefined, gh), { number: 170, headRefOid: 'abc', state: 'OPEN' });
+		assert.ok(calls[0].includes('AB#40'));
+	});
+
+	test('uses the PR given, if it is open', () => {
+		const { gh } = fakeGh([{ number: 170, headRefOid: 'abc', state: 'OPEN' }]);
+		assert.equal(findPr('40', '170', gh).number, 170);
+	});
+
+	for (const state of ['MERGED', 'CLOSED'])
+		test(`refuses a ${state.toLowerCase()} PR in one line`, () => {
+			const { gh } = fakeGh([{ number: 76, headRefOid: 'abc', state }]);
+			assert.throws(() => findPr('38', '76', gh), { message: `PR #76 is ${state}.` });
+		});
+
+	test('refuses in one line when no open PR mentions the card', () => {
+		const { gh } = fakeGh([]);
+		assert.throws(() => findPr('40', undefined, gh), {
+			message: 'Found 0 open PRs mentioning AB#40. Say which with --pr <number>.'
+		});
+	});
+
+	test('refuses in one line when several open PRs mention the card', () => {
+		const { gh } = fakeGh([
+			{ number: 170, headRefOid: 'abc', state: 'OPEN' },
+			{ number: 171, headRefOid: 'def', state: 'OPEN' }
+		]);
+		assert.throws(() => findPr('40', undefined, gh), {
+			message: 'Found 2 open PRs mentioning AB#40. Say which with --pr <number>.'
+		});
+	});
 });

@@ -3,7 +3,7 @@
 //
 //   node scripts/board.mjs show <id>                 the card: fields, links, comments
 //   node scripts/board.mjs next <column> [type]      cards in a column, top priority first
-//   node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done
+//   node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done, if its board has it
 //   node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 //   node scripts/board.mjs set <id> <title|description|acceptance> < value.html
 //                                                    replaces a field with HTML (or text) from stdin
@@ -22,6 +22,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { BOARD, COLUMNS, move as moveCard } from './board-lib.mjs';
 
 const ORG = 'https://rossgraham.visualstudio.com';
 const PROJECT = 'FamilyHub';
@@ -29,20 +30,6 @@ const TEAM = 'FamilyHub Team';
 const REPO = 'rosskgraham/FamilyHub';
 const STATUS_CONTEXT = 'story-review';
 
-// Each column's state. Idea and Refined are both New; the board column says which.
-const COLUMNS = {
-	Idea: 'New',
-	Refined: 'New',
-	Active: 'Active',
-	'In review': 'Resolved',
-	Done: 'Closed'
-};
-const BOARD = {
-	'User Story': 'Stories',
-	Bug: 'Stories',
-	Feature: 'Features',
-	Epic: 'Epics'
-};
 const windows = process.platform === 'win32';
 
 // On Windows az is az.cmd, a batch file that only runs through cmd.exe, which mangles <, > and &. So run the Python it
@@ -186,19 +173,23 @@ function next(column, type) {
 }
 
 function move(id, column) {
-	if (!(column in COLUMNS)) throw new Error(`Column must be one of: ${Object.keys(COLUMNS).join(', ')}`);
-	const type = workItem(id).fields['System.WorkItemType'];
-	const item = az(
-		'boards',
-		'work-item',
-		'update',
-		'--id',
-		String(id),
-		'--state',
-		COLUMNS[column],
-		'--fields',
-		`${columnField(type)}=${column}`
-	);
+	let type;
+	const item = moveCard(id, column, {
+		type: (id) => (type = workItem(id).fields['System.WorkItemType']),
+		boardColumns: (board) => boardColumns(board).map((c) => c.name),
+		update: (id, state, column) =>
+			az(
+				'boards',
+				'work-item',
+				'update',
+				'--id',
+				String(id),
+				'--state',
+				state,
+				'--fields',
+				`${columnField(type)}=${column}`
+			)
+	});
 	console.log(`#${id} is in ${item.fields['System.BoardColumn'] ?? column} (${item.fields['System.State']}).`);
 }
 
@@ -325,9 +316,13 @@ function status(sha, state, description) {
 	console.log(`${STATUS_CONTEXT} is ${state} on ${sha.slice(0, 7)}.`);
 }
 
+/** A board's columns, with their rules, as Azure DevOps has them. */
+const boardColumns = (board) =>
+	invoke({ area: 'work', resource: 'columns', route: { project: PROJECT, team: TEAM, board } }).value;
+
 function columns(only) {
 	for (const board of [...new Set(Object.values(BOARD))].filter((b) => !only || b === only)) {
-		const cols = invoke({ area: 'work', resource: 'columns', route: { project: PROJECT, team: TEAM, board } }).value;
+		const cols = boardColumns(board);
 		console.log(`## ${board}`);
 		for (const c of cols)
 			console.log(`- ${c.name}${c.itemLimit ? ` (limit ${c.itemLimit})` : ''}: ${c.description || '-'}`);

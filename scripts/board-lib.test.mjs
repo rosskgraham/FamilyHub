@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { move } from './board-lib.mjs';
+
+// The boards' columns, as `board.mjs columns` reads them back from Azure DevOps.
+const BOARDS = {
+	Stories: ['Idea', 'Refined', 'Active', 'In review', 'Done'],
+	Features: ['Idea', 'Refined', 'Active', 'Done'],
+	Epics: ['Idea', 'Active', 'Done']
+};
+
+/** A fake board: a card of the given type, and a record of what was updated. Nothing reaches Azure DevOps. */
+function fakeBoard(type) {
+	const updates = [];
+	const asked = [];
+	return {
+		updates,
+		asked,
+		deps: {
+			type: () => type,
+			boardColumns: (board) => {
+				asked.push(board);
+				return BOARDS[board];
+			},
+			update: (id, state, column) => {
+				updates.push({ id, state, column });
+				return { fields: { 'System.BoardColumn': column, 'System.State': state } };
+			}
+		}
+	};
+}
+
+describe('move', () => {
+	test("refuses to put an Epic in Refined, naming the Epics board's columns, and changes nothing", () => {
+		const board = fakeBoard('Epic');
+		assert.throws(() => move(7, 'Refined', board.deps), {
+			message: '#7 is an Epic, and the Epics board has no Refined column. Its columns are: Idea, Active, Done.'
+		});
+		assert.deepEqual(board.asked, ['Epics']);
+		assert.deepEqual(board.updates, []);
+	});
+
+	test('refuses to put a Feature in review the same way', () => {
+		const board = fakeBoard('Feature');
+		assert.throws(() => move(8, 'In review', board.deps), {
+			message:
+				'#8 is a Feature, and the Features board has no In review column. Its columns are: Idea, Refined, Active, Done.'
+		});
+		assert.deepEqual(board.updates, []);
+	});
+
+	for (const type of ['User Story', 'Bug'])
+		test(`moves a ${type} to all five columns, with each column's state`, () => {
+			const board = fakeBoard(type);
+			const states = { Idea: 'New', Refined: 'New', Active: 'Active', 'In review': 'Resolved', Done: 'Closed' };
+			for (const [column, state] of Object.entries(states)) {
+				const item = move(40, column, board.deps);
+				assert.equal(item.fields['System.BoardColumn'], column);
+				assert.deepEqual(board.updates.at(-1), { id: 40, state, column });
+			}
+			assert.ok(board.asked.every((b) => b === 'Stories'));
+		});
+
+	test('moves an Epic and a Feature to the columns their boards have', () => {
+		for (const [type, column, state] of [
+			['Epic', 'Active', 'Active'],
+			['Epic', 'Done', 'Closed'],
+			['Feature', 'Refined', 'New']
+		]) {
+			const board = fakeBoard(type);
+			move(1, column, board.deps);
+			assert.deepEqual(board.updates, [{ id: 1, state, column }], `${type} to ${column}`);
+		}
+	});
+
+	test("refuses a column that's on no board before reading the card", () => {
+		const board = fakeBoard('User Story');
+		board.deps.type = () => assert.fail('read the card');
+		assert.throws(() => move(40, 'Doing', board.deps), {
+			message: 'Column must be one of: Idea, Refined, Active, In review, Done'
+		});
+	});
+
+	test('refuses a card type that has no board', () => {
+		const board = fakeBoard('Task');
+		assert.throws(() => move(9, 'Active', board.deps), { message: '#9 is a Task, which has no board.' });
+		assert.deepEqual(board.updates, []);
+	});
+});
+
+describe('the ways of working', () => {
+	const here = dirname(fileURLToPath(import.meta.url));
+	const script = readFileSync(join(here, 'board.mjs'), 'utf8');
+	const doc = readFileSync(join(here, '..', 'docs', 'ways-of-working.md'), 'utf8').replace(/\r\n/g, '\n');
+	// The usage lines at the top of board.mjs, each with its description.
+	const header = script
+		.split(/\r?\n/)
+		.filter((line) => line.startsWith('//   '))
+		.map((line) => line.slice(5));
+
+	test('lists every board.mjs command, worded as in the script', () => {
+		const block = header.join('\n');
+		assert.ok(doc.includes('```\n' + block + '\n```'), `The doc's command list should be:\n${block}`);
+	});
+
+	test("the script's header covers every command it has", () => {
+		const commands = script
+			.match(/const commands = \{([^}]+)\}/)[1]
+			.split(',')
+			.map((c) => c.trim());
+		assert.ok(commands.length >= 9);
+		for (const command of commands)
+			assert.ok(
+				header.some((line) => line.startsWith(`node scripts/board.mjs ${command} `)),
+				`${command} is missing from the header`
+			);
+	});
+});
