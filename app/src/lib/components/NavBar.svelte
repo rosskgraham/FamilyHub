@@ -2,17 +2,7 @@
 	import { page } from '$app/state';
 	import { worstLevel, type AttentionItem } from '#lib/attention.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
-
-	const links = [
-		{ href: '/', label: 'Today' },
-		{ href: '/week', label: 'Week' },
-		{ href: '/shopping', label: 'Shopping' },
-		{ href: '/meals', label: 'Meals' },
-		{ href: '/todos', label: 'To-dos' },
-		{ href: '/chores', label: 'Chores' },
-		{ href: '/energy', label: 'Energy' },
-		{ href: '/games', label: 'Games' }
-	];
+	import { VIEWS as links } from '#lib/views.ts';
 
 	// A view's own pages, such as a game in Games, keep its tab marked.
 	const current = (href: string) =>
