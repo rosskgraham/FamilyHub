@@ -188,6 +188,25 @@ describe('me too', () => {
 		]);
 	});
 
+	it('puts the open ones first, then those being built, done or removed, each the most backed then the newest', () => {
+		const list = [
+			idea({ id: 1, text: 'done, two', column: 'Done', backers: backers('sam', 'maya') }),
+			idea({ id: 2, text: 'planned, none', column: 'Refined', at: '2026-10-20T08:00:00Z' }),
+			idea({ id: 3, text: 'being built, three', column: 'Active', backers: backers('sam', 'maya', 'ross') }),
+			idea({ id: 4, text: 'idea, one', column: 'Idea', backers: backers('sam') }),
+			idea({ id: 5, text: 'removed, none', column: 'Removed' }),
+			idea({ id: 6, text: 'not sent yet', cardId: null, column: null, at: '2026-10-28T09:00:00Z' })
+		];
+		expect(list.sort(mostWantedFirst).map((i) => i.text)).toEqual([
+			'idea, one',
+			'not sent yet',
+			'planned, none',
+			'being built, three',
+			'done, two',
+			'removed, none'
+		]);
+	});
+
 	it('keeps two sent at the same moment in a steady order, the later saved first', () => {
 		const at = '2026-10-28T08:00:00Z';
 		const list = [idea({ id: 1, text: 'first', at }), idea({ id: 2, text: 'second', at })];

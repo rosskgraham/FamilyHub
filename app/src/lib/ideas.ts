@@ -73,9 +73,20 @@ export function canBack(idea: Pick<Idea, 'cardId' | 'column'>): boolean {
 	return idea.cardId !== null && (idea.column === 'Idea' || idea.column === 'Refined');
 }
 
-/** The list's order: the most backed first, then the newest. */
+/** Being built or later, or removed: no longer open to Me too. One not sent yet is still open. */
+const finished = (idea: Pick<Idea, 'cardId' | 'column'>) => idea.cardId !== null && !canBack(idea);
+
+/**
+ * The list's order (Ross, 29 Nov 2026): open ideas first, then those being built or later and removed, each the most
+ * backed first, then the newest.
+ */
 export function mostWantedFirst(a: Idea, b: Idea): number {
-	return b.backers.length - a.backers.length || b.at.localeCompare(a.at) || b.id - a.id;
+	return (
+		Number(finished(a)) - Number(finished(b)) ||
+		b.backers.length - a.backers.length ||
+		b.at.localeCompare(a.at) ||
+		b.id - a.id
+	);
 }
 
 /** How many more a Member can send today, in the UK. */

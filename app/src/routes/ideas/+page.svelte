@@ -24,7 +24,7 @@
 	{#if backingIdea}
 		<MeToo idea={backingIdea} members={data.members} onclose={() => (backing = null)} />
 	{/if}
-	<!-- The Ideas tab (AB#116, mockup A): sending one on the left, and everyone's ideas, the most wanted first (AB#117). -->
+	<!-- The Ideas tab (AB#116, mockup A): sending one on the left, and everyone's ideas, the open ones first, each the most wanted first (AB#117). -->
 	<section class="send" aria-labelledby="ideas-title">
 		<h2 id="ideas-title">Ideas</h2>
 		<p>Got an idea for the Hub, or found something that doesn't work?</p>
@@ -91,7 +91,10 @@
 								</span>
 							{/if}
 							{#if backable}
-								<button class="me-too" onclick={() => (backing = idea.id)}>Me too · {idea.backers.length}</button>
+								<!-- A plain Me too until someone's backed it (Ross, 29 Nov 2026). -->
+								<button class="me-too" onclick={() => (backing = idea.id)}
+									>Me too{#if idea.backers.length > 0}&nbsp;· {idea.backers.length}{/if}</button
+								>
 							{:else if idea.backers.length > 0}
 								<span class="count" aria-label="{idea.backers.length} want this too">{idea.backers.length}</span>
 							{/if}

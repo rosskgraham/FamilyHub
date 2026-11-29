@@ -67,18 +67,19 @@ test('the list shows every idea, the most wanted first, with who sent it, when, 
 	await page.goto('/ideas');
 	await expect(page.getByText('Most wanted first')).toBeVisible();
 	await expect(ideas(page)).toHaveCount(7);
-	// Three backing it, then two, then one each, newest first, then none, newest first.
-	await expect(ideas(page).nth(0)).toContainText('Leo · Monday');
-	await expect(ideas(page).nth(0)).toContainText('Being built');
-	await expect(ideas(page).nth(1)).toContainText('Sam · Today');
-	await expect(ideas(page).nth(1)).toContainText('Planned');
-	await expect(ideas(page).nth(2)).toContainText('Broken · Games');
-	await expect(ideas(page).nth(2)).toContainText("Dad's thinking about it");
-	await expect(ideas(page).nth(3)).toContainText("It's on the Hub!");
-	await expect(ideas(page).nth(3)).toContainText('Maya · 9 days ago');
-	await expect(ideas(page).nth(4)).toContainText('A page with all our pets and when to feed them');
-	await expect(ideas(page).nth(4)).toContainText('Sam · Just now');
-	await expect(ideas(page).nth(4)).toContainText('Not sent yet');
+	// The open ones first, the most backed then the newest: two backing it, one, then none, not sent yet.
+	await expect(ideas(page).nth(0)).toContainText('Sam · Today');
+	await expect(ideas(page).nth(0)).toContainText('Planned');
+	await expect(ideas(page).nth(1)).toContainText('Broken · Games');
+	await expect(ideas(page).nth(1)).toContainText("Dad's thinking about it");
+	await expect(ideas(page).nth(2)).toContainText('A page with all our pets and when to feed them');
+	await expect(ideas(page).nth(2)).toContainText('Sam · Just now');
+	await expect(ideas(page).nth(2)).toContainText('Not sent yet');
+	// Then those being built or later, and removed, in the same order: three, one, then none, newest first.
+	await expect(ideas(page).nth(3)).toContainText('Leo · Monday');
+	await expect(ideas(page).nth(3)).toContainText('Being built');
+	await expect(ideas(page).nth(4)).toContainText("It's on the Hub!");
+	await expect(ideas(page).nth(4)).toContainText('Maya · 9 days ago');
 	await expect(ideas(page).nth(5)).toContainText('Not this time');
 	await expect(ideas(page).nth(6)).toContainText('Nearly there');
 });
@@ -244,7 +245,8 @@ test.describe('on a Hub of its own', () => {
 		await expect(sent).toContainText('Ross · Just now');
 		await expect(sent).toContainText("Dad's thinking about it");
 		await expect(sent).not.toContainText('Not sent yet');
-		await expect(sent.getByRole('button', { name: /^Me too/ })).toHaveText('Me too · 0');
+		await expect(sent.getByRole('button', { name: /^Me too/ })).toHaveText('Me too');
+		await expect(sent.getByRole('button', { name: 'Me too', exact: true })).toBeVisible();
 	});
 
 	test('tapping someone without a tick backs it, and tapping them again takes it back', async ({ page }) => {
@@ -255,19 +257,18 @@ test.describe('on a Hub of its own', () => {
 		await person(page, 'Ross').click();
 		await expect(person(page, 'Ross')).toHaveAttribute('aria-pressed', 'true');
 		await expect(count).toHaveText('Me too · 3');
-		// As many as the animal game now, and newer, so it's first.
-		await expect(ideas(page).first()).toContainText('Tell us a joke at breakfast');
 
 		await person(page, 'Ross').click();
 		await expect(person(page, 'Ross')).toHaveAttribute('aria-pressed', 'false');
 		await expect(count).toHaveText('Me too · 2');
-		await expect(ideas(page).first()).toContainText('A game where you guess the animal');
 
-		// Leo takes his back, and backs it again.
+		// Leo takes his back: one each now, so the newer number game goes above it. Then he backs it again.
 		await person(page, 'Leo').click();
 		await expect(count).toHaveText('Me too · 1');
+		await expect(ideas(page).first()).toContainText('The number game said I was wrong');
 		await person(page, 'Leo').click();
 		await expect(count).toHaveText('Me too · 2');
+		await expect(ideas(page).first()).toContainText('Tell us a joke at breakfast');
 		await meToo(page).getByRole('button', { name: 'Done' }).click();
 		await expect(meToo(page)).toHaveCount(0);
 	});
