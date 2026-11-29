@@ -3,6 +3,7 @@
 	import { updated } from '$app/state';
 	import { build } from '#lib/build.ts';
 	import HouseholdSettings from '#lib/components/HouseholdSettings.svelte';
+	import NeedsAttention from '#lib/components/NeedsAttention.svelte';
 	import SleepSettings from '#lib/components/SleepSettings.svelte';
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
@@ -66,6 +67,8 @@
 
 <section class="settings">
 	<h1>Settings</h1>
+
+	<NeedsAttention items={data.attention} />
 
 	{#if form && 'form' in form && form.form === 'clock'}<p class="problem">{form.message}</p>{/if}
 

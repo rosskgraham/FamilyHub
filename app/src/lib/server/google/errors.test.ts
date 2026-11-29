@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forLogs, GoogleRefused, googleError, SignInNeeded } from './errors.ts';
+import { forLogs, GoogleRefused, googleError, SignInNeeded, signInWatch } from './errors.ts';
 
 /** Google's error body, as its older APIs such as Tasks and Calendar send it. */
 const legacy = (code: number, reason: string, status = 'PERMISSION_DENIED') => ({
@@ -80,5 +80,26 @@ describe('forLogs', () => {
 		expect(forLogs('https://tasks.googleapis.com/tasks/v1/lists/MTIz/tasks/abc')).toBe(
 			'https://tasks.googleapis.com/tasks/v1/lists/MTIz/tasks/abc'
 		);
+	});
+});
+
+describe('signInWatch', () => {
+	let now = Date.parse('2026-10-27T21:14:00Z');
+	const clock = () => now;
+
+	it('says nothing until Google ends the sign-in', () => {
+		const watch = signInWatch(clock);
+		watch.failed(new Error('offline'));
+		expect(watch.since()).toBeNull();
+	});
+
+	it('remembers when Google first said so, until a request works', () => {
+		const watch = signInWatch(clock);
+		watch.failed(new SignInNeeded());
+		now += 60_000;
+		watch.failed(new SignInNeeded());
+		expect(watch.since()).toBe('2026-10-27T21:14:00.000Z');
+		watch.worked();
+		expect(watch.since()).toBeNull();
 	});
 });

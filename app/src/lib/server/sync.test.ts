@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSync, type Kept } from './sync.ts';
+import { createSync, forgetSyncs, sourceHealth, type Kept } from './sync.ts';
 
 const MINUTE = 60_000;
 /** Lets promises that are already settled run their callbacks. */
@@ -325,5 +325,85 @@ describe('createSync', () => {
 			await sync.refresh();
 			expect(info).not.toHaveBeenCalled();
 		});
+	});
+});
+
+describe('sourceHealth', () => {
+	let now = Date.parse('2026-10-28T08:00:00Z');
+	const clock = () => now;
+	const failing = (name: string, source?: string) =>
+		createSync({
+			name,
+			source,
+			fetch: async (): Promise<string> => {
+				throw new Error('offline');
+			},
+			everyMs: 10 * MINUTE,
+			clock
+		});
+
+	beforeEach(() => {
+		now = Date.parse('2026-10-28T08:00:00Z');
+		forgetSyncs();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	/** Fails every ten minutes for an hour, so each sync's needsRoss is set from `now` at the start. */
+	async function anHourOf(...syncs: ReturnType<typeof failing>[]) {
+		await Promise.all(syncs.map((s) => s.read()));
+		for (let i = 0; i < 6; i++) {
+			now += 10 * MINUTE;
+			await Promise.all(syncs.map((s) => s.refresh()));
+		}
+	}
+
+	it('lists every source, with needsRoss once it has failed for an hour', async () => {
+		const ok = createSync({ name: 'Weather', fetch: async () => 'sunny', everyMs: 10 * MINUTE, clock });
+		await ok.read();
+		await anHourOf(failing('Calendar'));
+		expect(sourceHealth()).toEqual([
+			{ source: 'Weather', needsRoss: null, error: null },
+			{ source: 'Calendar', needsRoss: '2026-10-28T08:00:00.000Z', error: expect.any(Error) }
+		]);
+	});
+
+	it('makes one source of syncs that share it, from the earliest needsRoss', async () => {
+		const tariff = failing('Octopus tariff', 'Octopus');
+		await tariff.read();
+		now += 5 * MINUTE;
+		const slots = failing('Octopus slots', 'Octopus');
+		await anHourOf(tariff, slots);
+		expect(sourceHealth()).toEqual([
+			{ source: 'Octopus', needsRoss: '2026-10-28T08:00:00.000Z', error: expect.any(Error) }
+		]);
+	});
+
+	it('forgets a sync once another with the same name replaces it, such as for a new week', async () => {
+		await anHourOf(failing('Calendar'));
+		createSync({ name: 'Calendar', fetch: async () => [], everyMs: 10 * MINUTE, clock });
+		expect(sourceHealth()).toEqual([{ source: 'Calendar', needsRoss: null, error: null }]);
+	});
+
+	it('asks again in the background when an answer is due, so a page nobody opens still clears', async () => {
+		let fail = true;
+		const sync = createSync({
+			name: 'Zappi status',
+			fetch: async () => {
+				if (fail) throw new Error('offline');
+				return 'charging';
+			},
+			everyMs: 10 * MINUTE,
+			clock
+		});
+		await anHourOf(sync);
+		fail = false;
+		now += 10 * MINUTE;
+		expect(sourceHealth()[0]!.needsRoss).not.toBeNull();
+		await settle();
+		await settle();
+		expect(sourceHealth()[0]!.needsRoss).toBeNull();
 	});
 });

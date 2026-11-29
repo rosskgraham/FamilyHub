@@ -36,7 +36,7 @@ const CHECK_MS = 10 * 60_000;
 // After a failure, how long until the next try, so a night offline doesn't mean a request every ten minutes.
 export const RETRY_MS = 60 * 60_000;
 // After this long without a backup, the Hub says it needs Ross.
-const NEEDS_ROSS_MS = 2 * 24 * 3600_000;
+export const NEEDS_ROSS_MS = 2 * 24 * 3600_000;
 const AT = '02:00';
 
 /** Whether a backup is due: none since the last 02:00 in the UK. */
