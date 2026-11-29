@@ -73,8 +73,12 @@ Chosen in Settings: Auto (the Day theme until sunset, the Evening theme after), 
 _Avoid_: Mode
 
 **Needs attention**:
-What needs Ross as the one who looks after the Hub: a source failing for an hour, the internet, Google or the backup needing signing in again, no backup for 2 days, or the Pi too warm. A count on the Settings cog shows how many, red if any needs doing and amber if they only need watching, and Settings lists them first. Items go away by themselves once fixed. Not the family's "Offline" in the bottom bar.
+What needs Ross as the one who looks after the Hub: a source failing for an hour, the internet, repeated Internet drops, Google or the backup needing signing in again, no backup for 2 days, or the Pi too warm. A count on the Settings cog shows how many, red if any needs doing and amber if they only need watching, and Settings lists them first. Items go away by themselves once fixed. Not the family's "Offline" in the bottom bar.
 _Avoid_: Alerts, notifications, warnings, errors
+
+**Internet drop**:
+A few seconds without the internet, seen from the Hub's own fetches: 3 or more sources timing out or failing on the network within 15 seconds, counted once however many it hits. Two within an hour of each other show in Needs attention, until an hour goes by without one.
+_Avoid_: Outage (an hour or more, which is "Can't reach the internet"), blip
 
 **Heating**:
 The house's central heating, as the Nest thermostat reports it: the inside temperature and humidity, and whether it's heating, set to a target, in Eco or off. Shown in the header beside the weather ([ADR 0013](docs/adr/0013-the-nest-through-googles-sdm-api.md)).
