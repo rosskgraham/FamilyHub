@@ -82,6 +82,6 @@ Attach screenshots with `node scripts/board.mjs attach <id> <file> "<caption>"`.
   `node scripts/board.mjs move <id> Done`.
 - If it can't be checked yet, say what's waiting and leave it in review.
 - Update Ross's dev server to what's merged: `node scripts/card-dev.mjs --main` (in any worktree's `app/`). If it says
-  the main checkout is changed or on a branch, tell Ross rather than touching it.
+  the main checkout is changed, on a branch other than main, or diverged, tell Ross rather than touching it.
 - Stop the card's dev server, `node scripts/card-dev.mjs --stop` in its worktree's `app/`, then remove the worktree:
   `git worktree remove .claude/worktrees/ab<id>`.

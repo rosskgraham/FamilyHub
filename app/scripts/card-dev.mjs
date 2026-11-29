@@ -11,7 +11,8 @@
 // outlives the terminal that started it.
 //
 //   node scripts/card-dev.mjs --main        after a merge: moves the main checkout to origin/main, if nothing in it
-//                                           is changed, and restarts Ross's dev server on 5173
+//                                           is changed and it's detached or on main (fast-forwarded), and restarts
+//                                           Ross's dev server on 5173
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -26,6 +27,7 @@ import {
 	pidOnPort,
 	portFor,
 	samePath,
+	updateCommand,
 	whyNotUpdate
 } from './card-dev-lib.ts';
 
@@ -90,9 +92,15 @@ async function updateMain() {
 
 	const fetched = git(main, 'fetch', 'origin');
 	if (!fetched.ok) fail(`git fetch failed:\n${fetched.err}`);
+	if (branch === 'main') {
+		const fastForwards = git(main, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main').ok;
+		const diverged = whyNotUpdate(status, branch, fastForwards);
+		if (diverged) fail(diverged);
+	}
 	const before = git(main, 'rev-parse', 'HEAD').out;
-	const moved = git(main, 'checkout', '--detach', 'origin/main');
-	if (!moved.ok) fail(`git checkout failed:\n${moved.err}`);
+	const command = updateCommand(branch);
+	const moved = git(main, ...command);
+	if (!moved.ok) fail(`git ${command[0]} failed:\n${moved.err}`);
 	console.log(`The main checkout is at ${git(main, 'log', '--oneline', '-1').out}.`);
 
 	const data = join(mainApp, 'data');

@@ -47,11 +47,22 @@ export function parseEnv(text: string): Record<string, string> {
 	return env;
 }
 
-/** Why the main checkout can't be moved to origin/main, or null if it can. */
-export function whyNotUpdate(status: string, branch: string | null): string | null {
+/**
+ * Why the main checkout can't be moved to origin/main, or null if it can. It can if nothing in it is changed and it's
+ * either detached or on main (AB#128). On main, `fastForwards` says whether origin/main has everything main has; it's
+ * known only after the fetch, so before it the check assumes so.
+ */
+export function whyNotUpdate(status: string, branch: string | null, fastForwards = true): string | null {
 	if (status.trim()) return `Something in the main checkout is changed, so it's left alone:\n${status.trimEnd()}`;
-	if (branch) return `The main checkout is on the branch ${branch}, so it's left alone.`;
+	if (branch && branch !== 'main') return `The main checkout is on the branch ${branch}, so it's left alone.`;
+	if (branch === 'main' && !fastForwards)
+		return "The main checkout's main has commits origin/main hasn't, so it can't be fast-forwarded and it's left alone.";
 	return null;
+}
+
+/** The git command that moves the main checkout to origin/main: detached, it's checked out; on main, fast-forwarded. */
+export function updateCommand(branch: string | null): string[] {
+	return branch === 'main' ? ['merge', '--ff-only', 'origin/main'] : ['checkout', '--detach', 'origin/main'];
 }
 
 /** The process listening on a port, from `netstat -ano` on Windows, or null. */
