@@ -24,6 +24,14 @@ export interface Idea {
 	column: string | null;
 	/** When it last changed state on the board, as an ISO instant. */
 	movedAt: string | null;
+	/** Who's said Me too (AB#117), in the order they did, with their name then. */
+	backers: Backer[];
+}
+
+/** Someone backing someone else's idea. */
+export interface Backer {
+	member: string;
+	name: string;
 }
 
 /** The most an idea can say. */
@@ -58,6 +66,16 @@ const STEPS: Record<string, WhereItIs> = {
 export function whereItIs(idea: Pick<Idea, 'cardId' | 'column'>): WhereItIs {
 	if (idea.cardId === null) return { words: 'Not sent yet', steps: 0, shipped: false };
 	return { ...(STEPS[idea.column ?? ''] ?? STEPS.Idea!) };
+}
+
+/** Whether Me too can be added or taken back: once an idea's on the board, until it's being built (AB#117). */
+export function canBack(idea: Pick<Idea, 'cardId' | 'column'>): boolean {
+	return idea.cardId !== null && (idea.column === 'Idea' || idea.column === 'Refined');
+}
+
+/** The list's order: the most backed first, then the newest. */
+export function mostWantedFirst(a: Idea, b: Idea): number {
+	return b.backers.length - a.backers.length || b.at.localeCompare(a.at) || b.id - a.id;
 }
 
 /** How many more a Member can send today, in the UK. */

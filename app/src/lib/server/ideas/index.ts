@@ -66,7 +66,7 @@ export function sendWaitingIdeas(): void {
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-/** The sample ideas, sent at times before `at`, and where each is, as on the mockup's board A. */
+/** The sample ideas, sent at times before `at`, where each is, and who's said Me too, as on the mockup's board A. */
 export function sampleIdeaRows(at: Date): Omit<Idea, 'id'>[] {
 	const ago = (ms: number) => new Date(at.getTime() - ms).toISOString();
 	let card = 100;
@@ -74,9 +74,19 @@ export function sampleIdeaRows(at: Date): Omit<Idea, 'id'>[] {
 	const sam = { sender: 'sam', senderName: 'Sam' };
 	const maya = { sender: 'maya', senderName: 'Maya' };
 	const leo = { sender: 'leo', senderName: 'Leo' };
-	const idea = { kind: 'idea' as const, part: null };
+	const idea = { kind: 'idea' as const, part: null, backers: [] };
+	const backedBy = (...ids: string[]) => ({
+		backers: ids.map((member) => ({ member, name: member.charAt(0).toUpperCase() + member.slice(1) }))
+	});
 	return [
-		{ ...maya, ...idea, text: 'Count down the days to my birthday', at: ago(9 * DAY), ...on('Done', 4 * DAY) },
+		{
+			...maya,
+			...idea,
+			text: 'Count down the days to my birthday',
+			at: ago(9 * DAY),
+			...on('Done', 4 * DAY),
+			...backedBy('leo')
+		},
 		{ ...leo, ...idea, text: 'Stars in the sky on the Evening theme', at: ago(6 * DAY), ...on('In review', DAY) },
 		{
 			...leo,
@@ -90,16 +100,25 @@ export function sampleIdeaRows(at: Date): Omit<Idea, 'id'>[] {
 			...idea,
 			text: 'A game where you guess the animal from its noise, with a new animal every day',
 			at: ago(2 * DAY),
-			...on('Active', 12 * 60 * MINUTE)
+			...on('Active', 12 * 60 * MINUTE),
+			...backedBy('maya', 'sam', 'ross')
 		},
-		{ ...sam, ...idea, text: 'Tell us a joke at breakfast', at: ago(40 * MINUTE), ...on('Refined', 10 * MINUTE) },
+		{
+			...sam,
+			...idea,
+			text: 'Tell us a joke at breakfast',
+			at: ago(40 * MINUTE),
+			...on('Refined', 10 * MINUTE),
+			...backedBy('leo', 'maya')
+		},
 		{
 			...sam,
 			kind: 'bug',
 			part: 'Games',
 			text: 'The number game said I was wrong but I got 605',
 			at: ago(20 * MINUTE),
-			...on('Idea', 20 * MINUTE)
+			...on('Idea', 20 * MINUTE),
+			...backedBy('ross')
 		},
 		{
 			...sam,
@@ -132,7 +151,8 @@ export function manySampleIdeas(at: Date): Idea[] {
 		at: new Date(at.getTime() - (i + 3) * DAY).toISOString(),
 		cardId: 900 + i,
 		column: 'Idea',
-		movedAt: new Date(at.getTime() - (i + 3) * DAY).toISOString()
+		movedAt: new Date(at.getTime() - (i + 3) * DAY).toISOString(),
+		backers: []
 	}));
 }
 
@@ -141,13 +161,21 @@ function sampleIdeas(): Ideas {
 	const db = openHubDatabase(':memory:');
 	const insert = db.prepare(
 		`INSERT INTO ideas (sender, sender_name, kind, part, text, at, card_id, board_column, moved_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 	);
-	for (const r of sampleIdeaRows(now()))
-		insert.run(r.sender, r.senderName, r.kind, r.part, r.text, r.at, r.cardId, r.column, r.movedAt);
+	const back = db.prepare('INSERT INTO idea_backers (idea, member, name, at) VALUES (?, ?, ?, ?)');
+	for (const r of sampleIdeaRows(now())) {
+		const { id } = insert.get(r.sender, r.senderName, r.kind, r.part, r.text, r.at, r.cardId, r.column, r.movedAt) as {
+			id: number;
+		};
+		for (const b of r.backers) back.run(id, b.member, b.name, r.at);
+	}
+	// The sample counts are already on the pretend board.
+	db.exec('UPDATE ideas SET votes_sent = (SELECT count(*) FROM idea_backers WHERE idea = ideas.id)');
 	let nextCard = 200;
 	const board = (async (method: string, path: string) => {
 		if (method === 'POST' && path === '/ideas') return { id: ++nextCard };
+		if (method === 'PUT') return undefined;
 		return { ideas: [] };
 	}) as BackendRequest;
 	return createIdeas({ db, api: () => board, clock: now });

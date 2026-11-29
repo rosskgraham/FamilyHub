@@ -91,7 +91,7 @@ export function clientAssertion(settings: BackendSettings, tokenUrl: string, now
 	return `${unsigned}.${base64url(sign('sha256', Buffer.from(unsigned), key))}`;
 }
 
-export type BackendRequest = <T>(method: 'GET' | 'POST', path: string, body?: unknown) => Promise<T>;
+export type BackendRequest = <T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) => Promise<T>;
 
 export interface BackendClient {
 	/** Calls the backend as the Hub. Throws BackendSignInRefused if it won't take the Hub's sign-in. */
@@ -138,7 +138,7 @@ export function backendClient(settings: BackendSettings, fetcher: typeof fetch =
 	}
 
 	return {
-		async request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+		async request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
 			for (let attempt = 0; ; attempt++) {
 				const headers: Record<string, string> = { authorization: `Bearer ${await accessToken()}` };
 				if (body !== undefined) headers['content-type'] = 'application/json';
@@ -151,6 +151,8 @@ export function backendClient(settings: BackendSettings, fetcher: typeof fetch =
 					},
 					{ fetch: fetcher }
 				);
+				// 204 No Content, as for PUT /ideas/{id}/votes, has no body.
+				if (response.status === 204) return undefined as T;
 				if (response.ok) return (await response.json()) as T;
 				// A token the backend no longer accepts: forget it and try once more with a new one.
 				if (response.status === 401 && attempt === 0) {

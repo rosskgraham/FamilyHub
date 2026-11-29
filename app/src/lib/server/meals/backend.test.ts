@@ -33,7 +33,7 @@ function fakeBackend() {
 			plan.set(date, { date, meal_id: mealId, seq });
 		}
 	};
-	const request: BackendRequest = async <T>(method: 'GET' | 'POST', path: string, body?: unknown) => {
+	const request: BackendRequest = async <T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) => {
 		if (backend.down) throw backend.down;
 		if (method === 'GET') {
 			expect(path).toBe('/meals?after=0');

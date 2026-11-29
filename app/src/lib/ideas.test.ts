@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { checkDue, CHECK_EVERY_MS, expired, IDEA_PARTS, leftToday, sentWhen, whereItIs, type Idea } from './ideas.ts';
+import {
+	canBack,
+	checkDue,
+	CHECK_EVERY_MS,
+	expired,
+	IDEA_PARTS,
+	leftToday,
+	mostWantedFirst,
+	sentWhen,
+	whereItIs,
+	type Idea
+} from './ideas.ts';
 import { VIEWS } from './views.ts';
 
 const idea = (over: Partial<Idea> = {}): Idea => ({
@@ -13,6 +24,7 @@ const idea = (over: Partial<Idea> = {}): Idea => ({
 	cardId: 101,
 	column: 'Idea',
 	movedAt: '2026-10-28T08:00:00Z',
+	backers: [],
 	...over
 });
 
@@ -140,5 +152,45 @@ describe('reading where ideas are', () => {
 		expect(checkDue(at('2026-10-28T22:30:00Z'), null, sleep)).toBe(false);
 		expect(checkDue(at('2026-10-29T05:00:00Z'), null, sleep)).toBe(false);
 		expect(checkDue(at('2026-10-29T06:30:00Z'), null, sleep)).toBe(true);
+	});
+});
+
+describe('me too', () => {
+	const backers = (...members: string[]) => members.map((member) => ({ member, name: member }));
+
+	it('can be added while an idea is in Idea or Refined', () => {
+		expect(canBack(idea({ column: 'Idea' }))).toBe(true);
+		expect(canBack(idea({ column: 'Refined' }))).toBe(true);
+	});
+
+	it('stops once it’s being built, or done, or removed', () => {
+		for (const column of ['Active', 'In review', 'Done', 'Removed']) expect(canBack(idea({ column }))).toBe(false);
+	});
+
+	it('waits until it’s reached the board', () => {
+		expect(canBack(idea({ cardId: null, column: null }))).toBe(false);
+	});
+
+	it('puts the most backed first, then the newest', () => {
+		const list = [
+			idea({ id: 1, text: 'old, none', at: '2026-10-20T08:00:00Z' }),
+			idea({ id: 2, text: 'new, none', at: '2026-10-28T08:00:00Z' }),
+			idea({ id: 3, text: 'old, one', at: '2026-10-21T08:00:00Z', backers: backers('sam') }),
+			idea({ id: 4, text: 'new, one', at: '2026-10-27T08:00:00Z', backers: backers('maya') }),
+			idea({ id: 5, text: 'oldest, three', at: '2026-10-01T08:00:00Z', backers: backers('sam', 'maya', 'ross') })
+		];
+		expect(list.sort(mostWantedFirst).map((i) => i.text)).toEqual([
+			'oldest, three',
+			'new, one',
+			'old, one',
+			'new, none',
+			'old, none'
+		]);
+	});
+
+	it('keeps two sent at the same moment in a steady order, the later saved first', () => {
+		const at = '2026-10-28T08:00:00Z';
+		const list = [idea({ id: 1, text: 'first', at }), idea({ id: 2, text: 'second', at })];
+		expect(list.sort(mostWantedFirst).map((i) => i.text)).toEqual(['second', 'first']);
 	});
 });
