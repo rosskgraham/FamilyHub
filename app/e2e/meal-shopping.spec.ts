@@ -75,12 +75,12 @@ test('the list shows every ingredient in the meal’s order, nothing ticked, and
 	const boxes = list.getByRole('checkbox');
 	await expect(boxes).toHaveCount(6);
 	await expect(list.getByRole('listitem')).toHaveText([
-		/^fish pie mix$/,
-		/^potatoes$/,
-		/^milk\s*On the list$/,
-		/^butter$/,
-		/^peas$/,
-		/^cheddar\s*On the list$/
+		'fish pie mix',
+		'potatoes',
+		'milk On the list',
+		'butter',
+		'peas',
+		'cheddar On the list'
 	]);
 	for (const b of await boxes.all()) await expect(b).not.toBeChecked();
 	// "milk" is "Milk" on the list, matched as the backend matches names.
@@ -157,13 +157,13 @@ test('Add to Shopping in the editor lists the ingredients as shown, unsaved edit
 	await expect(list).not.toContainText('Sunday');
 	// Trimmed, as Done would save them.
 	await expect(list.getByRole('listitem')).toHaveText([
-		/^beef mince$/,
-		/^spaghetti$/,
-		/^chopped tomatoes$/,
-		/^onions$/,
-		/^parmesan$/,
-		/^Wholemeal bread$/,
-		/^Eggs\.\s*On the list$/
+		'beef mince',
+		'spaghetti',
+		'chopped tomatoes',
+		'onions',
+		'parmesan',
+		'Wholemeal bread',
+		'Eggs. On the list'
 	]);
 	// Ticked off on the Shopping list, so it's been bought and can go on again.
 	await box(page, 'Spaghetti bolognese', 'Wholemeal bread').check();
