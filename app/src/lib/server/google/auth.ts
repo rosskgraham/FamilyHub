@@ -1,6 +1,6 @@
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '$app/env/private';
 import { readJson, remove, writeJson } from '../store.ts';
-import { forLogs, googleError, SignInNeeded } from './errors.ts';
+import { forLogs, googleError, SignInNeeded, signInWatch } from './errors.ts';
 
 export { GoogleRefused, SignInNeeded } from './errors.ts';
 
@@ -85,10 +85,13 @@ export interface GoogleAccount {
 	signOut(): Promise<void>;
 	/** Calls a Google API with this sign-in. Resolves to undefined for an empty response. */
 	request: GoogleRequest;
+	/** Since when Google has said this sign-in has ended, as an ISO instant, or null. */
+	signInEnded(): string | null;
 }
 
 export function googleAccount(tokenFile: string): GoogleAccount {
 	let cached: { token: string; expiresAt: number } | null = null;
+	const ended = signInWatch();
 
 	function remember(response: TokenResponse): string {
 		// Renew a minute early so a token never expires mid-request.
@@ -100,7 +103,12 @@ export function googleAccount(tokenFile: string): GoogleAccount {
 		if (cached && cached.expiresAt > Date.now()) return cached.token;
 		const stored = await readJson<StoredToken>(tokenFile);
 		if (!stored || !client()) throw new SignInNeeded();
-		return remember(await requestToken({ grant_type: 'refresh_token', refresh_token: stored.refreshToken }));
+		try {
+			return remember(await requestToken({ grant_type: 'refresh_token', refresh_token: stored.refreshToken }));
+		} catch (e) {
+			ended.failed(e);
+			throw e;
+		}
 	}
 
 	return {
@@ -112,8 +120,10 @@ export function googleAccount(tokenFile: string): GoogleAccount {
 			if (!response.refresh_token) throw new Error('Google did not return a refresh token');
 			await writeJson(tokenFile, { refreshToken: response.refresh_token } satisfies StoredToken);
 			remember(response);
+			ended.worked();
 		},
 		async signOut() {
+			ended.worked();
 			cached = null;
 			await remove(tokenFile);
 		},
@@ -128,16 +138,22 @@ export function googleAccount(tokenFile: string): GoogleAccount {
 					body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
 					signal: AbortSignal.timeout(TIMEOUT_MS)
 				});
-				if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T;
+				if (response.ok) {
+					ended.worked();
+					return (response.status === 204 ? undefined : await response.json()) as T;
+				}
 				// An access token Google no longer accepts: forget it and try once more.
 				if (response.status === 401 && attempt === 0) {
 					cached = null;
 					continue;
 				}
 				const said = await response.json().catch(() => null);
-				throw googleError(response.status, said, `Google API request failed, ${method} ${forLogs(url)}`);
+				const failure = googleError(response.status, said, `Google API request failed, ${method} ${forLogs(url)}`);
+				ended.failed(failure);
+				throw failure;
 			}
-		}
+		},
+		signInEnded: ended.since
 	};
 }
 
@@ -147,6 +163,7 @@ const household = googleAccount('google-token.json');
 export const isSignedIn = household.isSignedIn;
 export const completeSignIn = household.completeSignIn;
 export const signOut = household.signOut;
+export const googleSignInEnded = household.signInEnded;
 
 /** Call a Google API, signed in as the Household. Resolves to undefined for an empty response. */
 export const googleRequest: GoogleRequest = household.request;

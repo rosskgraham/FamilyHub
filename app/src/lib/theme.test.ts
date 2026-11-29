@@ -76,6 +76,7 @@ const text = (p: Palette): [string, string, string][] => [
 	['warning', p.warnFg, p.warnBg],
 	['problem', p.problem, p.card],
 	['danger', p.onDanger, p.danger],
+	['on peak, as the Settings cog’s amber count', p.onPeak, p.peak],
 	['Next cheap', p.cheapFg, p.offPeakBg],
 	['Word of the day: right place', p.onWordRight, p.wordRight],
 	['Word of the day: in the word', p.onWordPresent, p.wordPresent],

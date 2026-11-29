@@ -108,6 +108,8 @@ export interface Palette {
 	car: string;
 	cheap: string;
 	peak: string;
+	/** Text on `peak`, such as the Settings cog's count when everything only needs watching. */
+	onPeak: string;
 	/** Behind an Off-peak Half-hour or a Smart-charging slot, the Next cheap tile, and its text. */
 	offPeakBg: string;
 	slotBg: string;
@@ -167,6 +169,7 @@ export const palettes: Record<Theme, Palette> = {
 		car: '#2456C9',
 		cheap: '#2456C9',
 		peak: '#B85200',
+		onPeak: '#FFFFFF',
 		offPeakBg: '#D6E4FF',
 		slotBg: '#E6EEFF',
 		cheapFg: '#0F2F78',
@@ -229,6 +232,7 @@ export const palettes: Record<Theme, Palette> = {
 		car: '#7FA8FF',
 		cheap: '#7FA8FF',
 		peak: '#FFA85C',
+		onPeak: '#0E1116',
 		offPeakBg: '#1C2B52',
 		slotBg: '#1A2438',
 		cheapFg: '#C4D6FF',

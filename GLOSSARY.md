@@ -72,6 +72,10 @@ _Avoid_: Light mode, dark mode, night mode
 Chosen in Settings: Auto (the Day theme until sunset, the Evening theme after), Light (always the Day theme) or Dark (always the Evening theme). Sleep is dark whatever is chosen.
 _Avoid_: Mode
 
+**Needs attention**:
+What needs Ross as the one who looks after the Hub: a source failing for an hour, the internet, Google or the backup needing signing in again, no backup for 2 days, or the Pi too warm. A count on the Settings cog shows how many, red if any needs doing and amber if they only need watching, and Settings lists them first. Items go away by themselves once fixed. Not the family's "Offline" in the bottom bar.
+_Avoid_: Alerts, notifications, warnings, errors
+
 **Heating**:
 The house's central heating, as the Nest thermostat reports it: the inside temperature and humidity, and whether it's heating, set to a target, in Eco or off. Shown in the header beside the weather ([ADR 0013](docs/adr/0013-the-nest-through-googles-sdm-api.md)).
 _Avoid_: Climate, thermostat (the device itself), boiler
