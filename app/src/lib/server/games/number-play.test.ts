@@ -133,18 +133,6 @@ describe('numberCards and numberGameToPlay', () => {
 	});
 });
 
-describe('the game chosen', () => {
-	it('is Word of the day until another is chosen, and again from midnight', () => {
-		const store = openGameStore(':memory:');
-		expect(store.chosenGame(DAY)).toBe('word');
-		store.chooseGame('numbers', DAY);
-		expect(store.chosenGame(DAY)).toBe('numbers');
-		expect(store.chosenGame('2026-11-25')).toBe('word');
-		store.chooseGame('word', DAY);
-		expect(store.chosenGame(DAY)).toBe('word');
-	});
-});
-
 describe('the end of a game (AB#92)', () => {
 	it('comes only with the move that finishes it, with one of the shortest ways to the target', () => {
 		const setup = setupWith();

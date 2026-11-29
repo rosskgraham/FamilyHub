@@ -1,14 +1,13 @@
-import { redirect } from '@sveltejs/kit';
-import { gamesSetup, playerCards } from '#lib/server/games/index.ts';
+import { gamesSetup } from '#lib/server/games/index.ts';
+import { gamesToday, leaderboard } from '#lib/server/games/leaderboard.ts';
 import { now } from '#lib/server/now.ts';
 import { dayKey } from '#lib/time.ts';
 import type { PageServerLoad } from './$types';
 
-// The Games Section opens on the game chosen last today (AB#91). Choosing Word of the day from the list says so.
-export const load: PageServerLoad = async ({ url }) => {
+// The Games front page (AB#113): the Games tab always opens here. The screen loads it again every minute, so on Monday
+// the table starts again and last week's winner changes without a reload.
+export const load: PageServerLoad = async () => {
 	const setup = await gamesSetup();
 	const day = dayKey(now());
-	if (url.searchParams.get('game') === 'word') setup.store.chooseGame('word', day);
-	else if (setup.store.chosenGame(day) === 'numbers') redirect(303, `/games/numbers${url.search}`);
-	return { cards: playerCards(setup, day), owners: setup.household };
+	return { games: gamesToday(setup, day), board: leaderboard(setup, day), owners: setup.household };
 };

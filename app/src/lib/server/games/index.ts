@@ -70,16 +70,22 @@ function gameOf(store: GameStore, member: string, day: DayKey): Game {
 	return { goes, state: gameState(goes) };
 }
 
-/** A Member's streak up to a day: the days in a row on which they finished a game, solved or not. */
-export function streakOf(store: GameStore, member: string, day: DayKey): number {
+/** How each of a Member's games of Word of the day ended, by day: solved or not. Games not finished are left out. */
+export function wordEndings(store: GameStore, member: string): Map<DayKey, 'solved' | 'lost'> {
 	const byDay = new Map<DayKey, string[]>();
 	for (const go of store.goesBy(member)) byDay.set(go.day, [...(byDay.get(go.day) ?? []), go.word]);
-	const finished = new Set<DayKey>();
+	const endings = new Map<DayKey, 'solved' | 'lost'>();
 	for (const [d, words] of byDay) {
 		const answer = wordFor(d, answers);
-		if (isFinished(gameState(words.map((word) => ({ word, marks: score(answer, word) }))))) finished.add(d);
+		const state = gameState(words.map((word) => ({ word, marks: score(answer, word) })));
+		if (state === 'solved' || state === 'lost') endings.set(d, state);
 	}
-	return streak(finished, day);
+	return endings;
+}
+
+/** A Member's streak up to a day: the days in a row on which they finished a game, solved or not. */
+export function streakOf(store: GameStore, member: string, day: DayKey): number {
+	return streak(new Set(wordEndings(store, member).keys()), day);
 }
 
 /** Each Member's card for the Games Section. A finished game gives only its marks, never its letters. */
