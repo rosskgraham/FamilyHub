@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slow Settings mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The settings cog while Google is slow (AB#61). Each frame is 1920×1080, drawn over the screenshot test images
+  (app/e2e/__screenshots__/today.png and settings-household.png) so the change sits on the real screen. Colours from
+  app/src/lib/theme.ts (Day). Open this file in a browser from the repo.
+-->
+<style>
+	:root {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --line: #C3CBD7; --segment: #E3E8F0;
+		--selected: #FFFFFF;
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	.today { --shot: url('../../../app/e2e/__screenshots__/today.png'); }
+	.settings { --shot: url('../../../app/e2e/__screenshots__/settings-household.png'); }
+
+	/* A: the bottom bar redrawn, the tapped cog marked at once while Today is still on screen. */
+	.bar {
+		position: absolute; left: 32px; top: 962px; height: 76px; display: flex; padding: 6px; gap: 6px;
+		border-radius: 26px; background: var(--segment); box-sizing: border-box;
+	}
+	.bar span {
+		width: 132px; height: 64px; border-radius: 20px; font-size: 24px; font-weight: 600; display: flex;
+		align-items: center; justify-content: center;
+	}
+	.bar span.cog { width: 80px; }
+	.bar span.going { background: var(--selected); font-weight: 700; position: relative; overflow: hidden; }
+	/* A thin bar sweeping along the bottom of the tapped button, so it reads as "on its way". */
+	.bar span.going::after {
+		content: ''; position: absolute; left: 14px; right: 14px; bottom: 6px; height: 4px; border-radius: 2px;
+		background: linear-gradient(90deg, var(--line) 0 30%, var(--ink) 30% 60%, var(--line) 60%);
+	}
+
+	/* B: the Google part of Household and Google, while the lists are on their way. */
+	.loading {
+		position: absolute; left: 64px; top: 820px; width: 1790px; height: 60px; background: var(--card);
+		display: flex; align-items: center; gap: 16px; font-size: 24px; color: var(--dim);
+	}
+	.dots { display: inline-flex; gap: 6px; }
+	.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+	.dots i:nth-child(2) { opacity: .6; } .dots i:nth-child(3) { opacity: .3; }
+	.calendar {
+		position: absolute; left: 1200px; top: 668px; width: 360px; height: 58px; border: 2px solid var(--line);
+		border-radius: 14px; background: var(--segment); color: var(--dim); font-size: 22px; display: flex;
+		align-items: center; padding: 0 18px; box-sizing: border-box;
+	}
+</style>
+</head>
+<body>
+<h1 class="title">A · The cog tapped: marked at once, while Today stays until Settings is ready</h1>
+<p class="note">The tapped button takes the selected look straight away, with a thin bar along its foot, so a slow page
+never looks like a dead button. The same for every tab. It goes as soon as the new page shows.</p>
+<div class="frame today">
+	<div class="bar">
+		<span>Today</span><span>Day</span><span>Week</span><span>Shopping</span><span>Meals</span><span>To-dos</span>
+		<span>Chores</span><span>Energy</span><span>Games</span>
+		<span class="cog going"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.3"/></svg></span>
+	</div>
+</div>
+
+<h1 class="title">B · Settings open at once; Google's lists follow</h1>
+<p class="note">Everything but the Calendars and lists shows straight away. Each Calendar choice reads "Loading…" and
+can't be opened until Google answers; the Google line says so. If Google doesn't answer, it becomes today's "Google
+can't be reached just now" line.</p>
+<div class="frame settings">
+	<div class="calendar">Calendar: Loading…</div>
+	<div class="loading"><span class="dots"><i></i><i></i><i></i></span>Loading Calendars and lists from Google…</div>
+</div>
+</body>
+</html>
