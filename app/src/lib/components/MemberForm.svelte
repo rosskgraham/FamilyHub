@@ -29,8 +29,8 @@
 		name?: string;
 		colour: Colour | null;
 		calendar?: string;
-		/** The Calendars to choose from, or null when Google can't be asked. */
-		calendars: CalendarChoice[] | null;
+		/** The Calendars to choose from, 'loading' while Google is asked, or null when Google can't be asked. */
+		calendars: CalendarChoice[] | 'loading' | null;
 		/** The Family calendar's row has a name that can't be changed. */
 		fixedName?: string;
 		/** Colours someone else has that this row can't take. */
@@ -117,7 +117,12 @@
 			</label>
 		{/each}
 	</div>
-	{#if calendars}
+	{#if calendars === 'loading'}
+		<!-- Can't be opened until Google answers (AB#61). -->
+		<select disabled aria-label="{label}’s Calendar">
+			<option>Calendar: Loading…</option>
+		</select>
+	{:else if calendars}
 		<select name="calendar" value={calendar} aria-label="{label}’s Calendar">
 			<option value="">No Calendar</option>
 			{#each calendars as c (c.id)}
@@ -214,6 +219,11 @@
 		color: var(--ink);
 		font: inherit;
 		font-size: 22px;
+	}
+	select:disabled {
+		background: var(--segment);
+		color: var(--dim);
+		opacity: 1;
 	}
 	.primary,
 	.quiet {

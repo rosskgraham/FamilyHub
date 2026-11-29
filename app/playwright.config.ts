@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // Screenshots differ slightly between operating systems, so they're only ever taken in the
 // Playwright Linux image: in CI, and locally through `npm run test:screenshots`.
@@ -13,6 +14,8 @@ export const NO_NEST_URL = 'http://localhost:4174';
  * also offers Check for updates as a release would, and the tests play the Pi's updater (AB#105).
  */
 export const HEATING_URL = 'http://localhost:4175';
+/** A fourth Hub, signed in to a pretend Google that never answers, as when Google is slow (AB#61). */
+export const SLOW_GOOGLE_URL = 'http://localhost:4176';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -34,6 +37,11 @@ writeFileSync(NETWORK, JSON.stringify({ kind: 'wifi', name: 'Home Wi-Fi', signal
 export const UPDATE_STATUS = join(HOME, 'heating', 'update-status.json');
 export const UPDATE_REQUESTED = join(HOME, 'heating', 'data', 'update-requested');
 const NO_UPDATE_STATUS = join(HOME, 'no-update-status.json');
+
+// The fourth Hub's sign-in: a refresh token Google never sees, as e2e/slow-google.mjs keeps every request from it.
+const SLOW_GOOGLE_DATA = join(HOME, 'slow-google', 'data');
+mkdirSync(SLOW_GOOGLE_DATA, { recursive: true });
+writeFileSync(join(SLOW_GOOGLE_DATA, 'google-token.json'), JSON.stringify({ refreshToken: 'e2e-pretend' }));
 
 export default defineConfig({
 	testDir: 'e2e',
@@ -131,6 +139,35 @@ export default defineConfig({
 				HUB_DATA_DIR: join(HOME, 'heating', 'data'),
 				HUB_UPDATE_STATUS: UPDATE_STATUS,
 				HUB_UPDATES_AS_RELEASE: 'true'
+			}
+		},
+		{
+			// The same build again, with Google's client and a sign-in, but every request to Google held until the Hub
+			// gives up on it. No Calendars are chosen, so only Settings asks Google for anything.
+			command: 'npm run preview -- --port 4176 --strictPort',
+			url: SLOW_GOOGLE_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, 'e2e', 'slow-google.mjs')).href}`,
+				CALENDAR_SOURCE: '',
+				GOOGLE_CLIENT_ID: 'e2e-client.apps.googleusercontent.com',
+				GOOGLE_CLIENT_SECRET: 'e2e-secret',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: '',
+				OCTOPUS_API_KEY: '',
+				ZAPPI_GLO_SN: '',
+				ZAPPI_GLO_API_KEY: '',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'slow-google', 'config'),
+				HUB_DATA_DIR: SLOW_GOOGLE_DATA,
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
 			}
 		}
 	]
