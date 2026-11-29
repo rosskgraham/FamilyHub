@@ -3,9 +3,9 @@ the device, applied in order with the next sequence number, and logged, in the t
 container (listId todos).
 
 A To-do has its text and, if it has one, a due date: the Household's local date, as YYYY-MM-DD, which the
-server never interprets. To-dos are one shared list, not assigned to anyone. Ticking off, the text and the due
-date are separate fields, so changing one never undoes another; otherwise the latest to arrive wins. Removing
-beats anything later: a removed To-do never comes back.
+server only reads to work out a repeat's next date. To-dos are one shared list, not assigned to anyone.
+Ticking off, the text, the due date and the repeat are separate fields, so changing one never undoes another;
+otherwise the latest to arrive wins. Removing beats anything later: a removed To-do never comes back.
 
 A To-do with a due date can repeat (#119), by one of the presets' rules (repeats.py). A repeating To-do is one
 To-do, due on its current occurrence. Ticking it off records that occurrence as done, in the log and, for 10
@@ -343,9 +343,15 @@ class Todos:
 def _check_repeats_keep_due_dates(partition: TodosPartition, operations: Sequence[TodoOperation]) -> None:
     """Raises NoDueDate if an edit, not sent before, would leave a repeating To-do without a due date, going
     through the batch in order from what's stored."""
+    edits = {
+        operation.todo_id
+        for operation in operations
+        if isinstance(operation, EditTodo) and {"due", "repeat"} & operation.model_fields_set
+    }
     # Each To-do's due date and repeat so far, "removed", or "never added".
     known: dict[UUID, tuple[str | None, str | None] | Literal["removed", "never added"]] = {}
-    for operation in operations:
+    # Only the To-dos whose date or repeat an edit changes need reading.
+    for operation in (op for op in operations if op.todo_id in edits):
         if partition.read(_operation_key(operation.id)) is not None:
             continue
         todo_id = operation.todo_id
