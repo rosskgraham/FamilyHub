@@ -1,0 +1,259 @@
+// Dates and repeats for To-dos (AB#120, design mockup boards A to D). A due date is the Household's local date as
+// YYYY-MM-DD, which the backend never interprets; the phone's own date is the Household's. A repeat is one of the
+// presets the backend accepts (AB#119), stored as an RRULE such as FREQ=WEEKLY;BYDAY=FR. The backend decides
+// where a repeat goes next; the phone works it out the same way only to show a change it hasn't sent yet, and the
+// next date that Skip this one would move to.
+
+const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+export { WEEKDAYS };
+
+const DAY_NAMES: Record<Weekday, string> = {
+	MO: 'Monday',
+	TU: 'Tuesday',
+	WE: 'Wednesday',
+	TH: 'Thursday',
+	FR: 'Friday',
+	SA: 'Saturday',
+	SU: 'Sunday'
+};
+const MONTHS = [
+	'January',
+	'February',
+	'March',
+	'April',
+	'May',
+	'June',
+	'July',
+	'August',
+	'September',
+	'October',
+	'November',
+	'December'
+];
+const NTH: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [-1]: 'last' };
+
+/** A preset repeat, as read from its RRULE. */
+export type Rule =
+	| { kind: 'daily' }
+	| { kind: 'weekly'; days: Weekday[] }
+	| { kind: 'fortnightly'; day: Weekday }
+	| { kind: 'monthly-date'; day: number }
+	| { kind: 'monthly-weekday'; nth: 1 | 2 | 3 | 4 | -1; day: Weekday }
+	| { kind: 'yearly'; month?: number; day?: number };
+
+// Dates are worked out at noon UTC, so no clock change or time zone moves them a day.
+function utc(date: string): Date {
+	return new Date(`${date}T12:00:00Z`);
+}
+
+function iso(date: Date): string {
+	return date.toISOString().slice(0, 10);
+}
+
+/** The phone's date now, as YYYY-MM-DD. */
+export function todayOf(now: Date = new Date()): string {
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export function addDays(date: string, days: number): string {
+	const moved = utc(date);
+	moved.setUTCDate(moved.getUTCDate() + days);
+	return iso(moved);
+}
+
+function daysBetween(from: string, to: string): number {
+	return Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000);
+}
+
+function weekdayOf(date: string): Weekday {
+	return WEEKDAYS[(utc(date).getUTCDay() + 6) % 7]!;
+}
+
+function daysInMonth(date: string): number {
+	const d = utc(date);
+	return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+}
+
+function parts(date: string): { year: number; month: number; day: number } {
+	const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+	return { year, month, day };
+}
+
+/** "Mon 30 Nov", for a group of To-dos coming up and the next date after a skip. */
+export function dayTitle(date: string): string {
+	const d = utc(date);
+	return `${DAY_NAMES[weekdayOf(date)].slice(0, 3)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]!.slice(0, 3)}`;
+}
+
+/** "3 days late", for a To-do due before today. */
+export function lateBy(due: string, today: string): string {
+	const days = daysBetween(due, today);
+	return days === 1 ? '1 day late' : `${days} days late`;
+}
+
+function ordinal(n: number): string {
+	const tens = n % 100;
+	const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+	return `${n}${suffix}`;
+}
+
+function listed(words: string[]): string {
+	return words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+}
+
+/** Reads one of the presets' RRULEs, or null for one that isn't. */
+export function parseRepeat(repeat: string): Rule | null {
+	const fields = new Map<string, string>();
+	for (const part of repeat.replace(/^RRULE:/i, '').split(';')) {
+		const [key, value] = part.split('=');
+		if (key && value) fields.set(key.toUpperCase(), value.toUpperCase());
+	}
+	const interval = Number(fields.get('INTERVAL') ?? '1');
+	const byDay = fields.get('BYDAY')?.split(',') ?? [];
+	const days = byDay.filter((day): day is Weekday => (WEEKDAYS as readonly string[]).includes(day));
+	switch (fields.get('FREQ')) {
+		case 'DAILY':
+			return interval === 1 ? { kind: 'daily' } : null;
+		case 'WEEKLY':
+			if (!days.length || days.length !== byDay.length) return null;
+			if (interval === 1) return { kind: 'weekly', days: WEEKDAYS.filter((day) => days.includes(day)) };
+			return interval === 2 && days.length === 1 ? { kind: 'fortnightly', day: days[0]! } : null;
+		case 'MONTHLY': {
+			if (interval !== 1) return null;
+			const date = Number(fields.get('BYMONTHDAY'));
+			if (date >= 1 && date <= 31) return { kind: 'monthly-date', day: date };
+			const match = /^(-1|[1-4])(MO|TU|WE|TH|FR|SA|SU)$/.exec(byDay.join(','));
+			return match ? { kind: 'monthly-weekday', nth: Number(match[1]) as 1 | -1, day: match[2] as Weekday } : null;
+		}
+		case 'YEARLY': {
+			if (interval !== 1) return null;
+			const month = fields.has('BYMONTH') ? Number(fields.get('BYMONTH')) : undefined;
+			const day = fields.has('BYMONTHDAY') ? Number(fields.get('BYMONTHDAY')) : undefined;
+			return { kind: 'yearly', month, day };
+		}
+		default:
+			return null;
+	}
+}
+
+/** The RRULE for a preset, in the form the backend keeps. */
+export function formatRepeat(rule: Rule): string {
+	switch (rule.kind) {
+		case 'daily':
+			return 'FREQ=DAILY';
+		case 'weekly':
+			return `FREQ=WEEKLY;BYDAY=${rule.days.join(',')}`;
+		case 'fortnightly':
+			return `FREQ=WEEKLY;INTERVAL=2;BYDAY=${rule.day}`;
+		case 'monthly-date':
+			return `FREQ=MONTHLY;BYMONTHDAY=${rule.day}`;
+		case 'monthly-weekday':
+			return `FREQ=MONTHLY;BYDAY=${rule.nth}${rule.day}`;
+		case 'yearly':
+			return rule.month && rule.day ? `FREQ=YEARLY;BYMONTH=${rule.month};BYMONTHDAY=${rule.day}` : 'FREQ=YEARLY';
+	}
+}
+
+function words(rule: Rule, due: string): string {
+	switch (rule.kind) {
+		case 'daily':
+			return 'Every day';
+		case 'weekly':
+			return `Every week on ${listed(rule.days.map((day) => DAY_NAMES[day]))}`;
+		case 'fortnightly':
+			return `Every 2 weeks on ${DAY_NAMES[rule.day]}`;
+		case 'monthly-date':
+			return `Every month on the ${ordinal(rule.day)}`;
+		case 'monthly-weekday':
+			return `Every month on the ${NTH[rule.nth]} ${DAY_NAMES[rule.day]}`;
+		case 'yearly': {
+			const { month, day } = rule.month && rule.day ? { month: rule.month, day: rule.day } : parts(due);
+			return `Every year on ${day} ${MONTHS[month - 1]}`;
+		}
+	}
+}
+
+/** A repeat in words, as under a repeating To-do: "Every week on Friday". */
+export function describeRepeat(repeat: string, due: string): string {
+	const rule = parseRepeat(repeat);
+	return rule ? words(rule, due) : 'Repeats';
+}
+
+export interface Preset {
+	label: string;
+	/** The RRULE, or null for Doesn't repeat. */
+	repeat: string | null;
+}
+
+/** The presets to pick from, worded from the date the repeat starts on (board C). */
+export function presets(due: string): Preset[] {
+	const day = weekdayOf(due);
+	const { day: date } = parts(due);
+	const nth = Math.ceil(date / 7);
+	const rules: Rule[] = [
+		{ kind: 'daily' },
+		{ kind: 'weekly', days: [day] },
+		{ kind: 'fortnightly', day },
+		{ kind: 'monthly-date', day: date }
+	];
+	if (nth <= 4) rules.push({ kind: 'monthly-weekday', nth: nth as 1 | 2 | 3 | 4, day });
+	if (date + 7 > daysInMonth(due)) rules.push({ kind: 'monthly-weekday', nth: -1, day });
+	rules.push({ kind: 'yearly' });
+	return [
+		{ label: 'Doesn’t repeat', repeat: null },
+		...rules.map((rule) => ({ label: words(rule, due), repeat: formatRepeat(rule) }))
+	];
+}
+
+/** A weekly repeat on other days of the week, in week order. With no days, it's unchanged. */
+export function withDays(repeat: string, days: Weekday[]): string {
+	const rule = parseRepeat(repeat);
+	if (rule?.kind !== 'weekly' || !days.length) return repeat;
+	return formatRepeat({ kind: 'weekly', days: WEEKDAYS.filter((day) => days.includes(day)) });
+}
+
+/** The weekly repeat's days, or null for a repeat that isn't weekly. */
+export function weeklyDays(repeat: string | null): Weekday[] | null {
+	const rule = repeat ? parseRepeat(repeat) : null;
+	return rule?.kind === 'weekly' ? rule.days : null;
+}
+
+function occurs(rule: Rule, date: string, anchor: string): boolean {
+	const day = weekdayOf(date);
+	const { month, day: dayOfMonth } = parts(date);
+	switch (rule.kind) {
+		case 'daily':
+			return true;
+		case 'weekly':
+			return rule.days.includes(day);
+		case 'fortnightly':
+			return day === rule.day && Math.floor(daysBetween(anchor, date) / 7) % 2 === 0;
+		case 'monthly-date':
+			return dayOfMonth === rule.day;
+		case 'monthly-weekday':
+			if (day !== rule.day) return false;
+			return rule.nth === -1 ? dayOfMonth + 7 > daysInMonth(date) : Math.ceil(dayOfMonth / 7) === rule.nth;
+		case 'yearly': {
+			const start = rule.month && rule.day ? { month: rule.month, day: rule.day } : parts(anchor);
+			return month === start.month && dayOfMonth === start.day;
+		}
+	}
+}
+
+/**
+ * Where a repeating To-do goes after its occurrence on due is ticked off or skipped: the first date in its repeat
+ * after due that isn't before today, so missed ones don't pile up (AB#119). Null for a repeat it doesn't know.
+ */
+export function nextDue(repeat: string, due: string, today: string): string | null {
+	const rule = parseRepeat(repeat);
+	if (!rule) return null;
+	let date = addDays(due, 1);
+	if (date < today) date = today;
+	// Every preset comes round within 8 years, even 29 February.
+	for (let i = 0; i < 366 * 8; i++, date = addDays(date, 1)) {
+		if (occurs(rule, date, due)) return date;
+	}
+	return null;
+}
