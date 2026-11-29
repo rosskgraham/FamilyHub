@@ -5,6 +5,8 @@
 // one request goes out behind the scenes, and the page after next shows it. Failures are tried again sooner at first,
 // then less often, and after an hour of them the Hub says it needs Ross.
 
+import { howLong, whyFailed } from './logs.ts';
+
 /** An answer, and when it arrived. */
 export interface Kept<T> {
 	value: T;
@@ -40,8 +42,8 @@ export interface SyncOptions<T> {
 	/** Milliseconds since 1970: Date.now, or a fake one in tests. */
 	clock?: () => number;
 	/**
-	 * Logs one line for a run of failures, when it starts, instead of a line for each and another after an hour. For a
-	 * source asked often whose failures can last, such as the Nest going offline.
+	 * Logs one line for a run of failures, when it starts, and one when it ends, instead of a line for each and another
+	 * after an hour. For a source asked often whose failures can last, such as the Nest going offline.
 	 */
 	logOnce?: boolean;
 }
@@ -136,6 +138,10 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 		lastTry = clock();
 		try {
 			const value = await options.fetch();
+			if (options.logOnce && failingSince !== null) {
+				const tries = failures === 1 ? '1 failure' : `${failures} failures`;
+				console.info(`${options.name} sync working again after ${howLong(clock() - failingSince)}, ${tries}`);
+			}
 			kept = { value, at: new Date(clock()).toISOString() };
 			error = null;
 			failures = 0;
@@ -146,7 +152,8 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 			error = e;
 			failures += 1;
 			failingSince ??= lastTry;
-			const why = e instanceof Error ? e.message : e;
+			// With the cause underneath, such as undici's code, which tells a service that's down from a stuck connection.
+			const why = whyFailed(e);
 			if (options.logOnce) {
 				if (failures === 1)
 					console.error(`${options.name} sync failing, since ${new Date(failingSince).toISOString()}:`, why);

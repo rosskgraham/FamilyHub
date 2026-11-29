@@ -224,6 +224,108 @@ describe('createSync', () => {
 		await sync.read();
 		expect(fetch).toHaveBeenCalledTimes(2);
 	});
+
+	describe('the logs', () => {
+		const offline = () =>
+			new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+
+		it('logs every failure with the cause underneath, for a source that logs each', async () => {
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const sync = createSync({
+				name: 'Weather',
+				fetch: async () => {
+					throw offline();
+				},
+				everyMs: 10 * MINUTE,
+				clock
+			});
+			await sync.refresh();
+			now += 10 * MINUTE;
+			await sync.refresh();
+			expect(error.mock.calls).toEqual([
+				['Weather sync failed:', 'fetch failed (cause: ECONNRESET read ECONNRESET)'],
+				['Weather sync failed:', 'fetch failed (cause: ECONNRESET read ECONNRESET)']
+			]);
+		});
+
+		it('logs a run of failures once when it starts, with the cause, and once when it ends, for how long and how many', async () => {
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+			let fail = true;
+			const sync = createSync({
+				name: 'Heating',
+				fetch: async () => {
+					if (fail) throw offline();
+					return 'warm';
+				},
+				everyMs: 2 * MINUTE,
+				clock,
+				logOnce: true
+			});
+			now = Date.parse('2026-11-24T18:41:18Z');
+			await sync.refresh();
+			for (let i = 0; i < 10; i++) {
+				now += 2 * MINUTE;
+				await sync.refresh();
+			}
+			fail = false;
+			now += MINUTE;
+			await sync.refresh();
+			now += 2 * MINUTE;
+			await sync.refresh();
+
+			expect(error.mock.calls).toEqual([
+				['Heating sync failing, since 2026-11-24T18:41:18.000Z:', 'fetch failed (cause: ECONNRESET read ECONNRESET)']
+			]);
+			expect(info.mock.calls).toEqual([['Heating sync working again after 21 min, 11 failures']]);
+		});
+
+		it('says one failure, not failures, after a run of one', async () => {
+			const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+			let fail = true;
+			const sync = createSync({
+				name: 'Heating',
+				fetch: async () => {
+					if (fail) throw new Error('offline');
+					return 'warm';
+				},
+				everyMs: 2 * MINUTE,
+				clock,
+				logOnce: true
+			});
+			await sync.refresh();
+			fail = false;
+			now += 40_000;
+			await sync.refresh();
+			expect(info.mock.calls).toEqual([['Heating sync working again after 40 s, 1 failure']]);
+		});
+
+		it('logs nothing when it works, and no recovery line for a source that logs each failure', async () => {
+			const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+			let fail = false;
+			const sync = createSync({
+				name: 'Weather',
+				fetch: async () => {
+					if (fail) throw new Error('offline');
+					return 'sunny';
+				},
+				everyMs: 10 * MINUTE,
+				clock
+			});
+			await sync.refresh();
+			now += 10 * MINUTE;
+			await sync.refresh();
+			expect(error).not.toHaveBeenCalled();
+			fail = true;
+			now += 10 * MINUTE;
+			await sync.refresh();
+			fail = false;
+			now += 10 * MINUTE;
+			await sync.refresh();
+			expect(info).not.toHaveBeenCalled();
+		});
+	});
 });
 
 describe('sourceHealth', () => {

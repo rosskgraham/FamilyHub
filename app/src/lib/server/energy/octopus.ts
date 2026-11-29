@@ -1,6 +1,7 @@
 // The Household's Intelligent Octopus Go rates and Smart-charging slots, and the car's charge, from Octopus's GraphQL
 // API (ADR 0007).
 import type { Charge, Rates, Slot } from '#lib/energy.ts';
+import { timedFetch } from '../timed-fetch.ts';
 
 const GRAPHQL = 'https://api.octopus.energy/v1/graphql/';
 // Octopus's tokens last an hour; ask for a new one a little before.
@@ -203,14 +204,13 @@ interface GraphQLResponse<T> {
 }
 
 async function post<T>(query: string, variables: Record<string, string>, token?: string): Promise<T> {
-	const response = await fetch(GRAPHQL, {
+	const response = await timedFetch(GRAPHQL, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			...(token ? { authorization: token } : {})
 		},
-		body: JSON.stringify({ query, variables }),
-		signal: AbortSignal.timeout(10_000)
+		body: JSON.stringify({ query, variables })
 	});
 	if (!response.ok) throw new Error(`Octopus answered ${response.status}`);
 	const body = (await response.json()) as GraphQLResponse<T>;

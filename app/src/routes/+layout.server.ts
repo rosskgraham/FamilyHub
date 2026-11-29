@@ -3,6 +3,7 @@ import { loadCalendar } from '#lib/server/calendar/index.ts';
 import { loadHeating } from '#lib/server/nest/index.ts';
 import { loadWeather, sunTimes } from '#lib/server/weather/index.ts';
 import { now } from '#lib/server/now.ts';
+import { screenAsked } from '#lib/server/screen-asks.ts';
 import { shoppingIsLive } from '#lib/server/shopping/index.ts';
 import { readClockFormat, readSleepHours, readThemeChoice } from '#lib/server/settings.ts';
 import { chosenTheme, themes } from '#lib/theme.ts';
@@ -10,6 +11,8 @@ import { addDays, dayKey } from '#lib/time.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ url }) => {
+	// The screen runs this every minute; a gap in it is a stall to log (AB#78).
+	screenAsked();
 	const today = dayKey(now());
 	// Sleep shows the next Event, which overnight is usually tomorrow's first.
 	const [weather, heating, calendar, clockFormat, themeChoice, sleepHours, attention] = await Promise.all([

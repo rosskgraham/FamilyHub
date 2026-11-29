@@ -2,6 +2,7 @@
 // with the certificate of the FamilyHub Hub app registration. The Hub signs its own client assertion, so it needs no
 // MSAL: the client credentials flow with a certificate is one request.
 import { createHash, createPrivateKey, randomUUID, sign, X509Certificate, type KeyObject } from 'node:crypto';
+import { timedFetch } from '../timed-fetch.ts';
 
 /** Where the backend is and who the Hub is to it. The values are in the Key Vault; see the sign-in runbook. */
 export interface BackendSettings {
@@ -47,8 +48,6 @@ export class BackendRequestFailed extends Error {
 	}
 }
 
-// A request that hangs is as good as none, and holds up the page while it waits.
-const TIMEOUT_MS = 10_000;
 // Renew a few minutes early, so a token never expires mid-request.
 const EARLY_MS = 5 * 60_000;
 
@@ -105,18 +104,21 @@ export function backendClient(settings: BackendSettings, fetcher: typeof fetch =
 
 	async function accessToken(): Promise<string> {
 		if (cached && cached.expiresAt > Date.now()) return cached.token;
-		const response = await fetcher(tokenUrl, {
-			method: 'POST',
-			headers: { 'content-type': 'application/x-www-form-urlencoded' },
-			body: new URLSearchParams({
-				client_id: settings.hubClientId,
-				scope: `api://${settings.apiClientId}/.default`,
-				grant_type: 'client_credentials',
-				client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
-				client_assertion: clientAssertion(settings, tokenUrl)
-			}),
-			signal: AbortSignal.timeout(TIMEOUT_MS)
-		});
+		const response = await timedFetch(
+			tokenUrl,
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({
+					client_id: settings.hubClientId,
+					scope: `api://${settings.apiClientId}/.default`,
+					grant_type: 'client_credentials',
+					client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+					client_assertion: clientAssertion(settings, tokenUrl)
+				})
+			},
+			{ fetch: fetcher }
+		);
 		const body = (await response.json().catch(() => ({}))) as {
 			access_token?: string;
 			expires_in?: number;
@@ -140,12 +142,15 @@ export function backendClient(settings: BackendSettings, fetcher: typeof fetch =
 			for (let attempt = 0; ; attempt++) {
 				const headers: Record<string, string> = { authorization: `Bearer ${await accessToken()}` };
 				if (body !== undefined) headers['content-type'] = 'application/json';
-				const response = await fetcher(`${settings.url}${path}`, {
-					method,
-					headers,
-					body: body === undefined ? undefined : JSON.stringify(body),
-					signal: AbortSignal.timeout(TIMEOUT_MS)
-				});
+				const response = await timedFetch(
+					`${settings.url}${path}`,
+					{
+						method,
+						headers,
+						body: body === undefined ? undefined : JSON.stringify(body)
+					},
+					{ fetch: fetcher }
+				);
 				if (response.ok) return (await response.json()) as T;
 				// A token the backend no longer accepts: forget it and try once more with a new one.
 				if (response.status === 401 && attempt === 0) {
