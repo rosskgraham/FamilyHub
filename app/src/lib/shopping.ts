@@ -31,3 +31,26 @@ export function matchName(text: string): string {
 		.replace(/[!-/:-@[-`{-~]+$/, '')
 		.trimEnd();
 }
+
+/** What an item is sorted by: its matchName, without accents or anything before its first letter or digit. */
+function sortKey(text: string): string {
+	return matchName(text)
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.replace(/^[^\p{L}\p{N}]+/u, '');
+}
+
+const collator = new Intl.Collator('en-GB', { numeric: true });
+
+/**
+ * The Shopping list in the order the Hub shows it (AB#124): what's still to get A–Z, then what's ticked off, A–Z among
+ * themselves. Names that sort the same keep the order they came in.
+ */
+export function inShoppingOrder<T extends { text: string; tickedOff: boolean }>(items: readonly T[]): T[] {
+	const keyed = items.map((item) => ({ item, key: sortKey(item.text) }));
+	const byName = (a: { key: string }, b: { key: string }) => collator.compare(a.key, b.key);
+	return [
+		...keyed.filter((k) => !k.item.tickedOff).sort(byName),
+		...keyed.filter((k) => k.item.tickedOff).sort(byName)
+	].map((k) => k.item);
+}

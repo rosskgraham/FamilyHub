@@ -61,6 +61,7 @@ const text = (p: Palette): [string, string, string][] => [
 	['ink on bg', p.ink, p.bg],
 	['ink on card', p.ink, p.card],
 	['ink on soft', p.ink, p.soft],
+	['ink on a new Shopping item', p.ink, p.flash],
 	['ink on segment', p.ink, p.segment],
 	['ink on selected', p.ink, p.selected],
 	['ink on past', p.ink, p.past],
