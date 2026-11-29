@@ -1,5 +1,6 @@
 import { RAIN_HOURS, type Weather, type WeatherIcon } from '#lib/weather.ts';
 import { TIME_ZONE } from '#lib/time.ts';
+import { timedFetch } from '../timed-fetch.ts';
 
 const API = 'https://api.open-meteo.com/v1/forecast';
 
@@ -20,7 +21,7 @@ export async function fetchForecast(latitude: string, longitude: string): Promis
 		forecast_days: '1',
 		timezone: TIME_ZONE
 	});
-	const response = await fetch(`${API}?${params}`, { signal: AbortSignal.timeout(10_000) });
+	const response = await timedFetch(`${API}?${params}`);
 	if (!response.ok) throw new Error(`Open-Meteo answered ${response.status}`);
 	const forecast = (await response.json()) as ForecastResponse;
 	return toWeather(forecast);
