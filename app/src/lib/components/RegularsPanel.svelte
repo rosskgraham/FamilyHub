@@ -12,7 +12,7 @@
 
 	const LONG_PRESS_MS = 600;
 
-	let regulars: Suggestions | null = $state(null);
+	let regulars = $state<Suggestions | null>(null);
 	const planned = $derived(regulars?.planned ?? []);
 	const nothing = $derived(regulars !== null && regulars.names.length === 0 && planned.length === 0);
 	let ticked: string[] = $state([]);
