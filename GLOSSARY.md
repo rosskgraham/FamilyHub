@@ -49,7 +49,7 @@ The Hub's home view: what's next, the rest of today, the next few days, and the 
 _Avoid_: Home screen, main view, dashboard
 
 **Day view**:
-The Calendar section's view of one day's Events.
+The Calendar section's view of every Event on one day, opened from a day's heading or "+N more" on the Today and Week views. Its arrows step a day at a time.
 _Avoid_: Agenda, daily view
 
 **Week view**:

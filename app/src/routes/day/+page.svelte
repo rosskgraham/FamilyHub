@@ -56,7 +56,7 @@
 			>
 		</a>
 		{#if data.date !== data.today}
-			<a class="back" href="/day">Back to today</a>
+			<a class="back" href="/">Back to today</a>
 		{/if}
 	</div>
 
