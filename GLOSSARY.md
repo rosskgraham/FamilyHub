@@ -157,7 +157,7 @@ Something a Member asks for from the wall, or a bug they report there, which the
 _Avoid_: Request, suggestion, ticket
 
 **Me too**:
-A Member backing someone else's Idea. The count shows on the board card as one `me too: N` tag.
+A Member backing someone else's Idea, once each, while it's in Idea or Planned. The Hub keeps who's backing which, and the list puts the most backed first. The count shows on the board card as one `me too: N` tag.
 _Avoid_: Like, +1 (the API calls the count votes)
 
 ### To-dos

@@ -233,7 +233,7 @@ for (const theme of ['day', 'evening']) {
 test.describe('on a Hub of its own', () => {
 	test.use({ baseURL: HEATING_URL });
 
-	test('sending one closes the form, and it’s at the top of the list straight away', async ({ page }) => {
+	test('sending one closes the form, and it’s on the list straight away', async ({ page }) => {
 		await openForm(page, "I've got an idea");
 		await who(page, 'Ross').click();
 		await type(page, 'a quiz night');
