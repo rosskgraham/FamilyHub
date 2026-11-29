@@ -1,12 +1,16 @@
 <script lang="ts">
+	import IngredientsPanel from './IngredientsPanel.svelte';
 	import { sendChange } from '#lib/quick-action.ts';
 	import { MOST_INGREDIENTS, type Meal } from '#lib/meals.ts';
+	import type { ShoppingItem } from '#lib/shopping.ts';
 	import { formatDayMonth, formatWeekday } from '#lib/time.ts';
 
 	let {
 		meal,
 		plannedFor,
 		planFor,
+		shopping = [],
+		onadded,
 		onclose
 	}: {
 		/** The meal being edited, or null for a new one. */
@@ -15,6 +19,10 @@
 		plannedFor: string | null;
 		/** For a new meal from the plan's picker: the date to plan it for as it's saved (AB#99). */
 		planFor?: string;
+		/** The Shopping list as the Hub has it, so the ingredients can say which are on it (AB#100). */
+		shopping?: ShoppingItem[];
+		/** Told how many ingredients went on the Shopping list. */
+		onadded?: (count: number) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -27,6 +35,8 @@
 	// The ingredient being typed into, if any.
 	let editing: number | null = $state(null);
 	let removing = $state(false);
+	// The ingredients as they are now, unsaved edits included, open to add to Shopping (AB#100).
+	let listing: string[] | null = $state(null);
 	let problem: string | null = $state(null);
 	let sending = $state(false);
 
@@ -98,6 +108,11 @@
 		if (!problem) onclose();
 	}
 
+	function addToShopping() {
+		finish();
+		listing = [...kept];
+	}
+
 	async function removeMeal() {
 		if (!meal) return;
 		removing = false;
@@ -119,6 +134,7 @@
 			<div class="buttons">
 				{#if meal}
 					<button class="outline-danger" onclick={() => (removing = true)}>Remove meal</button>
+					<button class="outline" disabled={kept.length === 0} onclick={addToShopping}>Add to Shopping</button>
 				{/if}
 				<button class="quiet" onclick={onclose}>Cancel</button>
 				<button class="primary" disabled={!name.trim() || sending} onclick={done}>Done</button>
@@ -195,6 +211,18 @@
 				{/if}
 			</ul>
 		</div>
+
+		{#if listing && meal}
+			<IngredientsPanel
+				name={name.trim() || meal.name}
+				ingredients={listing}
+				{shopping}
+				onclose={(count) => {
+					listing = null;
+					if (count > 0) onadded?.(count);
+				}}
+			/>
+		{/if}
 
 		{#if removing && meal}
 			<div class="confirm" role="alertdialog" aria-labelledby="remove-title" aria-describedby="remove-why">
@@ -399,6 +427,7 @@
 	.primary,
 	.quiet,
 	.danger,
+	.outline,
 	.outline-danger {
 		height: 64px;
 		padding: 0 28px;
@@ -424,6 +453,14 @@
 		border: 0;
 		background: var(--danger);
 		color: var(--on-danger);
+	}
+	.outline {
+		border: 2px solid var(--ink);
+		background: var(--card);
+		color: var(--ink);
+	}
+	.outline:disabled {
+		opacity: 0.4;
 	}
 	.outline-danger {
 		border: 2px solid var(--danger);
