@@ -1,3 +1,4 @@
+import { MOST_INGREDIENTS, PLAN_DAYS } from './meals.ts';
 import type { Change, Item, ListStatus } from './task-list.ts';
 
 export type ShoppingItem = Item<{ text: string }>;
@@ -15,8 +16,22 @@ export interface Regulars {
 	offline: boolean;
 }
 
+/** An ingredient of a dinner planned in the coming days, and which: "Tonight · Fajitas" (AB#107). */
+export interface PlannedIngredient {
+	name: string;
+	for: string;
+}
+
+/** What the Regulars panel offers: planned meals' ingredients not on the list, then the regulars (AB#107). */
+export interface Suggestions extends Regulars {
+	planned: PlannedIngredient[];
+}
+
 /** The most regulars the Hub offers at once. */
 export const MOST_REGULARS = 24;
+
+/** The most the Regulars panel adds in one go: every planned meal's ingredients, and the regulars (AB#107). */
+export const MOST_FROM_PANEL = PLAN_DAYS * MOST_INGREDIENTS + MOST_REGULARS;
 
 /**
  * The form item names are matched in, as the backend's match_name does, so "Milk", " milk " and "Milk." are one name.
