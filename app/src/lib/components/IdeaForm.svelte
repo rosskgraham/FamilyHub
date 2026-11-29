@@ -93,6 +93,7 @@
 			{#each members as owner (owner.id)}
 				<button
 					class="person"
+					aria-label={owner.name}
 					aria-pressed={who === owner.id}
 					onpointerdown={keepFocus}
 					onclick={() => choose(owner.id)}

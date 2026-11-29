@@ -16,6 +16,9 @@ const views = [
 	{ name: 'meals', path: '/meals' },
 	{ name: 'todos', path: '/todos' },
 	{ name: 'energy', path: '/energy' },
+	{ name: 'ideas', path: '/ideas' },
+	// More ideas than fit, some too long for one line (AB#116).
+	{ name: 'ideas-many', path: '/ideas?ideas=many' },
 	// The Hub's own error page, which a page that can't load shows too.
 	{ name: 'not-found', path: '/no-such-page' }
 ];
