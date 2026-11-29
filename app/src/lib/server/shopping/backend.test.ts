@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendRequestFailed, BackendSignInRefused, type BackendRequest } from '../backend/auth.ts';
+import { MOST_ADDED_AT_ONCE, onTheList } from '#lib/shopping.ts';
 import { createBackendFeed, offerable } from './backend.ts';
 import type { BackendItem, Operation } from './from-backend.ts';
 import type { ShoppingSource } from './source.ts';
@@ -464,6 +465,47 @@ describe('regulars (AB#110)', () => {
 		expect(await feed.addAll(['Sample bread', 'Sample apples'])).toBe(200);
 		expect(await feed.dontSuggest('Sample bread')).toBe(200);
 		expect([added, stopped]).toEqual([['Sample bread', 'Sample apples'], ['Sample bread']]);
+	});
+});
+
+describe('a meal’s ingredients (AB#100)', () => {
+	it('adds a meal’s 50 ingredients in one go', async () => {
+		const { backend, request } = fakeBackend();
+		const feed = feedFor(request);
+		const names = Array.from({ length: MOST_ADDED_AT_ONCE }, (_, i) => `Ingredient ${i + 1}`);
+		expect(MOST_ADDED_AT_ONCE).toBe(50);
+
+		expect(await feed.addAll(names)).toBe(200);
+		expect(backend.items().map((i) => i.text)).toEqual(names);
+		expect((await feed.load()).items).toHaveLength(50);
+	});
+
+	it('offline, still marks what’s on the cached list and adds waiting, and sends the adds once it’s back', async () => {
+		const { backend, request } = fakeBackend();
+		const feed = feedFor(request);
+		await feed.apply({ action: 'add', text: 'Onions' });
+		await feed.apply({ action: 'add', text: 'Milk' });
+		const milk = (await feed.load()).items.find((i) => i.text === 'Milk');
+		await feed.apply({ action: 'tick', id: milk!.id, tickedOff: true });
+		backend.down = new TypeError('fetch failed');
+
+		expect(await feed.addAll(['beef mince', 'garlic'])).toBe(202);
+		const { items, status } = await feed.load();
+		expect(status).toMatchObject({ kind: 'stale', waiting: 2 });
+		const listed = onTheList(items);
+		// On the cached list, still to get or ticked off, and waiting to be sent.
+		expect(['onions.', 'milk', 'Beef mince', 'garlic', 'spaghetti'].map(listed)).toEqual([
+			true,
+			false,
+			true,
+			true,
+			false
+		]);
+
+		backend.down = null;
+		await feed.sendWaiting();
+		expect(backend.items().map((i) => i.text)).toEqual(['Onions', 'Milk', 'beef mince', 'garlic']);
+		expect((await feed.load()).status).toMatchObject({ kind: 'live' });
 	});
 });
 

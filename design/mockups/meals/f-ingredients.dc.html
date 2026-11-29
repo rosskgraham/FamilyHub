@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ingredients to Shopping</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{font-family:inherit}
+a{color:#161B22}a:hover{color:#161B22}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; position: relative; overflow: hidden; background: #6B7380; font-family: 'Figtree', system-ui, sans-serif; color: #161B22">
+
+<div style="position: absolute; left: 360px; top: 72px; width: 1200px; height: 936px; box-sizing: border-box; padding: 36px; border-radius: 28px; background: #FFFFFF; display: flex; flex-direction: column; gap: 24px" role="dialog" aria-label="Add Spaghetti bolognese to Shopping">
+
+<div>
+<div style="font-size: 24px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #4A5565">Tuesday 1 December</div>
+<div style="font-size: 48px; font-weight: 700; line-height: 1.15">Spaghetti bolognese</div>
+<div style="font-size: 24px; color: #4A5565; margin-top: 6px">Tick what you need to buy.</div>
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{items}}" as="i" hint-placeholder-count="6">
+<label style="flex: 1; min-height: 0; max-height: 96px; box-sizing: border-box; padding: 0 24px; border-radius: 18px; background: {{i.bg}}; display: flex; align-items: center; gap: 22px; cursor: pointer">
+<input type="checkbox" checked="{{i.ticked}}" disabled="{{i.onList}}" style="width: 44px; height: 44px; margin: 0; flex: none; accent-color: #1F5FBF">
+<span style="flex: 1; min-width: 0; font-size: 32px; font-weight: 600; color: {{i.colour}}">{{i.text}}</span>
+<sc-if value="{{i.onList}}" hint-placeholder-val="{{false}}">
+<span style="flex: none; height: 44px; padding: 0 18px; border-radius: 22px; background: #E3E7ED; color: #2E3644; font-size: 22px; font-weight: 700; display: flex; align-items: center">On the list</span>
+</sc-if>
+</label>
+</sc-for>
+</div>
+
+<div style="display: flex; align-items: center; justify-content: flex-end; gap: 14px">
+<a href="Added.dc.html" style="height: 72px; padding: 0 32px; border-radius: 36px; background: #E3E7ED; color: #161B22; font-size: 26px; font-weight: 700; text-decoration: none; display: flex; align-items: center">Cancel</a>
+<a href="Added.dc.html" style="height: 72px; padding: 0 44px; border-radius: 36px; background: #1F5FBF; color: #FFFFFF; font-size: 26px; font-weight: 700; text-decoration: none; display: flex; align-items: center">Add 3 to Shopping</a>
+</div>
+
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const item = (text, state) => ({
+text,
+ticked: state === 'ticked',
+onList: state === 'on',
+bg: state === 'ticked' ? '#E8EFFB' : '#F3F5F8',
+colour: state === 'on' ? '#5B6574' : '#161B22'
+});
+return {
+items: [
+item('beef mince', 'ticked'), item('spaghetti', 'ticked'), item('chopped tomatoes'),
+item('onions', 'on'), item('garlic'), item('parmesan', 'ticked')
+]
+};
+}
+}
+</script>
+</body>
+</html>
