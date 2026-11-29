@@ -30,7 +30,8 @@ test('finishing a Routine celebrates it', async ({ page }) => {
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('chores-celebration.png');
 
-	await celebration.getByRole('button', { name: 'Nice one!' }).click();
+	// Unlike a game's ending (AB#133), a tap anywhere closes it, not only Nice one!.
+	await page.mouse.click(20, 1060);
 	await expect(celebration).toBeHidden();
 	await expect(maya.getByText('Morning: all done')).toBeVisible();
 	await expect(maya.getByRole('button', { name: 'Untick Get dressed' })).toBeVisible();

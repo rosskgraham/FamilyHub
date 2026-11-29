@@ -192,6 +192,7 @@
 		cheer={got}
 		close={got ? 'Nice one!' : 'Next time!'}
 		showFor={SHOW_ENDING_MS}
+		buttonOnly
 		onclose={() => goto('/games/numbers', { invalidateAll: true })}
 	>
 		{#snippet aside()}
