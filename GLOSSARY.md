@@ -153,7 +153,7 @@ _Avoid_: Menu, schedule, rota
 ### Ideas
 
 **Idea**:
-Something a Member asks for from the wall, or a bug they report there, which the backend puts on the private board as a card in Idea, tagged `from-kids`, saying who sent it. Who sent it never goes in the repo.
+Something a Member asks for from the wall, or a bug they report there, which the backend puts on the private board as a card in Idea, tagged `from-kids`, saying who sent it. Who sent it never goes in the repo. The Ideas tab shows where each is in kid words, from the board column: Dad's thinking about it (Idea), Planned, Being built, Nearly there, It's on the Hub! (Done) and Not this time (Removed). One the backend hasn't taken yet is Not sent yet.
 _Avoid_: Request, suggestion, ticket
 
 **Me too**:

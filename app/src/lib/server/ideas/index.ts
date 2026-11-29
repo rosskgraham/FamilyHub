@@ -92,14 +92,7 @@ export function sampleIdeaRows(at: Date): Omit<Idea, 'id'>[] {
 			at: ago(2 * DAY),
 			...on('Active', 12 * 60 * MINUTE)
 		},
-		{
-			...maya,
-			...idea,
-			text: 'Show my swimming lesson on Today with a countdown to when we leave',
-			at: ago(DAY),
-			...on('Refined', 10 * 60 * MINUTE)
-		},
-		{ ...sam, ...idea, text: 'Tell us a joke at breakfast', at: ago(40 * MINUTE), ...on('Idea', 40 * MINUTE) },
+		{ ...sam, ...idea, text: 'Tell us a joke at breakfast', at: ago(40 * MINUTE), ...on('Refined', 10 * MINUTE) },
 		{
 			...sam,
 			kind: 'bug',

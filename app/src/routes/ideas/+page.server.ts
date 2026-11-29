@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ url }) => {
 	// `?ideas=many` adds long sample ideas, with sample data only, to see the list cut them and scroll.
 	const extra = sample && url.searchParams.get('ideas') === 'many' ? manySampleIdeas(at) : [];
 	return {
-		ideas: [...ideas.list(), ...extra],
+		ideas: [...ideas.list(), ...extra].sort((a, b) => b.at.localeCompare(a.at)),
 		members: Object.values(household).filter((owner) => owner.id !== EVERYONE),
 		owners: household,
 		now: at.toISOString()

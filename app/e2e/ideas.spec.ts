@@ -56,19 +56,20 @@ test('the bottom bar has an Ideas tab after Games, which opens the Ideas view', 
 
 test('the list shows every idea, newest first, with who sent it, when, and where it is', async ({ page }) => {
 	await page.goto('/ideas');
-	await expect(ideas(page)).toHaveCount(8);
+	await expect(ideas(page)).toHaveCount(7);
 	await expect(ideas(page).nth(0)).toContainText('A page with all our pets and when to feed them');
 	await expect(ideas(page).nth(0)).toContainText('Sam · Just now');
 	await expect(ideas(page).nth(0)).toContainText('Not sent yet');
 	await expect(ideas(page).nth(1)).toContainText('Broken · Games');
 	await expect(ideas(page).nth(1)).toContainText("Dad's thinking about it");
-	await expect(ideas(page).nth(3)).toContainText('Maya · Yesterday');
-	await expect(ideas(page).nth(3)).toContainText('Planned');
-	await expect(ideas(page).nth(4)).toContainText('Being built');
-	await expect(ideas(page).nth(5)).toContainText('Not this time');
-	await expect(ideas(page).nth(6)).toContainText('Nearly there');
-	await expect(ideas(page).nth(7)).toContainText("It's on the Hub!");
-	await expect(ideas(page).nth(7)).toContainText('Maya · 9 days ago');
+	await expect(ideas(page).nth(2)).toContainText('Sam · Today');
+	await expect(ideas(page).nth(2)).toContainText('Planned');
+	await expect(ideas(page).nth(3)).toContainText('Leo · Monday');
+	await expect(ideas(page).nth(3)).toContainText('Being built');
+	await expect(ideas(page).nth(4)).toContainText('Not this time');
+	await expect(ideas(page).nth(5)).toContainText('Nearly there');
+	await expect(ideas(page).nth(6)).toContainText("It's on the Hub!");
+	await expect(ideas(page).nth(6)).toContainText('Maya · 9 days ago');
 });
 
 test("I've got an idea asks who and what, and Cancel closes it sending nothing", async ({ page }) => {
@@ -80,7 +81,7 @@ test("I've got an idea asks who and what, and Cancel closes it sending nothing",
 	await expect(page.getByRole('group', { name: 'Which part?' })).toHaveCount(0);
 	await form(page).getByRole('button', { name: 'Cancel' }).click();
 	await expect(form(page)).toHaveCount(0);
-	await expect(ideas(page)).toHaveCount(8);
+	await expect(ideas(page)).toHaveCount(7);
 	expect(sent).toEqual([]);
 });
 
