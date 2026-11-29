@@ -1,12 +1,14 @@
 """The Household's ideas and bug reports on the board (#115), through the API, with Azure DevOps faked.
 
-Nothing here reaches the real board: FakeBoard stands in for it, and the Azure DevOps adapter's own tests give
-it a fake transport.
+Nothing here reaches the real board: FakeAzureDevOps stands in for Azure DevOps' REST API behind the real
+adapter, and the adapter's own tests give it a fake transport.
 """
 
 import base64
 import json
+import re
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,11 +26,23 @@ from familyhub_api.ideas import (
 from familyhub_api.main import create_app
 
 PROJECT_FIELDS = {"System.State": "New", "System.BoardColumn": "Idea"}
+SETTINGS_FOR_BOARD = BoardSettings("https://dev.azure.com/example", "FamilyHub", "pat")
+BOARD_API = "https://dev.azure.com/example/FamilyHub/_apis/wit"
 
 
-class FakeBoard:
-    """Work items in memory, as Azure DevOps keeps them: fields, and a revision that goes up with each
-    change."""
+def split_tags(tags: str) -> list[str]:
+    return [tag.strip() for tag in tags.split(";") if tag.strip()]
+
+
+class FakeAzureDevOps:
+    """Azure DevOps' work item REST API in memory, as a transport for the real AzureDevOpsBoard: work items
+    with fields, and a revision that goes up with each change.
+
+    System.Tags behaves as it does in Azure DevOps: an "add" in a work item's JSON Patch only adds tags and
+    keeps the ones already there, and a "replace" sets them to exactly what's sent (Work Items - Update,
+    "Add a tag" and "Update a tag", api-version 7.1). So a fix that only works on a fake that replaces tags
+    fails here, as it did on the real board (AB#127).
+    """
 
     def __init__(self) -> None:
         self.items: dict[int, WorkItem] = {}
@@ -55,51 +69,90 @@ class FakeBoard:
         )
         return self.next_id
 
-    def create(self, work_item_type: str, fields: dict[str, str]) -> int:
-        self._maybe_fail()
-        self.created.append((work_item_type, dict(fields)))
-        return self.add(work_item_type, **fields)
-
-    def get(self, work_item_id: int) -> WorkItem | None:
-        self._maybe_fail()
-        return self.items.get(work_item_id)
-
-    def update(self, work_item_id: int, rev: int, fields: dict[str, str]) -> None:
-        self._maybe_fail()
-        item = self.items[work_item_id]
-        if rev in self.clash_on:
-            self.clash_on.discard(rev)
-            item.fields["System.Tags"] = item.fields["System.Tags"] + "; added elsewhere"
-            self.items[work_item_id] = WorkItem(item.id, item.rev + 1, item.fields)
-            raise Conflict()
-        if rev != item.rev:
-            raise Conflict()
-        self.updates += 1
-        self.items[work_item_id] = WorkItem(item.id, item.rev + 1, item.fields | fields)
-
-    def tagged(self, tag: str) -> list[WorkItem]:
-        self._maybe_fail()
-        return [item for item in self.items.values() if tag in tags_of(item)]
-
-    def _maybe_fail(self) -> None:
+    def __call__(
+        self, method: str, url: str, headers: dict[str, str], body: bytes | None
+    ) -> tuple[int, bytes]:
         if self.fail:
-            raise BoardUnavailable("down")
+            return 503, b"down"
+        path = url.removeprefix(BOARD_API).split("?")[0]
+        sent = json.loads(body) if body else None
+        if method == "POST" and path.startswith("/workitems/$"):
+            return self._create(unquote(path.removeprefix("/workitems/$")), sent)
+        if method == "GET" and path.startswith("/workitems/"):
+            item = self.items.get(int(path.removeprefix("/workitems/")))
+            return (404, b"{}") if item is None else self._answer(item)
+        if method == "PATCH" and path.startswith("/workitems/"):
+            return self._update(int(path.removeprefix("/workitems/")), sent)
+        if method == "POST" and path == "/wiql":
+            [tag] = re.findall(r"CONTAINS '([^']*)'", sent["query"])
+            found = [{"id": item.id} for item in self.items.values() if tag in tags_of(item)]
+            return 200, json.dumps({"workItems": found}).encode()
+        if method == "POST" and path == "/workitemsbatch":
+            value = [self._json(self.items[n]) for n in sent["ids"] if n in self.items]
+            return 200, json.dumps({"value": value}).encode()
+        return 400, b"{}"
+
+    def _create(self, work_item_type: str, patch: list[dict[str, Any]]) -> tuple[int, bytes]:
+        fields = {op["path"].removeprefix("/fields/"): op["value"] for op in patch if op["op"] == "add"}
+        self.created.append((work_item_type, fields))
+        return self._answer(self.items[self.add(work_item_type, **fields)])
+
+    def _update(self, work_item_id: int, patch: list[dict[str, Any]]) -> tuple[int, bytes]:
+        item = self.items.get(work_item_id)
+        if item is None:
+            return 404, b"{}"
+        for op in patch:
+            if op["op"] == "test" and op["path"] == "/rev":
+                if op["value"] in self.clash_on:
+                    self.clash_on.discard(op["value"])
+                    tags = item.fields["System.Tags"] + "; added elsewhere"
+                    clashed = item.fields | {"System.Tags": tags}
+                    self.items[work_item_id] = WorkItem(item.id, item.rev + 1, clashed)
+                    return 412, b"{}"
+                if op["value"] != item.rev:
+                    return 412, b"{}"
+        fields = dict(item.fields)
+        for op in patch:
+            name = op["path"].removeprefix("/fields/")
+            if op["op"] == "test":
+                continue
+            if op["op"] == "add" and name == "System.Tags":
+                # Only adds: the tags already on the card stay, as on the real board.
+                have = split_tags(fields.get(name, ""))
+                known = {tag.lower() for tag in have}
+                new = [tag for tag in split_tags(op["value"]) if tag.lower() not in known]
+                fields[name] = "; ".join(have + new)
+            elif op["op"] in ("add", "replace"):
+                fields[name] = op["value"]
+            elif op["op"] == "remove":
+                fields.pop(name, None)
+        self.updates += 1
+        self.items[work_item_id] = WorkItem(item.id, item.rev + 1, fields)
+        return self._answer(self.items[work_item_id])
+
+    @staticmethod
+    def _json(item: WorkItem) -> dict[str, Any]:
+        return {"id": item.id, "rev": item.rev, "fields": item.fields}
+
+    def _answer(self, item: WorkItem) -> tuple[int, bytes]:
+        return 200, json.dumps(self._json(item)).encode()
 
 
 def tags_of(item: WorkItem) -> list[str]:
-    return [tag.strip() for tag in item.fields.get("System.Tags", "").split(";") if tag.strip()]
+    return split_tags(item.fields.get("System.Tags", ""))
 
 
 @pytest.fixture
-def board() -> FakeBoard:
-    return FakeBoard()
+def board() -> FakeAzureDevOps:
+    return FakeAzureDevOps()
 
 
 @pytest.fixture
-def client(board: FakeBoard) -> TestClient:
+def client(board: FakeAzureDevOps) -> TestClient:
     checker = TokenChecker(SETTINGS, signing_key_for=lambda _token: TENANT_KEY.public_key())
     accounts = FakeAccounts({MEMBER_OID: "ross"})
-    return TestClient(create_app(checker=checker, accounts=accounts, board=board))
+    adapter = AzureDevOpsBoard(SETTINGS_FOR_BOARD, board)
+    return TestClient(create_app(checker=checker, accounts=accounts, board=adapter))
 
 
 def hub() -> dict[str, str]:
@@ -119,7 +172,9 @@ def vote(client: TestClient, work_item_id: int, count: int) -> Any:
 # POST /ideas
 
 
-def test_an_idea_becomes_a_user_story_in_idea_tagged_from_kids(client: TestClient, board: FakeBoard) -> None:
+def test_an_idea_becomes_a_user_story_in_idea_tagged_from_kids(
+    client: TestClient, board: FakeAzureDevOps
+) -> None:
     response = send(client, text="  A trampoline   timer ", sender="Sam")
 
     assert response.status_code == 201, response.text
@@ -136,7 +191,7 @@ def test_an_idea_becomes_a_user_story_in_idea_tagged_from_kids(client: TestClien
 
 
 def test_a_bug_becomes_a_bug_with_the_part_of_the_hub_in_its_repro_steps(
-    client: TestClient, board: FakeBoard
+    client: TestClient, board: FakeAzureDevOps
 ) -> None:
     response = send(client, kind="bug", text="The clock is wrong", sender="Alex", part="Today")
 
@@ -151,7 +206,9 @@ def test_a_bug_becomes_a_bug_with_the_part_of_the_hub_in_its_repro_steps(
         assert "Today" in item.fields[field]
 
 
-def test_the_text_is_escaped_so_it_cant_put_html_on_the_card(client: TestClient, board: FakeBoard) -> None:
+def test_the_text_is_escaped_so_it_cant_put_html_on_the_card(
+    client: TestClient, board: FakeAzureDevOps
+) -> None:
     response = send(client, text="<img src=x onerror=alert(1)>", sender="<b>Sam</b>")
 
     description = board.items[response.json()["id"]].fields["System.Description"]
@@ -177,7 +234,9 @@ def test_200_characters_is_fine(client: TestClient) -> None:
         {"kind": "bug", "part": "a" * 51},
     ],
 )
-def test_bad_ideas_are_a_422_and_create_nothing(client: TestClient, board: FakeBoard, idea: dict) -> None:
+def test_bad_ideas_are_a_422_and_create_nothing(
+    client: TestClient, board: FakeAzureDevOps, idea: dict
+) -> None:
     assert send(client, **idea).status_code == 422
     assert board.items == {}
 
@@ -185,7 +244,7 @@ def test_bad_ideas_are_a_422_and_create_nothing(client: TestClient, board: FakeB
 # PUT /ideas/{id}/votes
 
 
-def test_votes_leave_one_me_too_tag_and_keep_the_others(client: TestClient, board: FakeBoard) -> None:
+def test_votes_leave_one_me_too_tag_and_keep_the_others(client: TestClient, board: FakeAzureDevOps) -> None:
     work_item_id = board.add(tags="from-kids; me too: 2; Today")
 
     response = vote(client, work_item_id, 3)
@@ -194,31 +253,51 @@ def test_votes_leave_one_me_too_tag_and_keep_the_others(client: TestClient, boar
     assert sorted(tags_of(board.items[work_item_id])) == ["Today", "from-kids", "me too: 3"]
 
 
-def test_the_first_vote_adds_the_tag(client: TestClient, board: FakeBoard) -> None:
+def test_votes_2_then_3_then_0_leave_one_me_too_tag_then_none(
+    client: TestClient, board: FakeAzureDevOps
+) -> None:
+    # AB#127: the real board kept every old "me too" tag, as an "add" on System.Tags only adds.
+    work_item_id = board.add(tags="from-kids; Today")
+
+    seen = []
+    for count in (2, 3, 0):
+        assert vote(client, work_item_id, count).status_code == 204
+        seen.append(sorted(tags_of(board.items[work_item_id])))
+
+    assert seen == [
+        ["Today", "from-kids", "me too: 2"],
+        ["Today", "from-kids", "me too: 3"],
+        ["Today", "from-kids"],
+    ]
+
+
+def test_the_first_vote_adds_the_tag(client: TestClient, board: FakeAzureDevOps) -> None:
     work_item_id = board.add(tags="from-kids")
     vote(client, work_item_id, 1)
     assert tags_of(board.items[work_item_id]) == ["from-kids", "me too: 1"]
 
 
-def test_more_than_one_me_too_tag_is_tidied_to_one(client: TestClient, board: FakeBoard) -> None:
+def test_more_than_one_me_too_tag_is_tidied_to_one(client: TestClient, board: FakeAzureDevOps) -> None:
     work_item_id = board.add(tags="from-kids; me too: 1; Me Too: 4")
     vote(client, work_item_id, 5)
     assert tags_of(board.items[work_item_id]) == ["from-kids", "me too: 5"]
 
 
-def test_no_votes_means_no_me_too_tag(client: TestClient, board: FakeBoard) -> None:
+def test_no_votes_means_no_me_too_tag(client: TestClient, board: FakeAzureDevOps) -> None:
     work_item_id = board.add(tags="from-kids; me too: 1")
     vote(client, work_item_id, 0)
     assert tags_of(board.items[work_item_id]) == ["from-kids"]
 
 
-def test_the_same_count_again_changes_nothing(client: TestClient, board: FakeBoard) -> None:
+def test_the_same_count_again_changes_nothing(client: TestClient, board: FakeAzureDevOps) -> None:
     work_item_id = board.add(tags="from-kids; me too: 2")
     assert vote(client, work_item_id, 2).status_code == 204
     assert board.updates == 0
 
 
-def test_votes_are_written_again_if_the_card_changed_meanwhile(client: TestClient, board: FakeBoard) -> None:
+def test_votes_are_written_again_if_the_card_changed_meanwhile(
+    client: TestClient, board: FakeAzureDevOps
+) -> None:
     work_item_id = board.add(tags="from-kids")
     board.clash_on.add(1)
 
@@ -227,7 +306,7 @@ def test_votes_are_written_again_if_the_card_changed_meanwhile(client: TestClien
 
 
 def test_votes_on_a_card_not_from_the_hub_are_refused_and_change_nothing(
-    client: TestClient, board: FakeBoard
+    client: TestClient, board: FakeAzureDevOps
 ) -> None:
     work_item_id = board.add(tags="me too: 1; from-kids-ish")
 
@@ -241,7 +320,7 @@ def test_votes_on_a_card_that_doesnt_exist_are_a_404(client: TestClient) -> None
 
 
 @pytest.mark.parametrize("count", [-1, 10000])
-def test_a_count_out_of_range_is_a_422(client: TestClient, board: FakeBoard, count: int) -> None:
+def test_a_count_out_of_range_is_a_422(client: TestClient, board: FakeAzureDevOps, count: int) -> None:
     work_item_id = board.add(tags="from-kids")
     assert vote(client, work_item_id, count).status_code == 422
     assert board.updates == 0
@@ -251,7 +330,7 @@ def test_a_count_out_of_range_is_a_422(client: TestClient, board: FakeBoard, cou
 
 
 def test_ideas_lists_only_from_kids_cards_with_their_column_and_state_change(
-    client: TestClient, board: FakeBoard
+    client: TestClient, board: FakeAzureDevOps
 ) -> None:
     idea = board.add(tags="from-kids; me too: 2")
     board.add(tags="Today")
@@ -280,7 +359,9 @@ def test_ideas_lists_only_from_kids_cards_with_their_column_and_state_change(
     }
 
 
-def test_a_card_off_the_board_gets_its_column_from_its_state(client: TestClient, board: FakeBoard) -> None:
+def test_a_card_off_the_board_gets_its_column_from_its_state(
+    client: TestClient, board: FakeAzureDevOps
+) -> None:
     done = board.add(tags="from-kids", **{"System.State": "Closed", "System.BoardColumn": ""})
     [idea] = client.get("/ideas", headers=hub()).json()["ideas"]
     assert idea == {"id": done, "column": "Done", "state_changed_at": "2026-11-27T10:00:00Z"}
@@ -300,7 +381,7 @@ def endpoints(client: TestClient, bearer: str | None) -> list[int]:
     ]
 
 
-def test_a_member_is_refused_all_three(client: TestClient, board: FakeBoard) -> None:
+def test_a_member_is_refused_all_three(client: TestClient, board: FakeAzureDevOps) -> None:
     board.add(tags="from-kids")
     assert endpoints(client, token()) == [403, 403, 403]
     assert len(board.items) == 1 and board.updates == 0
@@ -316,7 +397,7 @@ def test_no_token_is_a_401_on_all_three(client: TestClient) -> None:
     assert endpoints(client, None) == [401, 401, 401]
 
 
-def test_the_hub_is_let_in(client: TestClient, board: FakeBoard) -> None:
+def test_the_hub_is_let_in(client: TestClient, board: FakeAzureDevOps) -> None:
     board.add(tags="from-kids")
     assert endpoints(client, hub_token()) == [201, 204, 200]
 
@@ -332,7 +413,7 @@ def test_without_the_board_set_up_it_says_so() -> None:
     assert "set up" in response.json()["detail"]
 
 
-def test_a_board_that_cant_be_reached_is_a_503(client: TestClient, board: FakeBoard) -> None:
+def test_a_board_that_cant_be_reached_is_a_503(client: TestClient, board: FakeAzureDevOps) -> None:
     board.fail = True
     assert endpoints(client, hub_token()) == [503, 503, 503]
 
@@ -379,9 +460,6 @@ class FakeTransport:
         return status, answer if isinstance(answer, bytes) else json.dumps(answer).encode()
 
 
-SETTINGS_FOR_BOARD = BoardSettings("https://dev.azure.com/example", "FamilyHub", "pat")
-
-
 def test_creating_posts_a_json_patch_with_the_token_as_basic_auth() -> None:
     transport = FakeTransport((200, {"id": 42, "rev": 1, "fields": {}}))
     board = AzureDevOpsBoard(SETTINGS_FOR_BOARD, transport)
@@ -401,20 +479,21 @@ def test_creating_posts_a_json_patch_with_the_token_as_basic_auth() -> None:
     ]
 
 
-def test_updating_tests_the_revision_so_a_change_meanwhile_is_a_conflict() -> None:
+def test_setting_tags_replaces_them_and_tests_the_revision_so_a_change_meanwhile_is_a_conflict() -> None:
     transport = FakeTransport((200, {"id": 42, "rev": 4, "fields": {}}), (412, {"message": "rev"}))
     board = AzureDevOpsBoard(SETTINGS_FOR_BOARD, transport)
 
-    board.update(42, 3, {"System.Tags": "from-kids; me too: 1"})
+    board.set_tags(42, 3, ["from-kids", "me too: 1"])
     with pytest.raises(Conflict):
-        board.update(42, 3, {"System.Tags": "from-kids; me too: 1"})
+        board.set_tags(42, 3, ["from-kids", "me too: 1"])
 
     request = transport.requests[0]
     assert request["method"] == "PATCH"
     assert request["url"] == "https://dev.azure.com/example/FamilyHub/_apis/wit/workitems/42?api-version=7.1"
     assert request["body"] == [
         {"op": "test", "path": "/rev", "value": 3},
-        {"op": "add", "path": "/fields/System.Tags", "value": "from-kids; me too: 1"},
+        # A "replace", as an "add" only adds tags and the old "me too" would stay (AB#127).
+        {"op": "replace", "path": "/fields/System.Tags", "value": "from-kids; me too: 1"},
     ]
 
 
