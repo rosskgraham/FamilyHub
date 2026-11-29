@@ -16,6 +16,7 @@
 		household,
 		choices,
 		google,
+		lists,
 		nest,
 		problem,
 		backup,
@@ -23,11 +24,9 @@
 	}: {
 		household: { members: MemberConfig[]; everyone: Colour };
 		choices: { calendars: Record<string, string>; todoList: string; birthdays: string };
-		google:
-			| { step: 'credentials' }
-			| { step: 'sign-in' }
-			| { step: 'unreachable' }
-			| { step: 'ready'; calendars: Choice[]; taskLists: Choice[] };
+		google: { step: 'credentials' } | { step: 'sign-in' } | { step: 'signed-in' };
+		/** What Google says, once it answers: streamed, so Settings never waits for it (AB#61). */
+		lists: Promise<{ step: 'unreachable' } | { step: 'ended' } | { step: 'ready'; calendars: Choice[]; taskLists: Choice[] }> | null;
 		nest: { step: 'hidden' } | { step: 'project' } | { step: 'connect' } | { step: 'connected'; ended: boolean };
 		problem: string | null;
 		backup: { lastAt?: string | null; failingSince?: string | null; needsSignIn?: boolean } | null;
@@ -48,10 +47,32 @@
 		clearTimeout(timer);
 	}
 
-	const calendars = $derived(
-		google.step === 'ready' ? google.calendars.map((c) => ({ id: c.id, summary: c.summary ?? c.id })) : null
+	// What Google last said. A save asks again, and what it said before stays until the new answer comes, so the
+	// choices don't flicker back to Loading.
+	type Answer = Awaited<NonNullable<typeof lists>>;
+	let answer: Answer | null = $state(null);
+	$effect(() => {
+		let current = true;
+		lists?.then((a) => current && (answer = a));
+		return () => (current = false);
+	});
+	// Where Google is up to: signed out, waiting for its answer, or what it answered.
+	const status = $derived(
+		google.step !== 'signed-in'
+			? google.step
+			: answer?.step === 'ended'
+				? 'sign-in'
+				: (answer?.step ?? 'loading')
 	);
-	const taskLists = $derived(google.step === 'ready' ? google.taskLists : null);
+
+	const calendars = $derived(
+		answer?.step === 'ready' && status === 'ready'
+			? answer.calendars.map((c) => ({ id: c.id, summary: c.summary ?? c.id }))
+			: status === 'loading'
+				? ('loading' as const)
+				: null
+	);
+	const taskLists = $derived(answer?.step === 'ready' && status === 'ready' ? answer.taskLists : null);
 	const memberColours = $derived(household.members.map((m) => m.colour));
 	const messageFor = (key: string) => (form?.form === key ? (form.message ?? null) : null);
 
@@ -64,7 +85,9 @@
 		'nest-expired': 'Connecting the Nest took too long. Try again.',
 		'nest-failed': 'Google turned the Nest down. Check the Nest runbook’s “If something goes wrong”.'
 	};
-	const problemText = $derived(problem ? (problems[problem] ?? null) : null);
+	// An ended sign-in is found out by asking Google for the lists, so it comes with their answer.
+	const problemKey = $derived(google.step === 'signed-in' && answer?.step === 'ended' ? 'ended' : problem);
+	const problemText = $derived(problemKey ? (problems[problemKey] ?? null) : null);
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString('en-GB', {
 			timeZone: 'Europe/London',
@@ -142,7 +165,7 @@
 			/>
 		</div>
 
-		{#if taskLists && calendars}
+		{#if taskLists && calendars && calendars !== 'loading'}
 			<form
 				method="POST"
 				action="?/lists"
@@ -171,17 +194,22 @@
 
 		<div class="google">
 			{#if problemText}<p class="problem">{problemText}</p>{/if}
-			{#if google.step === 'credentials'}
+			{#if status === 'credentials'}
 				<p>
 					The Hub doesn’t have its Google credentials yet. Put <code>GOOGLE_CLIENT_ID</code> and
 					<code>GOOGLE_CLIENT_SECRET</code> in <code>app/.env</code> and restart it.
 				</p>
-			{:else if google.step === 'sign-in'}
+			{:else if status === 'sign-in'}
 				<p>Sign in with the Household’s Google account to show its Calendars and To-dos.</p>
 				<a class="primary" href="/auth/google" data-sveltekit-reload>Sign in with Google</a>
+			{:else if status === 'loading'}
+				<p class="loading">
+					<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+					Loading Calendars and lists from Google…
+				</p>
 			{:else}
 				<p>
-					{#if google.step === 'unreachable'}
+					{#if status === 'unreachable'}
 						Google can’t be reached just now, so Calendars and lists can’t be chosen.
 					{:else if backup?.needsSignIn}
 						Chores backups need the Hub signed in to Google again, to add Google Drive. Sign out, then sign in.
@@ -348,6 +376,40 @@
 	}
 	.google p {
 		margin: 0;
+	}
+	.loading {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+	}
+	.dots {
+		display: inline-flex;
+		gap: 6px;
+	}
+	.dots i {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--dim);
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+	.dots i:nth-child(2) {
+		opacity: 0.6;
+		animation-delay: 0.2s;
+	}
+	.dots i:nth-child(3) {
+		opacity: 0.3;
+		animation-delay: 0.4s;
+	}
+	/* Still, in a screenshot, as drawn: each dot fainter than the last. */
+	@keyframes pulse {
+		0%,
+		100% {
+			opacity: 0.3;
+		}
+		50% {
+			opacity: 1;
+		}
 	}
 	.nest {
 		padding-top: 28px;
