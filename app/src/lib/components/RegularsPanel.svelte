@@ -31,6 +31,29 @@
 		}
 	});
 
+	/**
+	 * Ends the scrolling groups a third of the way down a row, above its words, when there's more below, so it's clear the panel scrolls (AB#107). The
+	 * space it leaves goes above the buttons. Fitted again when the panel changes size or what it offers changes.
+	 */
+	function peek(groups: HTMLElement, offered: Suggestions) {
+		void offered.names.length;
+		const fit = () => {
+			groups.style.maxHeight = '';
+			const available = groups.clientHeight;
+			if (groups.scrollHeight <= available) return;
+			const top = groups.getBoundingClientRect().top - groups.scrollTop;
+			const cuts = [...groups.querySelectorAll('li')].map((li) => {
+				const tile = li.getBoundingClientRect();
+				return tile.top - top + tile.height * 0.3;
+			});
+			const cut = cuts.filter((at) => at <= available).at(-1);
+			if (cut !== undefined) groups.style.maxHeight = `${cut}px`;
+		};
+		const observer = new ResizeObserver(fit);
+		observer.observe(groups.parentElement!);
+		return () => observer.disconnect();
+	}
+
 	function toggle(name: string) {
 		if (pressedLong) {
 			pressedLong = false;
@@ -137,7 +160,7 @@
 			</ul>
 		{:else}
 			<!-- Planned meals' ingredients first, all of them, so the panel scrolls; the regulars stay at up to 24 (AB#107). -->
-			<div class="groups">
+			<div class="groups" {@attach (groups) => peek(groups, regulars!)}>
 				<h3 id="planned-title">For planned meals</h3>
 				<ul class="grid grouped" aria-labelledby="planned-title">
 					{#each planned as ingredient (ingredient.name)}
@@ -367,6 +390,8 @@
 
 	.foot {
 		flex: none;
+		/* At the bottom, when the groups end early to show part of a row. */
+		margin-top: auto;
 		display: flex;
 		justify-content: flex-end;
 		gap: 14px;
