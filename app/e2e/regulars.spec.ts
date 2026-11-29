@@ -23,6 +23,7 @@ async function openRegulars(page: Page) {
 
 async function pressLong(page: Page, name: string) {
 	const tile = page.getByRole('button', { name, exact: true });
+	await tile.scrollIntoViewIfNeeded();
 	const box = (await tile.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
@@ -34,7 +35,15 @@ test.beforeEach(async ({ page }) => {
 	await page.clock.setFixedTime(new Date(NOW));
 });
 
-test('Regulars beside Add item opens up to 24 regulars, nothing ticked, leaving out what’s on the list', async ({
+const plannedList = (page: Page) => page.getByRole('list', { name: 'For planned meals' });
+const regularsList = (page: Page) => page.getByRole('list', { name: 'Regulars' });
+/** A planned ingredient's tile, named by the ingredient then its meal and day. */
+const plannedTile = (page: Page, name: string) =>
+	plannedList(page)
+		.getByRole('button', { name: `${name}, `, exact: false })
+		.first();
+
+test('Regulars beside Add item opens the planned meals’ ingredients, then up to 24 regulars, nothing ticked', async ({
 	page
 }) => {
 	await page.goto('/shopping', { waitUntil: 'networkidle' });
@@ -42,13 +51,91 @@ test('Regulars beside Add item opens up to 24 regulars, nothing ticked, leaving 
 	await page.getByRole('button', { name: 'Regulars' }).click();
 
 	const panel = page.getByRole('dialog', { name: 'Regulars' });
-	const tiles = panel.getByRole('list').getByRole('button');
-	await expect(tiles).toHaveCount(24);
-	await expect(tiles.first()).toHaveAccessibleName('Bread');
+	await expect(panel.getByRole('heading')).toHaveText(['Regulars', 'For planned meals', 'Regulars']);
+	await expect(regularsList(page).getByRole('button').first()).toHaveAccessibleName('Bread');
+	expect(await regularsList(page).getByRole('button').count()).toBeLessThanOrEqual(24);
 	await expect(panel.locator('[aria-pressed="true"]')).toHaveCount(0);
-	// Cheddar is a regular, but it's on the sample list already.
-	await expect(panel.getByRole('button', { name: 'Cheddar', exact: true })).toHaveCount(0);
+	// Cheddar is a regular and in planned meals, but it's on the sample list already.
+	await expect(panel.getByRole('button', { name: /^Cheddar/i })).toHaveCount(0);
 	await expect(panel.getByRole('button', { name: 'Add to Shopping' })).toBeDisabled();
+});
+
+// The sample plan, from the tests' clock (Wednesday 28 October): Fajitas tonight, Takeaway (no ingredients) tomorrow,
+// Chilli con carne on Friday, Spaghetti bolognese on Sunday and Fish pie on Monday. The sample list has Milk and
+// Cheddar to get.
+test('the planned meals’ ingredients not on the list come first, by day, each once, with its meal and day', async ({
+	page
+}) => {
+	await openRegulars(page);
+	const labels = () =>
+		plannedList(page)
+			.getByRole('button')
+			.evaluateAll((tiles) => tiles.map((t) => t.ariaLabel));
+	await expect
+		.poll(labels)
+		.toEqual([
+			...['chicken breasts', 'peppers', 'onions', 'wraps', 'fajita seasoning', 'salsa', 'sour cream'].map(
+				(name) => `${name}, Tonight · Fajitas`
+			),
+			...['beef mince', 'kidney beans', 'chopped tomatoes', 'rice'].map((name) => `${name}, Fri · Chilli con carne`),
+			...['spaghetti', 'garlic', 'parmesan'].map((name) => `${name}, Sun · Spaghetti bolognese`),
+			...['fish pie mix', 'potatoes', 'butter', 'peas'].map((name) => `${name}, Mon · Fish pie`)
+		]);
+	// Regulars that are planned ingredients show only in the meals group.
+	for (const name of ['Chicken breasts', 'Onions', 'Potatoes', 'Butter'])
+		await expect(regularsList(page).getByRole('button', { name, exact: true })).toHaveCount(0);
+});
+
+test('every planned ingredient shows, the panel scrolls, and the regulars stay at 24', async ({ page }) => {
+	const planned = Array.from({ length: 30 }, (_, i) => ({ name: `ingredient ${i + 1}`, for: 'Tonight · Big dinner' }));
+	const names = Array.from({ length: 24 }, (_, i) => (i === 0 ? 'Bread' : `Regular ${i + 1}`));
+	await page.route('/api/shopping/regulars', (route) => route.fulfill({ json: { planned, names, offline: false } }));
+	await openRegulars(page);
+
+	await expect(plannedList(page).getByRole('button')).toHaveCount(30);
+	await expect(regularsList(page).getByRole('button')).toHaveCount(24);
+	const last = regularsList(page).getByRole('button', { name: 'Regular 24', exact: true });
+	await expect(last).not.toBeInViewport();
+	await last.scrollIntoViewIfNeeded();
+	await expect(last).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('button', { name: 'Add to Shopping' })).toBeInViewport();
+});
+
+test('with nothing planned, the panel shows only the regulars, with no empty group', async ({ page }) => {
+	await page.route('/api/shopping/regulars', async (route) => {
+		const answer = await (await route.fetch()).json();
+		await route.fulfill({ json: { ...answer, planned: [] } });
+	});
+	const panel = await openRegulars(page);
+
+	await expect(panel.getByRole('heading')).toHaveText(['Regulars']);
+	const offered = (await (await page.request.get('/api/shopping/regulars')).json()).names.length;
+	await expect(panel.getByText('For planned meals')).toHaveCount(0);
+	await expect(panel.getByRole('list')).toHaveCount(1);
+	await expect(regularsList(page).getByRole('button')).toHaveCount(offered);
+});
+
+test('ticking two planned ingredients and Add 2 adds both; a long press on one doesn’t offer Don’t suggest', async ({
+	page
+}) => {
+	const sent = await catchChanges(page);
+	await openRegulars(page);
+	const wraps = plannedTile(page, 'wraps');
+	const box = (await wraps.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.waitForTimeout(1_000);
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+	await page.mouse.up();
+	// Held or tapped, it's ticked.
+	await expect(wraps).toHaveAttribute('aria-pressed', 'true');
+	await plannedTile(page, 'chicken breasts').click();
+
+	await page.getByRole('button', { name: 'Add 2 to Shopping' }).click();
+
+	// In the order the panel shows them.
+	await expect.poll(() => sent).toEqual([{ action: 'add', names: ['chicken breasts', 'wraps'] }]);
+	await expect(page.getByRole('status')).toHaveText('Added 2 to Shopping');
 });
 
 test('ticking three and Add 3 adds them, closes the panel and says so', async ({ page }) => {
@@ -138,14 +225,17 @@ test('offline, the panel shows the last regulars fetched and says so', async ({ 
 	await expect(panel.getByRole('list').getByRole('button')).toHaveCount(2);
 });
 
-// The panel, three ticked, as on the mockup's board B, in each theme.
+// The panel with the sample plan's ingredients first and three ticked, as on the mockup's board C (AB#107), in each
+// theme.
 for (const theme of ['day', 'evening']) {
 	test(`the Regulars panel in the ${theme === 'day' ? 'Day' : 'Evening'} theme`, async ({ page }) => {
 		await page.goto(`/shopping?theme=${theme}`, { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Regulars' }).click();
 		const panel = page.getByRole('dialog', { name: 'Regulars' });
-		for (const name of ['Bread', 'Kitchen roll', 'Cereal'])
-			await panel.getByRole('button', { name, exact: true }).click();
+		for (const name of ['chicken breasts', 'peppers']) await plannedTile(page, name).click();
+		await panel.getByRole('button', { name: 'Bread', exact: true }).click();
+		// Scrolled to the top, however far ticking Bread scrolled it.
+		await panel.locator('.groups').evaluate((groups) => groups.scrollTo(0, 0));
 		await page.evaluate(() => document.fonts.ready);
 		await expect(page).toHaveScreenshot(`regulars${theme === 'day' ? '' : '-evening'}.png`);
 	});

@@ -143,7 +143,13 @@
 					{#each planned as ingredient (ingredient.name)}
 						{@const on = ticked.includes(ingredient.name)}
 						<li>
-							<button class="tile" class:on aria-pressed={on} onclick={() => toggle(ingredient.name)}>
+							<button
+								class="tile"
+								class:on
+								aria-pressed={on}
+								aria-label="{ingredient.name}, {ingredient.for}"
+								onclick={() => toggle(ingredient.name)}
+							>
 								{@render mark(on)}
 								<span class="words">
 									<span class="name">{ingredient.name}</span>

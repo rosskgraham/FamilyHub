@@ -48,7 +48,12 @@ describe('forPlannedMeals', () => {
 
 	it('shows an ingredient in two planned meals once, with the sooner day', () => {
 		// Planned out of order, the plan as the backend might give it.
-		const plan = [day('2026-11-02', 'pie'), day('2026-10-30', 'chilli'), day('2026-11-01', 'roast'), day(TODAY, 'fajitas')];
+		const plan = [
+			day('2026-11-02', 'pie'),
+			day('2026-10-30', 'chilli'),
+			day('2026-11-01', 'roast'),
+			day(TODAY, 'fajitas')
+		];
 		const planned = forPlannedMeals(TODAY, plan, MEALS, []);
 		expect(planned.filter((p) => p.name === 'potatoes')).toEqual([{ name: 'potatoes', for: 'Sun · Roast chicken' }]);
 		expect(planned.filter((p) => p.name === 'onions')).toEqual([{ name: 'onions', for: 'Tonight · Fajitas' }]);

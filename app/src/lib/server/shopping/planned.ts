@@ -48,5 +48,9 @@ export async function suggestions(
 	const [regulars, list, saved] = await Promise.all([shopping.regulars(), shopping.load(), meals.load()]);
 	const planned = forPlannedMeals(today, saved.plan, saved.meals, list.items);
 	const inPlanned = new Set(planned.map((p) => matchName(p.name)));
-	return { planned, names: regulars.names.filter((name) => !inPlanned.has(matchName(name))), offline: regulars.offline };
+	return {
+		planned,
+		names: regulars.names.filter((name) => !inPlanned.has(matchName(name))),
+		offline: regulars.offline
+	};
 }
