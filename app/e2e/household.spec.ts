@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { NOW } from '../playwright.config.ts';
+import { NOW, SLOW_GOOGLE_URL } from '../playwright.config.ts';
 
 // About this Hub changes with every build. Hidden with a stylesheet rather than masked, as a mask is drawn over
 // whatever's in front, such as the bottom bar, when Settings is scrolled.
@@ -88,4 +88,34 @@ test('household settings, unlocked', async ({ page }) => {
 	await hideBuildDetails(page);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('settings-household.png');
+});
+
+// Settings opens without waiting for Google, and says its Calendars and lists are on their way (AB#61, mockup B). This
+// Hub's pretend Google never answers.
+test.describe('while Google is slow', () => {
+	test.use({ baseURL: SLOW_GOOGLE_URL });
+
+	for (const { theme, query, shot } of [
+		{ theme: 'Day', query: '', shot: 'settings-google-loading.png' },
+		{ theme: 'Evening', query: '?theme=evening', shot: 'settings-google-loading-evening.png' }
+	]) {
+		test(`Settings shows Google's lists loading, in the ${theme} theme`, async ({ page }) => {
+			// Opened from Today, as a tap on the cog does. Loaded afresh, the page itself would wait for its stream.
+			await page.goto(`/${query}`, { waitUntil: 'networkidle' });
+			await page.evaluate((href) => {
+				const link = Object.assign(document.createElement('a'), { href });
+				document.body.append(link);
+				link.click();
+			}, `/settings${query}`);
+			await expect(page).toHaveURL(`/settings${query}`);
+			await unlock(page);
+			await expect(page.getByText('Loading Calendars and lists from Google…')).toBeVisible();
+			await expect(page.getByRole('combobox', { name: 'Family’s Calendar' })).toBeDisabled();
+			await expect(page.getByRole('combobox', { name: 'Family’s Calendar' })).toHaveText('Calendar: Loading…');
+			await page.locator('.household').scrollIntoViewIfNeeded();
+			await hideBuildDetails(page);
+			await page.evaluate(() => document.fonts.ready);
+			await expect(page).toHaveScreenshot(shot);
+		});
+	}
 });

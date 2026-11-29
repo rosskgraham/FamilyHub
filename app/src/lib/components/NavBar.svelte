@@ -155,15 +155,16 @@
 		bottom: 6px;
 		height: 4px;
 		border-radius: 2px;
-		background: linear-gradient(90deg, var(--line) 0 30%, var(--ink) 30% 60%, var(--line) 60%) 0 0 / 300% 100%;
-		animation: sweep 1s linear infinite;
+		/* Still, the ink sits in the middle of its track, as drawn. */
+		background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 30% 100% no-repeat var(--line);
+		animation: sweep 0.8s ease-in-out infinite alternate;
 	}
 	@keyframes sweep {
 		from {
-			background-position: 100% 0;
+			background-position: 0 0;
 		}
 		to {
-			background-position: 0 0;
+			background-position: 100% 0;
 		}
 	}
 	.status {

@@ -36,3 +36,20 @@ for (const { name, path } of [
 		await expect(button).not.toHaveAttribute('aria-busy');
 	});
 }
+
+// As mockup A: the cog marked, with Today still on screen while Settings is on its way.
+for (const { theme, query, shot } of [
+	{ theme: 'Day', query: '', shot: 'cog-tapped.png' },
+	{ theme: 'Evening', query: '?theme=evening', shot: 'cog-tapped-evening.png' }
+]) {
+	test(`the tapped cog, while Settings is on its way, in the ${theme} theme`, async ({ page }) => {
+		// Settings' data never comes.
+		await page.route('**/settings/__data.json*', () => {});
+		await page.goto(`/${query}`);
+		const cog = page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Settings' });
+		await cog.click();
+		await expect(cog).toHaveAttribute('aria-busy', 'true');
+		await page.evaluate(() => document.fonts.ready);
+		await expect(page).toHaveScreenshot(shot);
+	});
+}
