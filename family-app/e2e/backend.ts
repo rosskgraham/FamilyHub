@@ -4,6 +4,7 @@
 import type { Page, Route } from '@playwright/test';
 import { API_URL } from '../playwright.config.ts';
 import { nextDue, todayOf } from '../src/lib/repeats.ts';
+import type { Operation, ServerItem, ServerShop } from '../src/lib/shopping.svelte.ts';
 import type { ServerTodo, TodoOperation } from '../src/lib/todos.svelte.ts';
 
 export class Backend {
@@ -11,6 +12,10 @@ export class Backend {
 	seq = 0;
 	/** Every batch of To-do operations sent, in order. */
 	sent: TodoOperation[][] = [];
+	/** The Shopping list's items and Shops, as the app is given them, and every batch of its operations sent. */
+	shoppingItems: ServerItem[] = [];
+	shops: ServerShop[] = [];
+	shoppingSent: Operation[][] = [];
 	/** The time the backend takes as now, for a tick's 10 minutes and the Household's today. */
 	now = () => Date.now();
 
@@ -99,7 +104,10 @@ export class Backend {
 			case 'GET /me':
 				return json({ kind: 'member', member_id: 'ross' });
 			case 'GET /lists/shopping/items':
-				return json({ items: [], shops: [], seq: 0 });
+				return json({ items: this.shoppingItems, shops: this.shops, seq: 1 });
+			case 'POST /lists/shopping/operations':
+				this.shoppingSent.push((request.postDataJSON() as { operations: Operation[] }).operations);
+				return json({ results: [] });
 			case 'GET /lists/todos/items': {
 				const after = Number(url.searchParams.get('after'));
 				const todos = [...this.todos.values()].filter((todo) => todo.seq > after && (after > 0 || !todo.removed));
