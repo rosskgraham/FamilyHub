@@ -1,5 +1,6 @@
 <script lang="ts">
 	import GameSide from '#lib/components/GameSide.svelte';
+	import GuestCard from '#lib/components/GuestCard.svelte';
 	import PlayerCard from '#lib/components/PlayerCard.svelte';
 	import WhosPlaying from '#lib/components/WhosPlaying.svelte';
 	import WordTile from '#lib/components/WordTile.svelte';
@@ -40,6 +41,7 @@
 				</PlayerCard>
 			</li>
 		{/each}
+		<li><GuestCard href="/games/word/guest" about="A practice word from an earlier day. Not kept." /></li>
 	</WhosPlaying>
 </div>
 
