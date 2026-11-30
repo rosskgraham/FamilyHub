@@ -1,6 +1,18 @@
 # To-dos: design notes
 
-A design for a To-dos Section and a Today view card, with the Shopping list on the Today view slimmed to a card. Built on 7 November 2026; the screenshot tests show it (`app/e2e/__screenshots__/todos.png` and `today.png`).
+A design for a To-dos Section and a Today view card, with the Shopping list on the Today view slimmed to a card. Built on 7 November 2026; the screenshot tests show it (`app/e2e/__screenshots__/todos.png` and `today.png`). Boards F and G (`Section.dc.html`, `Press.dc.html`, approved 27 November 2026) add repeats, for AB#121; `todos-repeat-press.png` shows board G as built.
+
+## Now: To-dos are the backend's (AB#121, 30 November 2026)
+
+The Hub's To-dos moved from Google Tasks to the family app's backend, so the wall and the phones show one list ([ADR 0010](../../../docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md), [the family app notes](../../family-app/notes.md)). What changed from the Google Tasks design below:
+
+- **Repeats show ahead of time.** A repeating To-do shows once, at its current date, with the repeat icon and its repeat in words under its text in the Section ("Every month on the first Monday", board F). The Today card leaves the repeat line out, to keep its rows.
+- **Ticking one off** shows that occurrence done in its place for 10 minutes, then the To-do at its next date. A tap in those 10 minutes unticks it.
+- **A long press on a repeating To-do** opens Skip this one, with the date it moves to, Stop repeating, and Keep (board G). Edit comes with AB#122, for one-offs too; until then a one-off's long press still offers Remove or Keep.
+- **+ Add** still adds a one-off, with a date or none, until AB#122.
+- **No list to choose in Settings**, and the Hub's Google sign-in no longer asks for Google Tasks. The Google Tasks list was left as it was; nothing was imported, as it held only test To-dos.
+
+The rest of this page is the design as it was built on Google Tasks, kept for its history.
 
 ## The idea
 
@@ -44,6 +56,6 @@ So the Hub can show what's due and overdue, and one-off To-dos with future dates
 - **Today view card:** To-dos due today or overdue, overdue first, each with how late it is ("2 days late"), then To-dos with no date, which are free for anyone to pick up (added 20 November 2026). The "N due" count leaves the undated ones out. Ticking off works on the card itself.
 - **To-dos Section:** overdue, today, and then what's coming, by date. One-off To-dos with a future date show there; repeating ones only once Google lists them. **+ Add** for a one-off To-do, with an optional due date.
 
-## Open questions
+## Open questions (on Google Tasks)
 
 - **To-dos without a due date** show only in the Section for now. Should they be on the Today view card too?

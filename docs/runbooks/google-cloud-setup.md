@@ -1,6 +1,6 @@
 # Set up Google Cloud for the Hub
 
-The Hub signs in to the Household's Google account to read the Calendars and the Shopping list. Google only lets a registered app do that, and a Google Cloud project is that registration. Nothing runs in Google Cloud and it costs nothing (see [ADR 0002](../adr/0002-everything-runs-on-the-pi.md)).
+The Hub signs in to the Household's Google account to read the Calendars and keep the Chores backups. Google only lets a registered app do that, and a Google Cloud project is that registration. Nothing runs in Google Cloud and it costs nothing (see [ADR 0002](../adr/0002-everything-runs-on-the-pi.md)). The Shopping list and To-dos are in the family app's backend, not Google Tasks, so the Hub doesn't use the Tasks API any more (AB#121); a project set up before then can leave it on, or turn it off.
 
 Do this once, signed in to the Household's Google account. It takes about 30 minutes. Google renames console pages from time to time, so a heading may not match exactly.
 
@@ -10,12 +10,11 @@ Do this once, signed in to the Household's Google account. It takes about 30 min
 2. Open the project picker at the top, choose **New project**, name it `FamilyHub`, and create it.
 3. Check that `FamilyHub` is selected in the project picker before going on.
 
-## 2. Turn on the three APIs
+## 2. Turn on the two APIs
 
 1. Go to **APIs & Services → Library**.
 2. Search for **Google Calendar API**, open it, and choose **Enable**.
-3. Do the same for **Google Tasks API**.
-4. Do the same for **Google Drive API**, for the nightly Chores backups.
+3. Do the same for **Google Drive API**, for the nightly Chores backups.
 
 ## 3. Set up the sign-in screen
 
@@ -23,9 +22,8 @@ This is under **Google Auth Platform** (older consoles call it **OAuth consent s
 
 1. **Branding:** app name `FamilyHub`, and the Household's address as the support and developer contact email.
 2. **Audience:** user type **External**.
-3. **Data Access → Add or remove scopes:** add exactly these three:
+3. **Data Access → Add or remove scopes:** add exactly these two:
    - `https://www.googleapis.com/auth/calendar.readonly` (read Calendars, never change them)
-   - `https://www.googleapis.com/auth/tasks` (read and change the Shopping list)
    - `https://www.googleapis.com/auth/drive.file` (only the files the Hub creates itself: the Chores backups, in a "FamilyHub backups" folder)
 4. **Audience → Test users → Add users:** add the Household's Google account. A new app starts in **Testing**, where only listed test users can sign in.
 
