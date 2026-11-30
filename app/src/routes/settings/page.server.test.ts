@@ -6,8 +6,7 @@ import { SignInNeeded } from '#lib/server/google/errors.ts';
 const google = vi.hoisted(() => ({
 	configured: true,
 	signedIn: true,
-	listCalendars: vi.fn(),
-	listTaskLists: vi.fn()
+	listCalendars: vi.fn()
 }));
 
 vi.mock('#lib/server/google/auth.ts', async () => ({
@@ -17,7 +16,6 @@ vi.mock('#lib/server/google/auth.ts', async () => ({
 	signOut: async () => {}
 }));
 vi.mock('#lib/server/calendar/google.ts', () => ({ listCalendars: () => google.listCalendars() }));
-vi.mock('#lib/server/tasks/google.ts', () => ({ listTaskLists: () => google.listTaskLists() }));
 vi.mock('#lib/server/backup/index.ts', () => ({ readBackupStatus: async () => null }));
 vi.mock('#lib/server/household.ts', () => ({ householdConfig: () => ({ members: [], everyone: 'slate' }) }));
 vi.mock('#lib/server/nest/index.ts', () => ({ nestConfigured: () => false }));
@@ -43,14 +41,12 @@ beforeEach(() => {
 	google.configured = true;
 	google.signedIn = true;
 	google.listCalendars.mockReset();
-	google.listTaskLists.mockReset();
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe('the Settings load', () => {
 	it('returns without waiting for Google, with its lists still on their way', async () => {
 		google.listCalendars.mockImplementation(never);
-		google.listTaskLists.mockImplementation(never);
 
 		const data = await settledSoon(run());
 		expect(data).not.toBe(PENDING);
@@ -59,21 +55,18 @@ describe('the Settings load', () => {
 		expect(await settledSoon(googleLists!)).toBe(PENDING);
 	});
 
-	it('gives the Calendars and task lists once Google answers', async () => {
+	it('gives the Calendars once Google answers, and asks for no task lists (AB#121)', async () => {
 		google.listCalendars.mockResolvedValue([{ id: 'family@group', summary: 'Family', primary: false }]);
-		google.listTaskLists.mockResolvedValue([{ id: 'list-1', title: 'To-dos' }]);
 
 		const { googleLists } = await run();
 		expect(await googleLists).toEqual({
 			step: 'ready',
-			calendars: [{ id: 'family@group', summary: 'Family', primary: false }],
-			taskLists: [{ id: 'list-1', title: 'To-dos' }]
+			calendars: [{ id: 'family@group', summary: 'Family', primary: false }]
 		});
 	});
 
 	it('says Google can’t be reached when it doesn’t answer', async () => {
 		google.listCalendars.mockRejectedValue(new Error('Timed out after 10 s: never connected'));
-		google.listTaskLists.mockImplementation(never);
 
 		const { googleLists } = await run();
 		expect(await googleLists).toEqual({ step: 'unreachable' });
@@ -81,7 +74,6 @@ describe('the Settings load', () => {
 
 	it('says the sign-in has ended when Google has ended it', async () => {
 		google.listCalendars.mockRejectedValue(new SignInNeeded());
-		google.listTaskLists.mockImplementation(never);
 
 		const { googleLists } = await run();
 		expect(await googleLists).toEqual({ step: 'ended' });
@@ -93,5 +85,12 @@ describe('the Settings load', () => {
 		google.configured = false;
 		expect(await run()).toMatchObject({ google: { step: 'credentials' }, googleLists: null });
 		expect(google.listCalendars).not.toHaveBeenCalled();
+	});
+});
+
+describe('the Settings choices', () => {
+	it('has no To-do list to choose: To-dos are the backend’s (AB#121)', async () => {
+		const { choices } = await run();
+		expect(choices).toEqual({ calendars: {}, birthdays: '' });
 	});
 });

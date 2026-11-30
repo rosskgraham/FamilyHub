@@ -9,7 +9,6 @@
 	interface Choice {
 		id: string;
 		summary?: string;
-		title?: string;
 	}
 
 	let {
@@ -23,12 +22,10 @@
 		form
 	}: {
 		household: { members: MemberConfig[]; everyone: Colour };
-		choices: { calendars: Record<string, string>; todoList: string; birthdays: string };
+		choices: { calendars: Record<string, string>; birthdays: string };
 		google: { step: 'credentials' } | { step: 'sign-in' } | { step: 'signed-in' };
 		/** What Google says, once it answers: streamed, so Settings never waits for it (AB#61). */
-		lists: Promise<
-			{ step: 'unreachable' } | { step: 'ended' } | { step: 'ready'; calendars: Choice[]; taskLists: Choice[] }
-		> | null;
+		lists: Promise<{ step: 'unreachable' } | { step: 'ended' } | { step: 'ready'; calendars: Choice[] }> | null;
 		nest: { step: 'hidden' } | { step: 'project' } | { step: 'connect' } | { step: 'connected'; ended: boolean };
 		problem: string | null;
 		backup: { lastAt?: string | null; failingSince?: string | null; needsSignIn?: boolean } | null;
@@ -71,7 +68,6 @@
 				? ('loading' as const)
 				: null
 	);
-	const taskLists = $derived(ready?.taskLists ?? null);
 	const memberColours = $derived(household.members.map((m) => m.colour));
 	const messageFor = (key: string) => (form?.form === key ? (form.message ?? null) : null);
 
@@ -84,7 +80,7 @@
 		'nest-expired': 'Connecting the Nest took too long. Try again.',
 		'nest-failed': 'Google turned the Nest down. Check the Nest runbook’s “If something goes wrong”.'
 	};
-	// An ended sign-in is found out by asking Google for the lists, so it comes with their answer.
+	// An ended sign-in is found out by asking Google for the Calendars, so it comes with their answer.
 	const problemKey = $derived(google.step === 'signed-in' && answer?.step === 'ended' ? 'ended' : problem);
 	const problemText = $derived(problemKey ? (problems[problemKey] ?? null) : null);
 	const when = (iso: string) =>
@@ -164,7 +160,7 @@
 			/>
 		</div>
 
-		{#if taskLists && calendars && calendars !== 'loading'}
+		{#if calendars && calendars !== 'loading'}
 			<form
 				method="POST"
 				action="?/lists"
@@ -180,13 +176,6 @@
 						{#each calendars as c (c.id)}<option value={c.id}>{c.summary}</option>{/each}
 					</select>
 				</label>
-				<label>
-					<span>To-dos</span>
-					<select name="todoList" value={choices.todoList}>
-						<option value="">Sample To-dos</option>
-						{#each taskLists as l (l.id)}<option value={l.id}>{l.title}</option>{/each}
-					</select>
-				</label>
 				<button class="primary" type="submit">Save</button>
 			</form>
 		{/if}
@@ -199,12 +188,12 @@
 					<code>GOOGLE_CLIENT_SECRET</code> in <code>app/.env</code> and restart it.
 				</p>
 			{:else if status === 'sign-in'}
-				<p>Sign in with the Household’s Google account to show its Calendars and To-dos.</p>
+				<p>Sign in with the Household’s Google account to show its Calendars.</p>
 				<a class="primary" href="/auth/google" data-sveltekit-reload>Sign in with Google</a>
 			{:else if status === 'loading'}
 				<p class="loading">
 					<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-					Loading Calendars and lists from Google…
+					Loading Calendars from Google…
 				</p>
 			{:else}
 				<p>

@@ -3,6 +3,7 @@ import { checkBackendSignIn } from '#lib/server/backend/index.ts';
 import { startLiveUpdates } from '#lib/server/backend/live.ts';
 import { meals, onMealsMessage } from '#lib/server/meals/index.ts';
 import { onLiveConnected, onLiveMessage } from '#lib/server/shopping/index.ts';
+import { onTodosConnected, onTodosMessage } from '#lib/server/todos/index.ts';
 import { startBackups } from '#lib/server/backup/index.ts';
 import { sendWaitingIdeas, startIdeaChecks } from '#lib/server/ideas/index.ts';
 import { importOldFiles } from '#lib/server/import-files.ts';
@@ -23,11 +24,13 @@ export const init: ServerInit = () => {
 	startIdeaChecks();
 	startLiveUpdates({
 		onMessage: (list) =>
-			Promise.all([onLiveMessage(list), onMealsMessage(list)]).catch((e) =>
+			Promise.all([onLiveMessage(list), onMealsMessage(list), onTodosMessage(list)]).catch((e) =>
 				console.error(`Live update for ${list} failed:`, e instanceof Error ? e.message : e)
 			),
 		onConnected: () => {
 			onLiveConnected();
+			// And To-dos (AB#121).
+			onTodosConnected();
 			// Meals changed at the Hub while the internet was out go now too (AB#98).
 			meals
 				.sendWaiting()

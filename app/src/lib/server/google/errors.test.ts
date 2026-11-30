@@ -77,8 +77,8 @@ describe('forLogs', () => {
 	});
 
 	it('keeps addresses with nothing personal in them', () => {
-		expect(forLogs('https://tasks.googleapis.com/tasks/v1/lists/MTIz/tasks/abc')).toBe(
-			'https://tasks.googleapis.com/tasks/v1/lists/MTIz/tasks/abc'
+		expect(forLogs('https://www.googleapis.com/calendar/v3/users/me/calendarList')).toBe(
+			'https://www.googleapis.com/calendar/v3/users/me/calendarList'
 		);
 	});
 });

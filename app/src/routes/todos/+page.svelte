@@ -49,7 +49,8 @@
 	}
 </script>
 
-<!-- The To-dos Section: everything still to do, by when it's due. Repeating To-dos show once Google lists them. -->
+<!-- The To-dos Section: everything still to do, by when it's due. A repeating To-do shows once, at its current date, with
+     its repeat in words (board F). -->
 <section class="todos">
 	<div class="head">
 		<h2>To-dos</h2>
@@ -72,7 +73,7 @@
 	</div>
 
 	{#if adding}
-		<!-- Only one-off To-dos are added here. Repeating ones are set up in the Google Tasks app. -->
+		<!-- Only one-off To-dos are added here, until AB#122. Repeating ones are set up on a phone, in the family app. -->
 		<form class="add" onsubmit={add}>
 			<input bind:value={draft} placeholder="What needs doing?" maxlength="200" aria-label="New to-do" use:focus />
 			<div class="due" role="group" aria-label="Due">
@@ -112,6 +113,7 @@
 									{todo}
 									today={data.today}
 									showLate={group.title === 'Overdue'}
+									showRepeat
 									onproblem={(p) => (problem = p)}
 								/>
 							</li>

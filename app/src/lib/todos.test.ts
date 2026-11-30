@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { dueBy, forToday, groupTodos, lateness, type Todo } from './todos.ts';
+import { dueBy, dueWords, forToday, groupTodos, lateness, type Todo } from './todos.ts';
 
 const TODAY = '2026-11-07';
-const todo = (text: string, due: string | null, tickedOff = false): Todo => ({ id: text, text, due, tickedOff });
+const todo = (text: string, due: string | null, tickedOff = false): Todo => ({
+	id: text,
+	text,
+	due,
+	tickedOff,
+	repeat: null,
+	repeatWords: null,
+	next: null
+});
 
 describe('dueBy', () => {
 	it('keeps To-dos due today or before, overdue first, leaving out later and undated ones', () => {
@@ -78,5 +86,16 @@ describe('groupTodos', () => {
 		expect(groupTodos([todo('Clean the oven', null)], TODAY)).toEqual([
 			{ title: 'No date', todos: [todo('Clean the oven', null)] }
 		]);
+	});
+});
+
+describe('dueWords', () => {
+	it.each([
+		[TODAY, 'due today'],
+		['2026-11-08', 'due tomorrow'],
+		['2026-11-13', 'due Friday 13 November'],
+		['2026-11-04', '3 days late']
+	])('says a To-do due %s is “%s”, under Skip this one’s title (board G)', (due, said) => {
+		expect(dueWords(due, TODAY)).toBe(said);
 	});
 });

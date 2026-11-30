@@ -1,26 +1,38 @@
 <script lang="ts">
 	import { sendChange } from '#lib/quick-action.ts';
-	import { lateness, type Todo } from '#lib/todos.ts';
+	import { lateness, type Todo, type TodoChange } from '#lib/todos.ts';
 	import type { DayKey } from '#lib/time.ts';
+	import RepeatIcon from './RepeatIcon.svelte';
+	import RepeatPress from './RepeatPress.svelte';
 
 	let {
 		todo,
 		today,
 		showLate = false,
+		showRepeat = false,
 		onproblem
 	}: {
 		todo: Todo;
 		today: DayKey;
 		/** Say how late an overdue To-do is, such as "3 days late". */
 		showLate?: boolean;
-		/** What to tell the Household when a tick didn't reach Google. */
+		/** Say a repeating To-do's repeat in words under its text, as the To-dos Section does (board F). */
+		showRepeat?: boolean;
+		/** What to tell the Household when a change didn't reach the Hub. */
 		onproblem: (problem: string | null) => void;
 	} = $props();
 
-	// The tick shows straight away, and is undone if Google turns it down.
+	// The tick shows straight away, and is undone if the change doesn't reach the Hub.
 	let ticking: boolean | null = $state(null);
 	const tickedOff = $derived(ticking ?? todo.tickedOff);
 	const late = $derived(showLate && !tickedOff && todo.due !== null && todo.due < today);
+	const repeating = $derived(todo.repeat !== null && todo.due !== null);
+
+	async function send(change: TodoChange) {
+		const problem = await sendChange('/api/todos', change);
+		onproblem(problem);
+		return problem;
+	}
 
 	async function toggle() {
 		if (pressedLong) {
@@ -28,12 +40,14 @@
 			return;
 		}
 		ticking = !tickedOff;
-		onproblem(await sendChange('/api/todos', { action: 'tick', id: todo.id, tickedOff: ticking }));
+		// A repeating To-do's tick says which occurrence it's for, so a tick on a phone as well doesn't move it on twice.
+		const occurrence = ticking && repeating ? { occurrence: todo.due! } : {};
+		await send({ action: 'tick', id: todo.id, tickedOff: ticking, ...occurrence });
 		ticking = null;
 	}
 
-	// A long press offers to remove the To-do instead of ticking it off, as on the Shopping list. For a repeating To-do,
-	// that skips this one occurrence.
+	// A long press offers to remove a one-off To-do instead of ticking it off, as on the Shopping list. On a repeating
+	// one, it asks whether to skip this one or stop repeating (board G). One just done has nothing to offer.
 	const LONG_PRESS_MS = 600;
 	let offering = $state(false);
 	let removed = $state(false);
@@ -44,31 +58,40 @@
 		pressedLong = false;
 		timer = setTimeout(() => {
 			pressedLong = true;
-			offering = true;
+			offering = !(repeating && tickedOff);
 		}, LONG_PRESS_MS);
 	}
 	function pressEnd() {
 		clearTimeout(timer);
 	}
 
-	async function remove() {
+	/** Takes the To-do off the screen at once, and puts it back if the change didn't reach the Hub. */
+	async function takeOff(change: TodoChange) {
 		offering = false;
 		removed = true;
-		const problem = await sendChange('/api/todos', { action: 'remove', id: todo.id });
-		onproblem(problem);
-		if (problem) removed = false;
+		if (await send(change)) removed = false;
+	}
+
+	const remove = () => takeOff({ action: 'remove', id: todo.id });
+	const stopRepeating = () => takeOff({ action: 'stop-repeating', id: todo.id });
+	async function skip() {
+		offering = false;
+		await send({ action: 'skip', id: todo.id, occurrence: todo.due! });
 	}
 </script>
 
 {#if removed}
 	<!-- Gone until the list reloads without it. -->
-{:else if offering}
+{:else if offering && !repeating}
 	<div class="offer">
 		<span class="text">{todo.text}</span>
 		<button class="danger" onclick={remove}>Remove</button>
 		<button class="quiet" onclick={() => (offering = false)}>Keep</button>
 	</div>
 {:else}
+	{#if offering}
+		<RepeatPress {todo} {today} onskip={skip} onstop={stopRepeating} onkeep={() => (offering = false)} />
+	{/if}
 	<button
 		class="todo"
 		class:ticked={tickedOff}
@@ -95,7 +118,12 @@
 				>
 			{/if}
 		</span>
-		<span class="text">{todo.text}</span>
+		<span class="words">
+			<span class="text">{todo.text}</span>
+			{#if showRepeat && todo.repeatWords}
+				<span class="repeat"><RepeatIcon />{todo.repeatWords}</span>
+			{/if}
+		</span>
 		{#if late}<span class="late">{lateness(todo.due!, today)}</span>{/if}
 	</button>
 {/if}
@@ -104,7 +132,7 @@
 	.todo {
 		width: 100%;
 		min-width: 0;
-		height: 64px;
+		min-height: 64px;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -131,6 +159,13 @@
 	.ticked .mark {
 		background: var(--ink);
 	}
+	.words {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
 	.text {
 		flex: 1;
 		min-width: 0;
@@ -139,6 +174,16 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* The repeat in words, under the text (board F). */
+	.repeat {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 21px;
+		color: var(--dim);
+		white-space: nowrap;
+		overflow: hidden;
 	}
 	.ticked .text {
 		color: var(--dim);

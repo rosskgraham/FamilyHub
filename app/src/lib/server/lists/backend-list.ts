@@ -69,7 +69,15 @@ export interface BackendList<O extends BackendOperation, V> {
 }
 
 /** The status line for a backend list: Offline, with how many changes wait, until the backend has them all. */
-export function statusOf({ at, error, waiting }: { at: string | null; error: unknown; waiting: unknown[] }): ListStatus {
+export function statusOf({
+	at,
+	error,
+	waiting
+}: {
+	at: string | null;
+	error: unknown;
+	waiting: unknown[];
+}): ListStatus {
 	// A refused sign-in says Offline too, not Sign in needed: nothing at the Hub can fix it. The sync logs it.
 	if (error || waiting.length > 0) return { kind: 'stale', reason: 'offline', updatedAt: at, waiting: waiting.length };
 	return { kind: 'live', updatedAt: at! };
