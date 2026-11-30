@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meal drag mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Dragging a saved meal onto a day to plan it (AB#136). Each frame is 1920×1080, drawn over the Meals screenshot test
+  images (app/e2e/__screenshots__/meals.png and meals-evening.png) so the header and bottom bar are the real screen's.
+  The Section is redrawn from app/src/routes/meals/+page.svelte's styles, with the screenshot test's sample data. Day
+  and Evening colours from app/src/lib/theme.ts. Open this file in a browser from the repo.
+-->
+<style>
+	.day {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --on-ink: #FFFFFF; --dim: #4A5565; --line: #C3CBD7;
+		--soft: #EDF0F5; --selected: #FFFFFF; --shadow: rgb(0 0 0 / 0.25);
+		--shot: url('../../../app/e2e/__screenshots__/meals.png');
+	}
+	.evening {
+		--bg: #0E1116; --card: #171C24; --ink: #F2F4F8; --on-ink: #0E1116; --dim: #A6B0BF; --line: #3A4553;
+		--soft: #212A36; --selected: #3A4553; --shadow: rgb(0 0 0 / 0.6);
+		--shot: url('../../../app/e2e/__screenshots__/meals-evening.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	.frame * { box-sizing: border-box; }
+
+	/* Covers the Section between the header and the bottom bar. */
+	.content {
+		position: absolute; left: 0; right: 0; top: 176px; height: 760px; background: var(--bg); display: flex; gap: 0;
+		padding: 8px 32px;
+	}
+	section { padding: 28px; border-radius: 28px; background: var(--card); display: flex; flex-direction: column; }
+	.week { width: 700px; flex: none; gap: 14px; }
+	.meals { flex: 1; min-width: 0; gap: 18px; }
+	.head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+	.week .head { align-items: baseline; }
+	.titles { display: flex; align-items: baseline; gap: 16px; }
+	h2 { margin: 0; font-size: 36px; font-weight: 700; }
+	.hint { font-size: 22px; color: var(--dim); }
+	.hint.lit { color: var(--ink); font-weight: 700; }
+	.primary {
+		height: 64px; padding: 0 28px; border-radius: 32px; background: var(--ink); color: var(--on-ink); font-size: 26px;
+		font-weight: 700; display: flex; align-items: center; gap: 10px;
+	}
+
+	ol { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+	.d {
+		flex: 1; min-height: 0; padding: 0 10px 0 22px; border-radius: 18px; border: 3px solid transparent;
+		background: var(--soft); display: flex; align-items: center; gap: 20px; position: relative;
+	}
+	.d.empty { border: 2px dashed var(--line); background: var(--card); }
+	.d.today { border: 3px solid var(--ink); background: var(--card); }
+	/* The day under the finger: a thick ink outline, and the meal it'll get shown in place. */
+	.d.target { border: 5px solid var(--ink); background: var(--soft); box-shadow: 0 0 0 6px color-mix(in srgb, var(--ink) 14%, transparent); }
+	/* Just planned by a drop: a moment's highlight, as Shopping flashes a new item (AB#124). */
+	.d.flash { background: color-mix(in srgb, var(--ink) 12%, var(--card)); }
+	.when { width: 150px; flex: none; display: flex; flex-direction: column; }
+	.label { font-size: 26px; font-weight: 700; }
+	.date { font-size: 20px; color: var(--dim); }
+	.dinner { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+	.dinner .name { font-size: 30px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.empty .dinner .name { font-weight: 500; color: var(--dim); }
+	.dinner .was { font-size: 20px; color: var(--dim); }
+	.dinner .was s { text-decoration-thickness: 2px; }
+	.basket {
+		width: 60px; height: 60px; flex: none; border-radius: 30px; background: var(--card); color: var(--ink);
+		display: flex; align-items: center; justify-content: center;
+	}
+	.today .basket { background: var(--soft); }
+
+	ul {
+		flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(84px, 1fr)); gap: 12px;
+	}
+	.m {
+		padding: 0 22px; border-radius: 18px; background: var(--soft); display: flex; flex-direction: column;
+		justify-content: center; gap: 2px; min-width: 0;
+	}
+	.m .n { font-size: 28px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.m .t { font-size: 20px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	/* The meal picked up leaves its place outlined, so it's clear where it came from and that it stays saved. */
+	.m.lifted { background: var(--card); border: 3px dashed var(--line); }
+	.m.lifted .n, .m.lifted .t { opacity: 0.45; }
+
+	/* What follows the finger: the meal's name on a lifted card, just above the finger so the day under it shows. */
+	.ghost {
+		position: absolute; z-index: 5; transform: translate(-50%, -100%); padding: 18px 30px; border-radius: 22px;
+		background: var(--ink); color: var(--on-ink); font-size: 30px; font-weight: 700; white-space: nowrap;
+		box-shadow: 0 16px 40px var(--shadow); display: flex; align-items: center; gap: 14px;
+	}
+	.finger {
+		position: absolute; z-index: 6; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%;
+		background: rgb(120 120 120 / 0.35); border: 3px solid rgb(255 255 255 / 0.8);
+	}
+	.added {
+		position: absolute; left: 50%; bottom: 128px; z-index: 7; transform: translateX(-50%); height: 72px;
+		padding: 0 12px 0 32px; border-radius: 36px; background: var(--ink); color: var(--on-ink); font-size: 28px;
+		font-weight: 600; display: flex; align-items: center; gap: 14px; box-shadow: 0 8px 24px var(--shadow);
+		white-space: nowrap;
+	}
+	.added .undo {
+		height: 52px; padding: 0 24px; margin-left: 10px; border-radius: 26px; background: var(--on-ink); color: var(--ink);
+		font-weight: 700; display: flex; align-items: center;
+	}
+</style>
+</head>
+<body>
+
+<h1 class="title">A · Picked up</h1>
+<p class="note">A short hold on a saved meal picks it up (recommended; see the card's open questions). Its name lifts onto a dark card just above the finger, its tile stays outlined where it was, and the week's hint says what to do. A tap, as now, still opens the editor. Letting go anywhere but a day puts it back and changes nothing.</p>
+<div class="frame day" id="a"></div>
+
+<h1 class="title">B · Over a day</h1>
+<p class="note">The day under the finger gets a thick ink outline and shows the meal it'll get. The ghost sits above the finger, so the day stays readable. Only the seven days are targets.</p>
+<div class="frame day" id="b"></div>
+
+<h1 class="title">C · Dropped</h1>
+<p class="note">Letting go plans it, exactly as picking it in the day's picker does (a plan operation, queued offline). The day flashes for a moment and a note says what happened, with Undo for a few seconds.</p>
+<div class="frame day" id="c"></div>
+
+<h1 class="title">D · Over a day that already has a meal</h1>
+<p class="note">Over a planned day, the outline shows the new meal with the old one struck through under it, so it's clear before letting go that it replaces it (recommended: replace, with Undo, rather than swap or ask).</p>
+<div class="frame day" id="d"></div>
+
+<h1 class="title">E · Dropped onto a planned day</h1>
+<p class="note">The new meal replaces the old one, which stays saved. The note says what it replaced, and Undo puts Fish pie back.</p>
+<div class="frame day" id="e"></div>
+
+<h1 class="title">F · Over a day, in the Evening theme</h1>
+<p class="note">Board B in the Evening theme: the ghost and outline use the theme's ink, which is light here.</p>
+<div class="frame evening" id="f"></div>
+
+<script>
+	const basket = '<span class="basket"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5L3 9z"/><path d="M8 9l4-6 4 6"/><path d="M12 13v4M9 13v4M15 13v4"/></svg></span>';
+	const check = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"/></svg>';
+	const meals = {
+		'Chicken curry': ['chicken thighs', 'onions', 'curry paste', 'coconut milk', 'rice', 'naan'],
+		'Chilli con carne': ['beef mince', 'kidney beans', 'chopped tomatoes', 'onions', 'peppers', 'rice', 'sour cream', 'cheddar'],
+		'Fajitas': ['chicken breasts', 'peppers', 'onions', 'wraps', 'fajita seasoning', 'salsa', 'sour cream'],
+		'Fish pie': ['fish pie mix', 'potatoes', 'milk', 'butter', 'peas', 'cheddar'],
+		'Lasagne': ['beef mince', 'lasagne sheets', 'passata', 'onions', 'carrots', 'milk', 'cheddar'],
+		'Pasta bake': ['penne', 'passata', 'mozzarella', 'peppers', 'sweetcorn'],
+		'Roast chicken': ['whole chicken', 'potatoes', 'carrots', 'broccoli', 'gravy granules', 'stuffing'],
+		'Sausage and mash': ['sausages', 'potatoes', 'peas', 'gravy granules', 'butter'],
+		'Shepherd’s pie': ['lamb mince', 'potatoes', 'onions', 'carrots', 'peas', 'stock cubes'],
+		'Spaghetti bolognese': ['beef mince', 'spaghetti', 'chopped tomatoes', 'onions', 'garlic', 'parmesan'],
+		'Stir fry': ['noodles', 'stir fry veg', 'chicken breasts', 'soy sauce'],
+		'Takeaway': []
+	};
+	const detail = (i) => i.length ? `${i.length} ingredients · ${i.slice(0, 3).join(', ')}${i.length > 3 ? '…' : ''}` : 'No ingredients';
+	const days = [
+		['Tonight', 'Wed 28 Oct', 'Fajitas'], ['Tomorrow', 'Thu 29 Oct', 'Takeaway'], ['Friday', '30 Oct', 'Chilli con carne'],
+		['Saturday', '31 Oct', ''], ['Sunday', '1 Nov', 'Spaghetti bolognese'], ['Monday', '2 Nov', 'Fish pie'],
+		['Tuesday', '3 Nov', '']
+	];
+
+	// s: { lifted, over (day index), planned: {index: meal}, flash (day index), ghost: [x, y], note }
+	function draw(id, s) {
+		const plan = days.map((d, i) => (s.planned && i in s.planned ? s.planned[i] : d[2]));
+		const dayRows = days.map(([label, date], i) => {
+			const meal = plan[i];
+			const over = s.over === i;
+			const cls = ['d', i === 0 && 'today', !meal && !over && 'empty', over && 'target', s.flash === i && 'flash'].filter(Boolean).join(' ');
+			let dinner = `<span class="name">${meal || 'Nothing planned'}</span>`;
+			if (over && meal) dinner = `<span class="name">${s.lifted}</span><span class="was">instead of <s>${meal}</s></span>`;
+			else if (over) dinner = `<span class="name">${s.lifted}</span>`;
+			const showBasket = !over && meal && meals[meal].length;
+			return `<li class="${cls}"><span class="when"><span class="label">${label}</span><span class="date">${date}</span></span><span class="dinner">${dinner}</span>${showBasket ? basket : ''}</li>`;
+		}).join('');
+		const tiles = Object.entries(meals).map(([name, ing]) =>
+			`<li class="m${name === s.lifted ? ' lifted' : ''}"><span class="n">${name}</span><span class="t">${detail(ing)}</span></li>`).join('');
+		const hint = s.lifted ? '<span class="hint lit">Drop it on a day</span>' : '<span class="hint">Tap a day, or drag a meal onto one</span>';
+		const mealsHint = '12 meals · tap to edit, hold to drag';
+		document.getElementById(id).innerHTML = `
+			<div class="content">
+				<section class="week"><div class="head"><h2>This week</h2>${hint}</div><ol>${dayRows}</ol></section>
+				<section class="meals"><div class="head"><div class="titles"><h2>Saved meals</h2><span class="hint">${mealsHint}</span></div>
+					<span class="primary"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add meal</span></div>
+					<ul>${tiles}</ul></section>
+			</div>
+			${s.ghost ? `<div class="ghost" style="left:${s.ghost[0]}px;top:${s.ghost[1] - 46}px">${s.lifted}</div><div class="finger" style="left:${s.ghost[0]}px;top:${s.ghost[1]}px"></div>` : ''}
+			${s.note ? `<p class="added">${check}${s.note}<span class="undo">Undo</span></p>` : ''}`;
+	}
+
+	// Row middles, from the drawn layout: Saturday is the 4th day, Monday the 6th; Lasagne is the 5th tile.
+	draw('a', { lifted: 'Lasagne', ghost: [1000, 556] });
+	draw('b', { lifted: 'Lasagne', over: 3, ghost: [470, 600] });
+	draw('c', { planned: { 3: 'Lasagne' }, flash: 3, note: 'Lasagne planned for Saturday' });
+	draw('d', { lifted: 'Lasagne', over: 5, ghost: [470, 784] });
+	draw('e', { planned: { 5: 'Lasagne' }, flash: 5, note: 'Lasagne for Monday, instead of Fish pie' });
+	draw('f', { lifted: 'Lasagne', over: 3, ghost: [470, 600] });
+</script>
+</body>
+</html>
