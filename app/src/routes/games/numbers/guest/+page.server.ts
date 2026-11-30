@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { guestOwner, pickPracticeDay, practiceDayLabel } from '#lib/guest-game.ts';
 import { drawFor } from '#lib/server/games/numbers.ts';
-import { now } from '#lib/server/now.ts';
+import { now, randomNumber } from '#lib/server/now.ts';
 import { dayKey } from '#lib/time.ts';
 import type { PageServerLoad } from './$types';
 
@@ -9,7 +9,7 @@ import type { PageServerLoad } from './$types';
 // or written to the Hub's database, and no way to the target is sent.
 export const load: PageServerLoad = () => {
 	const today = dayKey(now());
-	const day = pickPracticeDay(today);
+	const day = pickPracticeDay(today, randomNumber);
 	if (!day) redirect(303, '/games/numbers');
 	const { numbers, target } = drawFor(day);
 	return {

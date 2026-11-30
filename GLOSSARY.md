@@ -224,6 +224,10 @@ _Avoid_: Point, score, Star (that's Chores)
 
 **Leaderboard**:
 The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Every Member is listed, and Members with the same Wins share a place.
+
+**Guest**:
+A visitor at the wall who plays a practice game of Word of the day or Number of the day, from a Guest card on its Who's playing page. A Guest has no name, and gets a puzzle from a random earlier day, never today's. Nothing a Guest does is kept, so it never touches a streak, the Leaderboard or "played today".
+_Avoid_: Visitor, anonymous player
 _Avoid_: League table, rankings
 
 ### Energy
