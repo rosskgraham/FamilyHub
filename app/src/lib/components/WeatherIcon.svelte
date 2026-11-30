@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { WeatherIcon } from '#lib/weather.ts';
 
-	let { icon }: { icon: WeatherIcon } = $props();
+	let { icon, size = 56 }: { icon: WeatherIcon; size?: number } = $props();
 </script>
 
 <!-- Line icons in the style of Feather and Lucide. -->
 <svg
-	width="56"
-	height="56"
+	width={size}
+	height={size}
 	viewBox="0 0 24 24"
 	fill="none"
 	stroke="currentColor"
