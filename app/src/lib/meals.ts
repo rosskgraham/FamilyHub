@@ -1,5 +1,5 @@
 // Saved meals and the dinner plan (AB#96), as the Hub shows them. They live in the backend (ADR 0017).
-import type { ListStatus } from './task-list.ts';
+import type { ListStatus } from './lists.ts';
 import { addDays, formatDayMonth, formatWeekday, type DayKey } from './time.ts';
 
 /** A saved meal: a name and its ingredients, in order. */

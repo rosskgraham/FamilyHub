@@ -1,4 +1,4 @@
-// What the Shopping list and To-dos have in common: each is a Google Tasks list, shown and changed at the Hub.
+// What the Shopping list and To-dos have in common: lists the Hub shows and changes, kept in the family app’s backend.
 
 /** What an add carries: the text, plus a due date for a To-do. */
 export interface Addition {

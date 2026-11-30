@@ -17,7 +17,6 @@ import { piTemperature } from '#lib/server/pi-temperature.ts';
 import { readSettings, readSleepHours, writeSettings, type Settings } from '#lib/server/settings.ts';
 import { sleepTimes, STEP_MINUTES, stepHours, type SleepTime } from '#lib/sleep.ts';
 import { serverStartedAt } from '#lib/server/started.ts';
-import { listTaskLists, type GoogleTaskList } from '#lib/server/tasks/google.ts';
 import { canCheckForUpdates, readUpdateStatus, requestUpdate } from '#lib/server/update.ts';
 import { themeChoices, type ThemeChoice } from '#lib/theme.ts';
 import { clockFormats, type ClockFormat } from '#lib/time.ts';
@@ -29,11 +28,11 @@ import type { Actions, PageServerLoad } from './$types';
 // Whether the Hub can ask Google, known straight away from its own files.
 type Google = { step: 'credentials' } | { step: 'sign-in' } | { step: 'signed-in' };
 
-// What Google says the Calendars and task lists are. They're asked for live every time, so they come after the page,
+// What Google says the Calendars are. They're asked for live every time, so they come after the page,
 // streamed: Settings opens without waiting for Google (AB#61).
 type GoogleLists =
-	| { step: 'ready'; calendars: GoogleCalendar[]; taskLists: GoogleTaskList[] }
-	// Offline: the Household can still be changed, but not which Calendars and lists are whose.
+	| { step: 'ready'; calendars: GoogleCalendar[] }
+	// Offline: the Household can still be changed, but not which Calendars are whose.
 	| { step: 'unreachable' }
 	| { step: 'ended' };
 
@@ -46,8 +45,8 @@ async function google(): Promise<Google> {
 /** Never rejects, so a stream nobody reads can't be an unhandled rejection. */
 async function googleLists(): Promise<GoogleLists> {
 	try {
-		const [calendars, taskLists] = await Promise.all([listCalendars(), listTaskLists()]);
-		return { step: 'ready', calendars, taskLists };
+		const calendars = await listCalendars();
+		return { step: 'ready', calendars };
 	} catch (e) {
 		return e instanceof SignInNeeded ? { step: 'ended' } : { step: 'unreachable' };
 	}
@@ -85,7 +84,6 @@ export const load: PageServerLoad = async ({ url }) => {
 		household: householdConfig(),
 		choices: {
 			calendars: settings.calendars,
-			todoList: settings.todoList ?? '',
 			birthdays: settings.birthdays ?? ''
 		},
 		google: g,
@@ -187,8 +185,7 @@ export const actions = {
 		const chosen = (name: keyof Settings) => text(form, name) || undefined;
 		await writeSettings({
 			...(await readSettings()),
-			birthdays: chosen('birthdays'),
-			todoList: chosen('todoList')
+			birthdays: chosen('birthdays')
 		});
 		return { saved: 'lists' };
 	},

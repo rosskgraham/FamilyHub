@@ -102,3 +102,92 @@ test('Keep closes the offer to remove without changing anything', async ({ page 
 	await expect(page.getByRole('button', { name: 'Tick off Clean the oven' })).toBeVisible();
 	expect(sent).toEqual([]);
 });
+
+/** Holds a To-do down until its long press opens, then lets go. */
+async function longPress(page: Page, name: string) {
+	const box = (await page.getByRole('button', { name }).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.waitForTimeout(700);
+	await page.mouse.up();
+}
+
+test('the To-dos Section shows a repeating To-do once, at its current date, with its repeat in words (board F)', async ({
+	page
+}) => {
+	await page.goto('/todos');
+	const bins = page.getByRole('button', { name: 'Tick off Put the bins out' });
+	await expect(bins).toHaveCount(1);
+	await expect(bins).toContainText('Every week on Thursday');
+	await expect(page.locator('.group', { has: bins }).locator('h3')).toHaveText('Tomorrow');
+	// The Today view's card has no repeat line, so it keeps its rows.
+	await page.goto('/');
+	await expect(page.locator('section.todos')).not.toContainText('Every month');
+});
+
+test('ticking off a repeating To-do sends the occurrence it showed', async ({ page }) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Tick off Enter meter readings' }).click();
+	expect(sent).toEqual([
+		{ action: 'tick', id: expect.stringMatching(/^sample-todo-/), tickedOff: true, occurrence: '2026-10-28' }
+	]);
+	letGo();
+});
+
+test('a tap on a repeating To-do just done unticks it', async ({ page }) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Untick Water the plants' }).click();
+	expect(sent).toEqual([{ action: 'tick', id: expect.stringMatching(/^sample-todo-/), tickedOff: false }]);
+	letGo();
+});
+
+test('a long press on a repeating To-do offers Skip this one with the next date, and Skip sends it (board G)', async ({
+	page
+}) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await longPress(page, 'Tick off Put the bins out');
+	const dialog = page.getByRole('dialog', { name: 'Put the bins out' });
+	await expect(dialog).toContainText('Every week on Thursday · due tomorrow');
+	await expect(dialog.getByRole('button', { name: /Skip this one/ })).toContainText('Next: Thursday 5 November');
+	await expect(dialog.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+	// A long press never ticks the To-do off as well.
+	expect(sent).toEqual([]);
+	await dialog.getByRole('button', { name: /Skip this one/ }).click();
+	await expect
+		.poll(() => sent)
+		.toEqual([{ action: 'skip', id: expect.stringMatching(/^sample-todo-/), occurrence: '2026-10-29' }]);
+	await expect(dialog).toHaveCount(0);
+	letGo();
+});
+
+test('Stop repeating sends it and takes the To-do off', async ({ page }) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await longPress(page, 'Tick off Descale the kettle');
+	await page.getByRole('dialog').getByRole('button', { name: 'Stop repeating' }).click();
+	await expect.poll(() => sent).toEqual([{ action: 'stop-repeating', id: expect.stringMatching(/^sample-todo-/) }]);
+	await expect(page.getByText('Descale the kettle')).toHaveCount(0);
+	letGo();
+});
+
+test('Keep closes a repeating To-do’s long press without sending anything', async ({ page }) => {
+	const { sent } = await catchChanges(page);
+	await page.goto('/todos');
+	await longPress(page, 'Tick off Put the bins out');
+	await page.getByRole('dialog').getByRole('button', { name: 'Keep' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Tick off Put the bins out' })).toBeVisible();
+	expect(sent).toEqual([]);
+});
+
+test('the long press on a repeating To-do looks like board G, without Edit', async ({ page }) => {
+	await catchChanges(page);
+	await page.goto('/todos');
+	await longPress(page, 'Tick off Put the bins out');
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('todos-repeat-press.png');
+});

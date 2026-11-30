@@ -1,6 +1,6 @@
 import type { ShoppingChange } from '#lib/shopping.ts';
 import { shopping } from '#lib/server/shopping/index.ts';
-import { applyChange, MAX_TEXT } from '#lib/server/tasks/route.ts';
+import { applyChange, MAX_TEXT } from '#lib/server/lists/route.ts';
 import type { RequestHandler } from './$types';
 
 function parse(body: unknown): ShoppingChange | null {

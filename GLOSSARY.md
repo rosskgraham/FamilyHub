@@ -33,11 +33,11 @@ The wall-mounted touchscreen in the kitchen, and the product as a whole.
 _Avoid_: Screen, display, dashboard, tablet
 
 **Family app**:
-The Household's own app on their phones, installed from Chrome rather than an app store, where each Member signs in as themselves to use the Shopping list and the To-dos. In use for the Shopping list; its To-dos are the Backend's, which the Hub moves to later in slice 6 ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
+The Household's own app on their phones, installed from Chrome rather than an app store, where each Member signs in as themselves to use the Shopping list and the To-dos. In use for the Shopping list and To-dos, which are the Backend's, as the Hub's are ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
 _Avoid_: Phone app, mobile app, PWA
 
 **Backend**:
-The Hub's own service in Azure that holds the Shopping list for the Family app and the Hub, and the To-dos, which the Family app and the Hub move to in slice 6 ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
+The Hub's own service in Azure that holds the Shopping list, the To-dos and the meals for the Family app and the Hub ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
 _Avoid_: Server (the Hub's server on the Pi), cloud, API
 
 **Section**:
@@ -171,7 +171,7 @@ _Avoid_: Like, +1 (the API calls the count votes)
 ### To-dos
 
 **To-do**:
-A job for the Household that isn't a Chore, such as entering the meter readings, from a shared Google Tasks list, moving to the Backend (slice 6). It may have a due date, and happens once or repeats, has no owner, earns no Stars, and is ticked off or removed like a Shopping item. A repeating one, by one of the presets (every day, every week on chosen days, every 2 weeks, every month on a date or a weekday, every year), shows once, at its current occurrence; ticking it off counts that occurrence done and moves it to the next date from today. Removing one offers Skip this one, which moves it on without counting it done, or Stop repeating, which removes it.
+A job for the Household that isn't a Chore, such as entering the meter readings, in the Backend, shared by the Hub and the Family app (until AB#121 the Hub's came from a Google Tasks list). It may have a due date, and happens once or repeats, has no owner, earns no Stars, and is ticked off or removed like a Shopping item. A repeating one, by one of the presets (every day, every week on chosen days, every 2 weeks, every month on a date or a weekday, every year), shows once, at its current occurrence; ticking it off counts that occurrence done and moves it to the next date from today. Removing one, or a long press on it at the Hub, offers Skip this one, which moves it on without counting it done, or Stop repeating, which removes it.
 _Avoid_: Task (a Google Tasks item), chore, job
 
 ### Chores

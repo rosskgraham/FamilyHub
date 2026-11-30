@@ -1,5 +1,5 @@
 import { MOST_INGREDIENTS, PLAN_DAYS } from './meals.ts';
-import type { Change, Item, ListStatus } from './task-list.ts';
+import type { Change, Item, ListStatus } from './lists.ts';
 
 export type ShoppingItem = Item<{ text: string }>;
 

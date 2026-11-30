@@ -1,6 +1,6 @@
 import type { ShoppingItem } from '#lib/shopping.ts';
 import { now } from '../now.ts';
-import { TICKED_MS } from '../tasks/google.ts';
+import { TICKED_MS } from '../lists/list.ts';
 import type { ShoppingSource } from './source.ts';
 
 // A sample list kept in memory, so ticking, adding and removing can be tried

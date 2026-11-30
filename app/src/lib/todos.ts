@@ -1,20 +1,35 @@
-// To-dos: the Household's one-off and repeating jobs, from a Google Tasks list. Repeats are set up on phones; the Hub
-// only sees each To-do once Google lists it, with its due date but not its time.
-import type { Change, Item, ListStatus } from './task-list.ts';
+// To-dos: the Household's one-off and repeating jobs, kept in the family app's backend (AB#121), so the wall and the
+// phones show the same list. A repeating To-do shows once, at its current date, with its repeat in words; ticking it off
+// shows that occurrence done for 10 minutes, then the To-do at its next date.
+import type { Item, ListStatus } from './lists.ts';
 import { addDays, formatDayMonth, formatWeekday, type DayKey } from './time.ts';
 
-/** What adding a To-do at the Hub takes. Only one-off To-dos can be added there. */
+/** What adding a To-do at the Hub takes. Only one-off To-dos can be added there, until AB#122. */
 export type TodoAddition = { text: string; due: DayKey | null };
 
-export type Todo = Item<TodoAddition>;
+export type Todo = Item<TodoAddition> & {
+	/** Its repeat, as an RRULE, or null for a one-off (AB#119). */
+	repeat: string | null;
+	/** The repeat in words, such as "Every week on Friday". */
+	repeatWords: string | null;
+	/** Where a repeating To-do would go if this occurrence were skipped, for Skip this one's "Next: Friday 4 December". */
+	next: DayKey | null;
+};
 
 export type TodosStatus = ListStatus;
 
 /**
- * What the screen asks the server to change. Removing a repeating To-do skips that one occurrence: Google lists the next
- * one straight away, and the repeat carries on (tested 8 November 2026).
+ * What the screen asks the server to change. A repeating To-do's tick and skip carry the date the screen showed, so a
+ * tick at the wall and one on a phone for the same occurrence don't move it on twice.
  */
-export type TodoChange = Change<TodoAddition>;
+export type TodoChange =
+	| ({ action: 'add' } & TodoAddition)
+	| { action: 'tick'; id: string; tickedOff: boolean; occurrence?: DayKey }
+	| { action: 'remove'; id: string }
+	/** Skip this one: moves a repeating To-do to its next date without counting it done. */
+	| { action: 'skip'; id: string; occurrence: DayKey }
+	/** Stop repeating: takes a repeating To-do off for good. */
+	| { action: 'stop-repeating'; id: string };
 
 /** Sooner due dates first, and no date last. */
 export function compareDue(a: DayKey | null, b: DayKey | null): number {
@@ -71,4 +86,11 @@ export function groupTodos(todos: Todo[], today: DayKey): TodoGroup[] {
 	}
 	for (const t of todos.filter((t) => t.due === null)) put('No date', t);
 	return [...groups].map(([title, todos]) => ({ title, todos }));
+}
+
+/** When a To-do is due, as under the title of a repeating To-do's long press (board G): "due today", "3 days late". */
+export function dueWords(due: DayKey, today: DayKey): string {
+	const said = lateness(due, today);
+	if (said === 'Today' || said === 'Tomorrow') return `due ${said.toLowerCase()}`;
+	return said.endsWith('late') ? said : `due ${said}`;
 }

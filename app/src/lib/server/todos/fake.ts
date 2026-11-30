@@ -1,56 +1,60 @@
-import { compareDue, type Todo, type TodoAddition } from '#lib/todos.ts';
+import type { TodoChange } from '#lib/todos.ts';
 import { addDays, dayKey, type DayKey } from '#lib/time.ts';
 import { now } from '../now.ts';
-import type { ListSource } from '../tasks/feed.ts';
-import { TICKED_MS } from '../tasks/google.ts';
+import type { TodosSource } from './backend.ts';
+import { toOperation, toTodos, withOperations, type BackendTodo } from './from-backend.ts';
 
-// Sample To-dos kept in memory, due relative to today, so ticking off and adding can be tried
-// without Google. They reset when the app restarts.
-interface FakeTodo {
-	id: string;
-	text: string;
-	due: DayKey | null;
-	tickedOffAt: Date | null;
-}
+// Sample To-dos kept in memory, due relative to today, so ticking off, skipping and adding can be tried without the
+// backend. A few repeat, and one has just been done. Changes are worked out as the backend would, and reset when the
+// app restarts.
+
+const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const weekday = (date: DayKey) => WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
+const dayOfMonth = (date: DayKey) => Number(date.slice(8));
 
 let nextId = 1;
-const todo = (text: string, inDays: number | null, tickedOffAt: Date | null = null): FakeTodo => ({
-	id: `sample-todo-${nextId++}`,
-	text,
-	due: inDays === null ? null : addDays(dayKey(now()), inDays),
-	tickedOffAt
-});
+function todo(text: string, inDays: number | null, fields: Partial<BackendTodo> = {}): BackendTodo {
+	return {
+		id: `sample-todo-${nextId++}`,
+		text,
+		due: inDays === null ? null : addDays(dayKey(now()), inDays),
+		repeat: null,
+		ticked_off: false,
+		ticked_off_at: null,
+		done_occurrence: null,
+		done_at: null,
+		removed: false,
+		seq: 0,
+		...fields
+	};
+}
 
-const todos: FakeTodo[] = [
+const today = dayKey(now());
+const tomorrow = addDays(today, 1);
+const kettle = addDays(today, 4);
+const nth = Math.ceil(dayOfMonth(kettle) / 7);
+let todos: BackendTodo[] = [
 	todo('Renew the car insurance', -3),
-	todo('Enter meter readings', 0),
+	todo('Enter meter readings', 0, { repeat: `FREQ=MONTHLY;BYMONTHDAY=${dayOfMonth(today)}` }),
 	todo('Return library books', 0),
-	todo('Water the plants', 0, now()),
+	// Done just now: done today, then due again in two weeks.
+	todo('Water the plants', 14, {
+		repeat: `FREQ=WEEKLY;INTERVAL=2;BYDAY=${weekday(today)}`,
+		done_occurrence: today,
+		done_at: now().toISOString()
+	}),
 	todo('Pay the window cleaner', 1),
+	todo('Put the bins out', 1, { repeat: `FREQ=WEEKLY;BYDAY=${weekday(tomorrow)}` }),
 	todo('Book Leo’s dentist check-up', 4),
-	todo('Descale the kettle', 4),
+	todo('Descale the kettle', 4, { repeat: `FREQ=MONTHLY;BYDAY=${nth > 4 ? -1 : nth}${weekday(kettle)}` }),
 	todo('Clean the oven', null)
 ];
 
-export const fakeTodos: ListSource<TodoAddition, Todo> = {
+export const fakeTodos: TodosSource = {
 	async list() {
-		const recent = (t: FakeTodo) => !t.tickedOffAt || now().getTime() - t.tickedOffAt.getTime() < TICKED_MS;
-		return todos
-			.filter(recent)
-			.sort((a, b) => compareDue(a.due, b.due))
-			.map((t): Todo => ({ id: t.id, text: t.text, due: t.due, tickedOff: t.tickedOffAt !== null }));
+		return toTodos(todos, now(), dayKey(now()));
 	},
-	async add({ text, due }) {
-		const added: FakeTodo = { id: `sample-todo-${nextId++}`, text, due, tickedOffAt: null };
-		todos.push(added);
-		return added.id;
-	},
-	async setTickedOff(id, tickedOff) {
-		const found = todos.find((t) => t.id === id);
-		if (found) found.tickedOffAt = tickedOff ? now() : null;
-	},
-	async remove(id) {
-		const index = todos.findIndex((t) => t.id === id);
-		if (index >= 0) todos.splice(index, 1);
+	async apply(change: TodoChange) {
+		todos = withOperations(todos, [toOperation(change)], dayKey(now()), now().toISOString());
 	}
 };

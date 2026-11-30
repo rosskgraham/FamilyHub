@@ -3,7 +3,7 @@ import type { ShoppingItem } from '#lib/shopping.ts';
 import { backend } from '../backend/index.ts';
 import { liveConnected } from '../backend/live.ts';
 import { announceListChanged } from '../changes.ts';
-import type { ListResult } from '../tasks/feed.ts';
+import type { ListResult } from '../lists/list.ts';
 import { createBackendFeed } from './backend.ts';
 import { fakeShopping } from './fake.ts';
 

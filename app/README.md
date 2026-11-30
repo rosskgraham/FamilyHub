@@ -44,13 +44,13 @@ Run in a card's worktree, on its branch `ab<id>-…`, this starts its dev server
 
 `node scripts/card-dev.mjs --main` moves the main checkout to the latest `origin/main` and restarts its dev server on 5173, so that always shows what's merged. On the `main` branch it fast-forwards it; a detached checkout is moved to `origin/main`. It leaves the checkout alone if anything in it is changed, it's on another branch, or its `main` has commits `origin/main` hasn't.
 
-## Show the real Calendars and To-dos
+## Show the real Calendars
 
 1. Follow [the Google Cloud runbook](../docs/runbooks/google-cloud-setup.md), and put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `app/.env`.
 2. Run the app, and choose **Sample data · set up Google** in the bottom corner, or the gear. Under **Household and Google**, hold **Hold to change** for a second to unlock it.
 3. Sign in with the Household's Google account.
 4. Add each Member, with a name, a colour and their Calendar, and save the Family calendar's colour and Calendar. The colours include Google Calendar's own (Blueberry, Cherry Blossom, Peacock, Pistachio and Tangerine), to match everyone's phones. The Family calendar can't share a Member's colour.
-5. Choose the Birthdays calendar, and which Google Tasks list is the To-dos. The Shopping list comes from the family app's backend instead ([below](#the-shopping-list)). Repeating To-dos are set up in the Google Tasks app on a phone; the Hub only adds one-off ones.
+5. Choose the Birthdays calendar. The Shopping list and To-dos come from the family app’s backend instead ([below](#the-shopping-list)), not Google Tasks.
 
 Change any of it later in the same place. Each Member has an id that never changes, so renaming someone keeps their Calendar and Stars. A Member with Chores can't be removed. Until a Member is added, the Hub shows the made-up Household (Ross, Sam, Maya and Leo).
 
@@ -62,7 +62,7 @@ The sign-in and the database are kept in `app/data/`, which Git ignores. Delete 
 
 ### When Google can't be reached
 
-- The Hub shows the last Events and To-dos it loaded, and the bottom bar says "Offline · last updated 14:02". They're kept in `app/data/` too, so they still show after a restart, and on a new day the Calendar is pieced together from the days it loaded before. To spare the Pi's SD card, they're written when they change and otherwise hourly.
+- The Hub shows the last Events it loaded, and the bottom bar says "Offline · last updated 14:02". They're kept in `app/data/` too, so they still show after a restart, and on a new day the Calendar is pieced together from the days it loaded before. To spare the Pi's SD card, they're written when they change and otherwise hourly.
 - Google requests give up after 10 seconds, so a dead connection never holds up the screen. Set `CALENDAR_SOURCE=sample` in `app/.env` to show sample Events, a sample Shopping list, sample To-dos and sample weather even when Google and home are set up.
 
 ## Show the real weather
@@ -106,11 +106,11 @@ With them, the Hub signs in once when it starts and asks the backend's `/me` who
 
 ### Live updates
 
-With the same settings, the Hub's server holds one live connection to the backend's Web PubSub, from a URL it gets with `GET /live`, and hears `{"list": "shopping", "seq": N}` after each change made anywhere. It logs each close, to find out whether a connection outlives its URL's 60-minute token (AB#82).
+With the same settings, the Hub's server holds one live connection to the backend's Web PubSub, from a URL it gets with `GET /live`, and hears `{"list": "shopping", "seq": N}` (or `todos`, or `meals`) after each change made anywhere. It logs each close, to find out whether a connection outlives its URL's 60-minute token (AB#82).
 
 - When the connection closes, the Hub gets a new URL and connects again: a second after a failure, then twice as long each time up to 5 minutes, and quickly again once a connection has stayed up a minute.
 - The log says "Live updates connected" and "Live updates closed after 1h 01m 05s: code 1006, reason …", or "Live updates couldn't connect". Never the URL, which holds the token.
-- A `shopping` message refreshes the Shopping list, unless the Hub shows the sample one. Then `/api/changes`, a stream of server-sent events the screen listens to only then, tells the screen, which loads it again at once rather than at the next minute. A change made on a phone shows on the Hub in under a second. Other lists' messages are ignored.
+- A `shopping` message refreshes the Shopping list, and a `todos` one the To-dos, unless the Hub shows the sample one. Then `/api/changes`, a stream of server-sent events the screen listens to only then, tells the screen, which loads it again at once rather than at the next minute. A change made on a phone shows on the Hub in under a second. Other lists' messages are ignored.
 
 ### The Shopping list
 
@@ -131,6 +131,15 @@ The Meals Section (AB#98) shows the backend's saved meals ([ADR 0017](../docs/ad
 - A `meals` live update refreshes them, so a meal added elsewhere shows without a reload.
 - Remove meal asks first and says which day it's planned for, if any, as that day will show as empty.
 - **The plan** (AB#99): the Section's This week column shows today and the next 6 days, rolling over at midnight as the screen reloads, each with its dinner or "Nothing planned" (a removed meal reads as nothing planned). Tapping a day opens a picker of the saved meals: a tap sends `plan`, Nothing planned sends `unplan`, and New meal opens the editor, whose Done sends `add_meal` then `plan` in one batch. Plans queue offline like the rest. The Today view's dinner card shows tonight's and tomorrow's, and opens Meals.
+
+### To-dos
+
+The To-dos Section and the Today view's To-dos card show the backend's To-dos, the ones the family app shows on phones. They moved there from Google Tasks in slice 6 (AB#121). The Google Tasks list was left as it was, and the Hub no longer reads it or asks Google for it. Without the backend's settings, or with `CALENDAR_SOURCE=sample`, it's sample To-dos, a few of them repeating, kept in memory.
+
+- It works like the Shopping list, through the same shared code (`src/lib/server/lists/backend-list.ts`): all of `GET /lists/todos/items?after=0`, asked for after a change at the Hub or a `todos` live update, and otherwise every 10 minutes, or every minute while live updates are down. Each change is one operation to `POST /lists/todos/operations`, with ids made at the Hub. While the backend can't be reached they wait in `app/data/todos-backend-queue.json`, show at once with "Offline · 2 to send", and are tried again every 20 seconds and when live updates reconnect. The last To-dos are kept in `app/data/todos-backend-cache.json`.
+- A repeating To-do shows once, at its current date, with the repeat icon and its repeat in words under its text in the Section ("Every month on the first Monday"), as the family app says it (`src/lib/repeats.ts` is a copy of the app's). The Today card leaves the repeat line out, to keep its rows.
+- Ticking one off sends `tick` with the date shown, so a tick on a phone for the same day doesn't move it on twice. It shows done in its place for 10 minutes, then at its next date, and a tap in those 10 minutes sends `untick`.
+- A long press on a repeating To-do opens **Skip this one**, with the date it would move to, which sends `skip_occurrence`; **Stop repeating**, which sends `stop_repeating`; and **Keep**. On a one-off it offers Remove or Keep. Editing To-dos and setting repeats at the wall come with AB#122; until then **Add to-do** adds a one-off, with a date or none.
 
 ## Check types and run the tests
 
@@ -181,8 +190,8 @@ Told to stop (SIGTERM, as the Pi restarts it for a release), it ends the screen'
 - `src/lib/server/google/auth.ts`: signing in to Google and keeping the sign-in fresh.
 - `src/routes/settings/`: Settings: the clock, About this Hub, and the Household and Google (`src/lib/components/HouseholdSettings.svelte` and `MemberForm.svelte`): Members, their colours and Calendars, the lists, and signing in. `/setup` only redirects there now.
 - `src/lib/server/hub-db.ts`: the Hub's database, `hub.db`, and its migrations. `household.ts` keeps the Household in it, `settings.ts` the choices, and `import-files.ts` imports the old files once.
-- `src/lib/server/tasks/`: the To-dos' Google Tasks list. `google.ts` reads and changes a list, `queue.ts` holds changes made while Google can't be reached, and `feed.ts` keeps a list fresh, shows it from disk when Google can't be reached, and applies changes.
-- `src/lib/server/shopping/`: the Shopping list. `backend.ts` is the backend's list, with its own queue of operations, and `fake.ts` the sample one. `src/lib/server/todos/`: the To-dos' reading of Google's tasks, and their sample list.
+- `src/lib/server/lists/`: what the backend lists have in common. `backend-list.ts` keeps one fresh, shows it from disk when the backend can't be reached, and queues and sends its changes, for the Shopping list, the meals and To-dos; `route.ts` answers the screen's changes.
+- `src/lib/server/shopping/`: the Shopping list. `backend.ts` is the backend's list, and `fake.ts` the sample one. `src/lib/server/todos/`: To-dos. `backend.ts` is the backend's, `from-backend.ts` reads them and works out changes still waiting as the backend would, and `fake.ts` is the sample one.
 - `src/lib/server/backend/`: signing in to the backend as the Hub, and calling it. `live.ts` holds the live connection.
 - `src/lib/server/changes.ts` and `src/routes/api/changes/`: telling the screen a list changed on a phone.
 - `src/lib/components/ShoppingList.svelte`: the list on the Today view and in the Shopping section, with ticking off, adding and removing.

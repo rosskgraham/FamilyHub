@@ -90,7 +90,7 @@ test('household settings, unlocked', async ({ page }) => {
 	await expect(page).toHaveScreenshot('settings-household.png');
 });
 
-// Settings opens without waiting for Google, and says its Calendars and lists are on their way (AB#61, mockup B). This
+// Settings opens without waiting for Google, and says its Calendars are on their way (AB#61, mockup B). This
 // Hub's pretend Google never answers.
 test.describe('while Google is slow', () => {
 	test.use({ baseURL: SLOW_GOOGLE_URL });
@@ -99,7 +99,7 @@ test.describe('while Google is slow', () => {
 		{ theme: 'Day', query: '', shot: 'settings-google-loading.png' },
 		{ theme: 'Evening', query: '?theme=evening', shot: 'settings-google-loading-evening.png' }
 	]) {
-		test(`Settings shows Google's lists loading, in the ${theme} theme`, async ({ page }) => {
+		test(`Settings shows Google's Calendars loading, in the ${theme} theme`, async ({ page }) => {
 			// Opened from Today, as a tap on the cog does. Loaded afresh, the page itself would wait for its stream.
 			await page.goto(`/${query}`, { waitUntil: 'networkidle' });
 			await page.evaluate((href) => {
@@ -109,7 +109,7 @@ test.describe('while Google is slow', () => {
 			}, `/settings${query}`);
 			await expect(page).toHaveURL(`/settings${query}`);
 			await unlock(page);
-			await expect(page.getByText('Loading Calendars and lists from Google…')).toBeVisible();
+			await expect(page.getByText('Loading Calendars from Google…')).toBeVisible();
 			await expect(page.getByRole('combobox', { name: 'Family’s Calendar' })).toBeDisabled();
 			await expect(page.getByRole('combobox', { name: 'Family’s Calendar' })).toHaveText('Calendar: Loading…');
 			await page.locator('.household').scrollIntoViewIfNeeded();

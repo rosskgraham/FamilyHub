@@ -3,11 +3,10 @@
 import { matchName, MOST_REGULARS, type Regulars, type ShoppingItem } from '#lib/shopping.ts';
 import { randomUUID } from 'node:crypto';
 import type { BackendRequest } from '../backend/auth.ts';
-import { createOperationQueue } from '../backend/operations.ts';
 import { orElse } from '../fallback.ts';
+import { createBackendList, OFFLINE, statusOf } from '../lists/backend-list.ts';
+import type { Feed } from '../lists/list.ts';
 import { readJson, writeJson } from '../store.ts';
-import { createSync, type Kept, type Sync } from '../sync.ts';
-import type { Feed } from '../tasks/feed.ts';
 import { toOperation, toShoppingItems, withOperations, type BackendItem, type Operation } from './from-backend.ts';
 import type { ShoppingSource } from './source.ts';
 
@@ -17,12 +16,6 @@ const CACHE_FILE = 'shopping-backend-cache.json';
 const QUEUE_FILE = 'shopping-backend-queue.json';
 // The last regulars the backend gave, so the panel still has them offline (AB#110).
 const REGULARS_FILE = 'shopping-backend-regulars.json';
-// Changes at the Hub refresh the list straight away, and live updates bring changes made on phones. The catch-up is
-// the safety net for a missed message, and every minute while the live connection is down.
-const REFRESH_MS = 60_000;
-const CATCH_UP_MS = 10 * 60_000;
-// While a change waits to be sent, it's tried again this often, whatever the catch-up (AB#108).
-const RETRY_MS = 20_000;
 
 const why = (e: unknown) => (e instanceof Error ? e.message : e);
 export interface BackendFeedOptions {
@@ -69,76 +62,20 @@ export function offerable(names: string[], items: ShoppingItem[], waiting: Opera
 }
 
 export function createBackendFeed(options: BackendFeedOptions): BackendFeed {
-	const queue = createOperationQueue<Operation>(
-		QUEUE_FILE,
-		{
-			path: '/lists/shopping/operations',
-			name: NAME,
-			describe: (op) => ('item_id' in op ? op.item_id : op.name)
+	const list = createBackendList<Operation, ShoppingItem[]>({
+		...options,
+		name: NAME,
+		cacheFile: CACHE_FILE,
+		queueFile: QUEUE_FILE,
+		operationsPath: '/lists/shopping/operations',
+		describe: (op) => ('item_id' in op ? op.item_id : op.name),
+		fetch: async (request) => {
+			const { items } = await request<{ items: BackendItem[] }>('GET', '/lists/shopping/items?after=0');
+			return toShoppingItems(items);
 		},
-		options.dir
-	);
-	let sync: Sync<ShoppingItem[]> | undefined;
-	let retry: ReturnType<typeof setTimeout> | null = null;
-
-	/** Sends what's waiting, then `more`, and tries again later while anything is left. */
-	async function send(request: BackendRequest, more?: Operation[]): Promise<Operation[]> {
-		const left = await queue.send(request, more);
-		if (left.length > 0) retryLater();
-		return left;
-	}
-
-	function retryLater() {
-		if (retry) return;
-		retry = setTimeout(() => {
-			retry = null;
-			void sendWaiting();
-		}, RETRY_MS);
-		// So it never keeps Node running after the server has closed (AB#41).
-		retry.unref();
-	}
-
-	async function sendWaiting(): Promise<void> {
-		const live = current();
-		if (!live || (await queue.read()).length === 0) return;
-		// The list's fetch sends the queue first, so the list that comes back includes the changes.
-		await live.sync.refresh({ fresh: true });
-		if ((await queue.read()).length === 0) options.sent?.();
-	}
-
-	function listSync(request: BackendRequest): Sync<ShoppingItem[]> {
-		sync ??= createSync({
-			name: NAME,
-			fetch: async () => {
-				// Changes made while offline go first, so the list that comes back includes them.
-				await send(request);
-				const { items } = await request<{ items: BackendItem[] }>('GET', '/lists/shopping/items?after=0');
-				return toShoppingItems(items);
-			},
-			everyMs: () => (options.live?.() ? CATCH_UP_MS : REFRESH_MS),
-			load: async () => {
-				const cached = await readJson<{ items: ShoppingItem[]; at: string }>(CACHE_FILE, options.dir);
-				return cached && { value: cached.items, at: cached.at };
-			},
-			save: (k: Kept<ShoppingItem[]>) => writeJson(CACHE_FILE, { items: k.value, at: k.at }, options.dir),
-			clock: options.clock
-		});
-		return sync;
-	}
-
-	function current() {
-		const request = options.sampleOnly ? null : options.api();
-		return request && { request, sync: listSync(request) };
-	}
-
-	/** Sends the operations behind any still waiting, and refreshes the list once they're in: 200, or 202 if they wait. */
-	async function applyOperations(live: NonNullable<ReturnType<typeof current>>, operations: Operation[]) {
-		const waiting = await send(live.request, operations);
-		if (waiting.length > 0) return 202;
-		// So the page the screen loads next shows the change.
-		await live.sync.refresh({ fresh: true });
-		return 200;
-	}
+		toFile: (items) => ({ items }),
+		fromFile: (file) => file.items as ShoppingItem[]
+	});
 
 	let regularsWritten: string | null = null;
 	/** The backend's regulars, kept on disk when they change, or what's on disk if the backend can't be reached. */
@@ -167,69 +104,51 @@ export function createBackendFeed(options: BackendFeedOptions): BackendFeed {
 			orElse(
 				NAME,
 				async () => {
-					const live = current();
-					if (!live) return { items: await options.sample.list(), status: { kind: 'sample', setUp: false } };
-					const [{ value, at, error }, waiting] = await Promise.all([live.sync.read(), queue.read()]);
-					const items = withOperations(value ?? [], waiting);
-					// A refused sign-in says Offline too, not Sign in needed: nothing at the Hub can fix it. The sync logs it.
-					if (error || waiting.length > 0)
-						return { items, status: { kind: 'stale', reason: 'offline', updatedAt: at, waiting: waiting.length } };
-					return { items, status: { kind: 'live', updatedAt: at! } };
+					const kept = await list.read();
+					if (!kept) return { items: await options.sample.list(), status: { kind: 'sample', setUp: false } };
+					return { items: withOperations(kept.value ?? [], kept.waiting), status: statusOf(kept) };
 				},
-				{ items: [], status: { kind: 'stale', reason: 'offline', updatedAt: null, waiting: 0 } }
+				{ items: [], status: OFFLINE }
 			),
 
 		async apply(change) {
-			const live = current();
-			if (!live) {
-				if (change.action === 'add') await options.sample.add({ text: change.text });
-				else if (change.action === 'tick') await options.sample.setTickedOff(change.id, change.tickedOff);
-				else await options.sample.remove(change.id);
-				return 200;
-			}
 			// Behind any changes still waiting, so they reach the backend in the order they were made.
-			return applyOperations(live, [toOperation(change)]);
+			const answer = await list.apply([toOperation(change)]);
+			if (answer) return answer;
+			if (change.action === 'add') await options.sample.add({ text: change.text });
+			else if (change.action === 'tick') await options.sample.setTickedOff(change.id, change.tickedOff);
+			else await options.sample.remove(change.id);
+			return 200;
 		},
 
 		async regulars() {
-			const live = current();
-			if (!live) {
+			const request = list.request();
+			if (!request) {
 				const [names, items] = await Promise.all([options.sample.regulars(), options.sample.list()]);
 				return { names: offerable(names, items, []), offline: false };
 			}
-			const [{ names, offline }, { value }, waiting] = await Promise.all([
-				fetchRegulars(live.request),
-				live.sync.read(),
-				queue.read()
-			]);
-			return { names: offerable(names, withOperations(value ?? [], waiting), waiting), offline };
+			const [{ names, offline }, kept] = await Promise.all([fetchRegulars(request), list.read()]);
+			const waiting = kept?.waiting ?? [];
+			return { names: offerable(names, withOperations(kept?.value ?? [], waiting), waiting), offline };
 		},
 
 		async addAll(names) {
-			const live = current();
-			if (!live) {
-				for (const text of names) await options.sample.add({ text });
-				return 200;
-			}
-			return applyOperations(
-				live,
+			const answer = await list.apply(
 				names.map((text) => ({ id: randomUUID(), type: 'add', item_id: randomUUID(), text }))
 			);
+			if (answer) return answer;
+			for (const text of names) await options.sample.add({ text });
+			return 200;
 		},
 
 		async dontSuggest(name) {
-			const live = current();
-			if (!live) {
-				await options.sample.dontSuggest(name);
-				return 200;
-			}
-			return applyOperations(live, [{ id: randomUUID(), type: 'dont_suggest', name }]);
+			const answer = await list.apply([{ id: randomUUID(), type: 'dont_suggest', name }]);
+			if (answer) return answer;
+			await options.sample.dontSuggest(name);
+			return 200;
 		},
 
-		async refresh() {
-			await current()?.sync.refresh({ fresh: true });
-		},
-
-		sendWaiting
+		refresh: () => list.refresh(),
+		sendWaiting: () => list.sendWaiting()
 	};
 }

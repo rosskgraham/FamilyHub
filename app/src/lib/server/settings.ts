@@ -8,8 +8,6 @@ import { getSetting, hubDatabase, setSetting } from './hub-db.ts';
 export interface Settings {
 	/** Which Google Calendar belongs to each Member, and which is the Family calendar. */
 	calendars: Record<OwnerId, string>;
-	/** The Google Tasks list of the Household's To-dos. */
-	todoList?: string;
 	/** The Google Calendar of friends' and family's birthdays, shown as everyone's. */
 	birthdays?: string;
 	/** How times are shown, chosen on the Settings page. 24 hours unless chosen otherwise. */
@@ -20,8 +18,9 @@ export interface Settings {
 	sleepHours?: SleepHours;
 }
 
+// The To-dos' Google Tasks list was a setting until AB#121; its row may still be in the database, and isn't read.
 /** Each setting's own key in the database, so saving one never touches another. */
-export const SETTING_KEYS = ['calendars', 'todoList', 'birthdays', 'clockFormat', 'theme', 'sleepHours'] as const;
+export const SETTING_KEYS = ['calendars', 'birthdays', 'clockFormat', 'theme', 'sleepHours'] as const;
 
 export async function readSettings(): Promise<Settings> {
 	const db = hubDatabase();

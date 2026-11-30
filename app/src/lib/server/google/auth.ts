@@ -5,10 +5,9 @@ import { forLogs, googleError, SignInNeeded, signInWatch } from './errors.ts';
 
 export { GoogleRefused, SignInNeeded } from './errors.ts';
 
-// Read Calendars, never change them; read and change the Shopping list.
+// Read Calendars, never change them. The Shopping list and To-dos are the backend's, not Google Tasks' (AB#103, AB#121).
 const SCOPES = [
 	'https://www.googleapis.com/auth/calendar.readonly',
-	'https://www.googleapis.com/auth/tasks',
 	// Only the files the Hub creates itself: the Chores backups (ADR 0006).
 	'https://www.googleapis.com/auth/drive.file'
 ];
