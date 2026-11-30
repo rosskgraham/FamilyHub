@@ -125,6 +125,24 @@ export function parseRepeat(repeat: string): Rule | null {
 	}
 }
 
+/** The RRULE for a preset, in the form the backend keeps. */
+export function formatRepeat(rule: Rule): string {
+	switch (rule.kind) {
+		case 'daily':
+			return 'FREQ=DAILY';
+		case 'weekly':
+			return `FREQ=WEEKLY;BYDAY=${rule.days.join(',')}`;
+		case 'fortnightly':
+			return `FREQ=WEEKLY;INTERVAL=2;BYDAY=${rule.days.join(',')}`;
+		case 'monthly-date':
+			return `FREQ=MONTHLY;BYMONTHDAY=${rule.day}`;
+		case 'monthly-weekday':
+			return `FREQ=MONTHLY;BYDAY=${rule.nth}${rule.day}`;
+		case 'yearly':
+			return rule.month && rule.day ? `FREQ=YEARLY;BYMONTH=${rule.month};BYMONTHDAY=${rule.day}` : 'FREQ=YEARLY';
+	}
+}
+
 function words(rule: Rule, due: string): string {
 	switch (rule.kind) {
 		case 'daily':
@@ -148,6 +166,55 @@ function words(rule: Rule, due: string): string {
 export function describeRepeat(repeat: string, due: string): string {
 	const rule = parseRepeat(repeat);
 	return rule ? words(rule, due) : 'Repeats';
+}
+
+export interface Preset {
+	label: string;
+	/** The RRULE, or null for Doesn't repeat. */
+	repeat: string | null;
+}
+
+/** The presets to pick from, worded from the date the repeat starts on (board C). */
+export function presets(due: string): Preset[] {
+	const day = weekdayOf(due);
+	const { day: date } = parts(due);
+	const nth = Math.ceil(date / 7);
+	const rules: Rule[] = [
+		{ kind: 'daily' },
+		{ kind: 'weekly', days: [day] },
+		{ kind: 'fortnightly', days: [day] },
+		{ kind: 'monthly-date', day: date }
+	];
+	if (nth <= 4) rules.push({ kind: 'monthly-weekday', nth: nth as 1 | 2 | 3 | 4, day });
+	if (date + 7 > daysInMonth(due)) rules.push({ kind: 'monthly-weekday', nth: -1, day });
+	rules.push({ kind: 'yearly' });
+	return [
+		{ label: 'Doesn’t repeat', repeat: null },
+		...rules.map((rule) => ({ label: words(rule, due), repeat: formatRepeat(rule) }))
+	];
+}
+
+/** A weekly repeat on other days of the week, in week order. With no days, it's unchanged. */
+export function withDays(repeat: string, days: Weekday[]): string {
+	const rule = parseRepeat(repeat);
+	if (rule?.kind !== 'weekly' || !days.length) return repeat;
+	return formatRepeat({ kind: 'weekly', days: WEEKDAYS.filter((day) => days.includes(day)) });
+}
+
+/** The weekly repeat's days, or null for a repeat that isn't weekly. */
+export function weeklyDays(repeat: string | null): Weekday[] | null {
+	const rule = repeat ? parseRepeat(repeat) : null;
+	return rule?.kind === 'weekly' ? rule.days : null;
+}
+
+/**
+ * Whether a repeat is one of the presets, in the one spelling the backend keeps (backend/familyhub_api/repeats.py,
+ * canonical), so the Hub never queues a repeat the backend would turn down (AB#122).
+ */
+export function isPresetRepeat(repeat: string): boolean {
+	const rule = /^[A-Z0-9=;,-]+$/.test(repeat) ? parseRepeat(repeat) : null;
+	if (!rule || (rule.kind === 'yearly' && (rule.month || rule.day))) return false;
+	return formatRepeat(rule) === repeat;
 }
 
 function occurs(rule: Rule, date: string, anchor: string): boolean {
@@ -187,4 +254,27 @@ export function nextDue(repeat: string, due: string, today: string): string | nu
 		if (occurs(rule, date, due)) return date;
 	}
 	return null;
+}
+
+/**
+ * The repeat after its To-do's date changes, so it never names a day the date isn't on (AB#120 review). A weekly or
+ * every-2-weeks repeat on one day moves to the new date's weekday; one on several days gains it, keeping the others.
+ * A monthly one moves to the new date's day of the month, or its weekday and place in the month (the third
+ * Thursday), staying the last if it was and the new date is in its month's last week. Others are left as they are.
+ */
+export function repeatFor(repeat: string, due: string): string {
+	const rule = parseRepeat(repeat);
+	const day = weekdayOf(due);
+	const { day: date } = parts(due);
+	if (rule?.kind === 'monthly-date') return formatRepeat({ kind: 'monthly-date', day: date });
+	if (rule?.kind === 'monthly-weekday') {
+		const inLastWeek = date + 7 > daysInMonth(due);
+		const nth = Math.ceil(date / 7);
+		const place = (rule.nth === -1 && inLastWeek) || nth === 5 ? -1 : (nth as 1 | 2 | 3 | 4);
+		return formatRepeat({ kind: 'monthly-weekday', nth: place, day });
+	}
+	if (rule?.kind !== 'weekly' && rule?.kind !== 'fortnightly') return repeat;
+	if (rule.days.includes(day)) return repeat;
+	const days = rule.days.length === 1 ? [day] : WEEKDAYS.filter((d) => d === day || rule.days.includes(d));
+	return formatRepeat({ ...rule, days });
 }
