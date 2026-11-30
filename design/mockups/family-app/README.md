@@ -18,6 +18,10 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 | `phone-l.png` | L · Sorted for a shop                                      | AB#86     |
 | `phone-m.png` | M · Dragging an item                                       | AB#86     |
 | `phone-n.png` | N · Adding a shop                                          | AB#86     |
+| `phone-o.png` | O · To-dos, beside Shopping as tabs at the bottom          | AB#120    |
+| `phone-p.png` | P · Adding a To-do, with a date and a repeat               | AB#120    |
+| `phone-q.png` | Q · Picking a repeat                                       | AB#120    |
+| `phone-r.png` | R · Swiping a repeating To-do: Skip this one or Stop       | AB#120    |
 
 ## Decided (23 November 2026, with Ross)
 
@@ -42,5 +46,12 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 - **Items the shop hasn't placed come first, under a "Not placed yet" divider,** newest first, then the rest under "In Aldi order" (L, chosen over a list with no dividers, as the divider says why an item is out of walking order).
 - **Only the handle on the right drags,** so the words still edit and the row still swipes to remove. Dropping an item teaches the shop where it goes. Ticked-off items can't be dragged.
 - **A shop is added from the picker** (N), for the whole Household, and is picked on this phone.
+
+## Decided (27 November 2026, with Ross, AB#120)
+
+- **To-dos beside Shopping, as tabs at the bottom** (O), rather than a switch under the heading. Approved as boards A to D of the To-dos mockup, drawn here as O to R.
+- **Overdue (with how late), Today, No date, then each date coming up.** A repeating To-do shows once, at its current date, with its rule in words.
+- **Add and change in a sheet** with Date and Repeat rows (P); the repeats are presets, worded from the date (Q). A repeat needs a date, so picking one fills in today.
+- **Swiping a repeating To-do asks Skip this one or Stop repeating** (R); a one-off is removed with Undo.
 
 Render the PNGs again after changing `phone.html`: open it in Chromium and screenshot each screen's `.pair`.

@@ -6,6 +6,8 @@ declare global {
 			editing?: boolean;
 			/** The Shop picker is open: Back closes it (ShopPicker.svelte, AB#86). */
 			picking?: boolean;
+			/** A sheet is open over a To-do: Back closes it (Sheet.svelte, AB#120). */
+			sheet?: boolean;
 		}
 	}
 }

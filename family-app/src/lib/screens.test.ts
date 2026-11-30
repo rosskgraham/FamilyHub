@@ -1,10 +1,15 @@
 import { render } from 'svelte/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeTodos } from './fakes.ts';
 import Problem from './Problem.svelte';
 import Refused from './Refused.svelte';
 import Shopping from './Shopping.svelte';
 import { ShoppingList, SignedOut, type ServerItem } from './shopping.svelte.ts';
 import SignIn from './SignIn.svelte';
+import Tabs from './Tabs.svelte';
+import Todos from './Todos.svelte';
+import TodoSheet from './TodoSheet.svelte';
+import { TodoList } from './todos.svelte.ts';
 
 // The text as read out: what's hidden from screen readers, such as the band behind a swipe, is left out.
 const text = (html: string) =>
@@ -237,5 +242,105 @@ describe('sorted for a Shop (AB#86)', () => {
 		expect(text(body)).not.toContain('Not placed yet');
 		expect(body).not.toContain('aria-label="Move');
 		expect(body).not.toContain('data-drag-row');
+	});
+});
+
+describe('the To-dos screens (AB#120)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 10, 27, 10, 0));
+	});
+	afterEach(() => vi.useRealTimers());
+
+	async function todos() {
+		const backend = new FakeTodos();
+		const add = (todo_id: string, text: string, due?: string, repeat?: string) =>
+			backend.elsewhere({ type: 'add_todo', todo_id, text, due, repeat });
+		add('t1', 'Renew the car insurance', '2026-11-24');
+		add('t2', 'Enter meter readings', '2026-11-26', 'FREQ=MONTHLY;BYMONTHDAY=26');
+		add('t3', 'Put the bins out', '2026-11-27', 'FREQ=WEEKLY;BYDAY=FR');
+		add('t4', 'Fix the gate latch');
+		add('t5', 'Change the water filter', '2026-12-07', 'FREQ=MONTHLY;BYDAY=1MO');
+		const list = new TodoList(backend);
+		await list.load();
+		list.stop();
+		return list;
+	}
+
+	it('A: Overdue with how late, Today, No date, then each date, with each repeat in words, and the tabs', async () => {
+		const list = await todos();
+		const body = render(Todos, { props: { list, ...signedIn } }).body;
+
+		expect(text(body)).toBe(
+			'To-dos 3 due R Overdue Renew the car insurance 3 days late ' +
+				'Enter meter readings Every month on the 26th 1 day late Today Put the bins out Every week on Friday ' +
+				'No date Fix the gate latch Mon 7 Dec Change the water filter Every month on the first Monday Add a To-do'
+		);
+		expect(body).toMatch(/<li class="group[^"]*overdue/);
+		expect(body.match(/role="img" aria-label="Repeats"/g)).toHaveLength(3);
+	});
+
+	it('nothing to do', async () => {
+		const list = new TodoList(new FakeTodos());
+		const body = render(Todos, { props: { list, ...signedIn } }).body;
+
+		expect(text(body)).toContain('To-dos Nothing due');
+		expect(text(body)).toContain('Nothing to do Add a To-do with the box below.');
+	});
+
+	it('B: adding, with the text, then Date and Repeat as rows, and Add', async () => {
+		const body = render(Todos, { props: { list: await todos(), ...signedIn, adding: true } }).body;
+
+		expect(body).toContain('role="dialog" aria-label="New To-do"');
+		expect(text(body)).toMatch(/New To-do Cancel Date None Repeat Doesn’t repeat Add$/);
+		expect(body).toMatch(/<input[^>]*type="date"[^>]*aria-label="Date"/);
+	});
+
+	it('changing a To-do: its text, date and repeat, and Save', async () => {
+		const body = render(Todos, { props: { list: await todos(), ...signedIn, editing: 't5' } }).body;
+
+		expect(body).toContain('aria-label="Change To-do"');
+		expect(body).toMatch(/<input[^>]*aria-label="To-do"[^>]*value="Change the water filter"/);
+		expect(text(body)).toMatch(/Date Mon 7 Dec × Repeat Every month on the first Monday Save$/);
+	});
+
+	it('C: the repeats, worded from the date, with the days of the week', async () => {
+		const list = await todos();
+		const body = render(TodoSheet, {
+			props: { list, todo: list.find('t5')!, picking: true, onclose: noop }
+		}).body;
+
+		expect(text(body)).toBe(
+			'Repeat From Mon 7 Dec Back Doesn’t repeat Every day Every week on Monday M T W T F S S ' +
+				'Every 2 weeks on Monday Every month on the 7th Every month on the first Monday Every year on 7 December Done'
+		);
+		expect(body).toMatch(/aria-checked="true"[^>]*>.*Every month on the first Monday/s);
+		expect(body.match(/aria-checked="true"/g)).toHaveLength(1);
+	});
+
+	it('D: swiping a repeating To-do asks Skip this one, with the next date, or Stop repeating', async () => {
+		const body = render(Todos, { props: { list: await todos(), ...signedIn, choosing: 't3' } }).body;
+
+		expect(body).toContain('aria-label="Put the bins out repeats"');
+		expect(text(body)).toMatch(
+			/Put the bins out Every week on Friday Skip this one Next: Fri 4 Dec Stop repeating Cancel$/
+		);
+	});
+
+	it('Undo after removing a one-off', async () => {
+		const list = await todos();
+		list.remove('t4');
+		const body = render(Todos, { props: { list, ...signedIn } }).body;
+		list.undo();
+
+		expect(text(body)).toContain('Fix the gate latch removed Undo');
+	});
+
+	it('the tabs, with the list showing marked', () => {
+		const body = render(Tabs, { props: { tab: 'todos' } }).body;
+
+		expect(text(body)).toBe('Shopping To-dos');
+		expect(body).toMatch(/aria-current="page"[^>]*>.*To-dos/s);
+		expect(body.match(/aria-current/g)).toHaveLength(1);
 	});
 });

@@ -126,7 +126,7 @@ jobs:
       - name: Unit tests
         run: uv run pytest
 
-  # The family app for phones (ADR 0010): types, formatting, lint, tests, and that it builds. The Azure DevOps
+  # The family app for phones (ADR 0010): types, formatting, lint, tests, that it builds, and its e2e tests. The Azure DevOps
   # pipeline builds it again to deploy it to Static Web Apps.
   family-app:
     needs: changes
@@ -151,6 +151,20 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      # Its e2e tests build the app again, with sample settings, against a pretend backend (family-app/e2e/backend.ts).
+      - name: Install Chromium for the e2e tests
+        run: npx playwright install --with-deps chromium
+      - name: E2e tests
+        run: npx playwright test
+      - name: Keep the e2e report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-app-playwright-report
+          path: |
+            family-app/playwright-report
+            family-app/test-results
+          retention-days: 14
 
   # The repo's own scripts in scripts/ (the board helper and the review launcher): their tests, in scripts/*.test.mjs
   # next to what they test, with Node's built-in runner and no packages. Add a script's tests there and this runs them.

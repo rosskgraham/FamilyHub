@@ -1,26 +1,23 @@
 // The Shopping list on the phone (AB#57): the backend's items, with the phone's own changes shown on top straight
-// away. Every change is an operation with ids made here, queued and sent in the background, and sent again until
-// the backend has it, which is safe as the backend ignores one it already has. The backend decides how changes
-// merge (design/family-app/notes.md, How sync works); the phone only replays its own unsent changes over what it
-// last heard, so a tap never flicks back while it's on its way. Everything worth keeping is saved to the phone's
-// copy as it changes (copy.ts, AB#58), so the list opens with no signal and closing the app loses nothing unsent.
+// away, sorted for the Shop picked on this phone (AB#86). How changes are queued, sent, retried and caught up is
+// shared with To-dos, in synced.svelte.ts.
 
 import { SvelteSet } from 'svelte/reactivity';
+import { Synced, TICKED_OFF_SHOWN_FOR, validText, type SyncApi } from './synced.svelte.ts';
 
-/** How long a ticked-off item stays on the list, as on the Hub and in the backend. */
-export const TICKED_OFF_SHOWN_FOR = 10 * 60_000;
-/** How long Undo shows after a remove. The remove is sent only once it's gone. */
-export const UNDO_FOR = 5_000;
-/** The longest an item's text can be, as the backend allows. */
-export const MOST_TEXT = 200;
+export {
+	MOST_TEXT,
+	Rejected,
+	SignedOut,
+	TICKED_OFF_SHOWN_FOR,
+	UNDO_FOR,
+	validText,
+	type Options,
+	type Reach
+} from './synced.svelte.ts';
+
 /** The longest a Shop's name can be, as the backend allows. */
 export const MOST_SHOP_NAME = 50;
-const MOST_OPERATIONS = 100;
-// Sending again after a failure waits 1 second, then twice as long each time, up to a minute.
-const RETRY_FIRST = 1_000;
-const RETRY_MOST = 60_000;
-// How often the list looks for ticked-off items whose 10 minutes are up.
-const CLOCK_EVERY = 15_000;
 
 /** An item as GET /lists/shopping/items gives it. */
 export interface ServerItem {
@@ -58,16 +55,7 @@ export type ShopOperation =
 export type Operation = ItemOperation | ShopOperation;
 
 /** The backend's Shopping list. */
-export interface ListApi {
-	send(operations: Operation[]): Promise<void>;
-	changes(after: number): Promise<Changes>;
-}
-
-/** The backend wants a fresh sign-in, or the token couldn't be renewed quietly. */
-export class SignedOut extends Error {}
-
-/** The backend refused a batch as invalid (a 422), so sending it again would never work. */
-export class Rejected extends Error {}
+export type ListApi = SyncApi<Operation, Changes>;
 
 /** An item as the list shows it. */
 export interface Shown {
@@ -85,12 +73,6 @@ export interface ShopChoice {
 	id: string;
 	name: string;
 }
-
-/**
- * Whether the backend can be reached: yes, no (screen F's banner), or only after signing in again (screen G's).
- * It's what the last try found.
- */
-export type Reach = 'ok' | 'offline' | 'signed-out';
 
 /** What the phone keeps of the list between openings (AB#58): what it last heard, and what it hasn't sent. */
 export interface SavedList {
@@ -120,17 +102,6 @@ interface Pending {
 	at: number;
 }
 
-export interface Options {
-	/** Called after anything worth keeping changes, for the phone's copy to be saved. */
-	onchange?: () => void;
-	newId?: () => string;
-}
-
-export function validText(text: string, most = MOST_TEXT): string | null {
-	const trimmed = text.trim();
-	return trimmed && trimmed.length <= most ? trimmed : null;
-}
-
 const TRAILING_PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]+$/;
 
 /**
@@ -151,27 +122,12 @@ export function placeIn(order: string[], name: string, after: string | null): st
 	return [...rest.slice(0, at), matched, ...rest.slice(at)];
 }
 
-export class ShoppingList {
-	#api: ListApi;
-	#onchange: () => void;
-	#newId: () => string;
-
+export class ShoppingList extends Synced<Operation, Changes> {
 	#known: Record<string, Known> = $state({});
 	#shops: Record<string, ServerShop> = $state({});
 	#picked: string | null = $state(null);
-	#queue: Pending[] = $state([]);
-	#held: (Pending & { text: string; timer: ReturnType<typeof setTimeout> }) | null = $state(null);
-	#now = $state(Date.now());
 	// Removed for good, so an answer that arrives late can't bring an item back.
 	#gone = new SvelteSet<string>();
-	#seq = 0;
-	#sending = false;
-	#retryIn = RETRY_FIRST;
-	#retryTimer: ReturnType<typeof setTimeout> | undefined;
-	#clock: ReturnType<typeof setInterval> | undefined;
-
-	/** What the last try to reach the backend found. */
-	reach: Reach = $state('ok');
 
 	/** The Shops, with the phone's own unsent changes to them on top: each one's walking order, by id. */
 	readonly #shopView: Record<string, ServerShop> = $derived.by(() => this.#viewShops());
@@ -191,69 +147,42 @@ export class ShoppingList {
 	 */
 	readonly items: Shown[] = $derived.by(() => this.#view());
 	readonly toGet: number = $derived(this.items.filter((item) => !item.tickedOff).length);
-	/** The text of the item just removed, while its Undo shows. */
-	readonly undoable: string | null = $derived(this.#held?.text ?? null);
-	/** How many changes haven't reached the backend yet. */
-	readonly waiting: number = $derived(this.#queue.length);
-
-	constructor(api: ListApi, options: Options = {}) {
-		this.#api = api;
-		this.#onchange = options.onchange ?? (() => {});
-		this.#newId = options.newId ?? (() => crypto.randomUUID());
-	}
-
-	/** The whole list from the backend. Throws if it can't be reached, or SignedOut. */
-	async load(): Promise<void> {
-		const changes = await this.#api.changes(0);
-		this.#known = {};
-		this.#shops = {};
-		this.#merge(changes);
-		this.#startClock();
-	}
 
 	/** Starts from the phone's copy, with no wait for the backend. refresh() then catches up and sends. */
 	restore(saved: SavedList): void {
 		this.#known = structuredClone(saved.known);
 		this.#shops = structuredClone(saved.shops ?? {});
 		this.#picked = saved.shop ?? null;
-		this.#queue = structuredClone(saved.queue);
+		this.queue = structuredClone(saved.queue);
 		this.#gone.clear();
 		for (const id of saved.gone) this.#gone.add(id);
-		this.#seq = saved.seq;
-		this.#startClock();
+		this.seq = saved.seq;
+		this.startClock();
 	}
 
 	/** What to keep on the phone. A remove waiting for its Undo isn't in it: it's sent when the app's put away. */
 	snapshot(): SavedList {
 		return {
-			seq: this.#seq,
+			seq: this.seq,
 			known: $state.snapshot(this.#known),
-			queue: $state.snapshot(this.#queue),
+			queue: $state.snapshot(this.queue),
 			gone: [...this.#gone],
 			shops: $state.snapshot(this.#shops),
 			shop: this.#picked
 		};
 	}
 
-	/** Stops the list's timers. Anything unsent is lost. */
-	stop(): void {
-		clearInterval(this.#clock);
-		clearTimeout(this.#retryTimer);
-		if (this.#held) clearTimeout(this.#held.timer);
-		this.#clock = undefined;
-	}
-
 	add(text: string): boolean {
 		const valid = validText(text);
 		if (!valid) return false;
-		this.#push({ id: this.#newId(), type: 'add', item_id: this.#newId(), text: valid });
+		this.push({ id: this.newId(), type: 'add', item_id: this.newId(), text: valid });
 		return true;
 	}
 
 	toggle(id: string): void {
 		const item = this.items.find((shown) => shown.id === id);
 		if (!item) return;
-		this.#change(id, item.tickedOff ? 'untick' : 'tick');
+		this.push({ id: this.newId(), type: item.tickedOff ? 'untick' : 'tick', item_id: id });
 	}
 
 	/** Changes the item's text. Text that's unchanged, empty or too long sends nothing. */
@@ -261,23 +190,23 @@ export class ShoppingList {
 		const valid = validText(text);
 		const item = this.items.find((shown) => shown.id === id);
 		if (!valid || !item || valid === item.text) return false;
-		this.#push({ id: this.#newId(), type: 'rename', item_id: id, text: valid });
+		this.push({ id: this.newId(), type: 'rename', item_id: id, text: valid });
 		return true;
 	}
 
 	/** Sorts the list for a Shop, or newest first with null. Kept on this phone only. */
 	pick(shopId: string | null): void {
 		this.#picked = shopId;
-		this.#onchange();
+		this.onchange();
 	}
 
 	/** Adds a Shop for the Household, and picks it on this phone (screen N). */
 	addShop(name: string): boolean {
 		const valid = validText(name, MOST_SHOP_NAME);
 		if (!valid) return false;
-		const shopId = this.#newId();
+		const shopId = this.newId();
 		this.#picked = shopId;
-		this.#push({ id: this.#newId(), type: 'add_shop', shop_id: shopId, name: valid });
+		this.push({ id: this.newId(), type: 'add_shop', shop_id: shopId, name: valid });
 		return true;
 	}
 
@@ -296,139 +225,22 @@ export class ShoppingList {
 		const above = rest.slice(0, Math.max(0, Math.min(to, rest.length))).findLast(known);
 		const after = above ? above.text : null;
 		if (placeIn(shop.order, moved.text, after).join('\n') === shop.order.join('\n')) return;
-		this.#push({ id: this.#newId(), type: 'place', shop_id: shop.id, name: moved.text, after });
+		this.push({ id: this.newId(), type: 'place', shop_id: shop.id, name: moved.text, after });
 	}
 
 	/** Takes the item off straight away, and sends the remove once its Undo has gone. */
 	remove(id: string): void {
 		const item = this.items.find((shown) => shown.id === id);
 		if (!item) return;
-		this.#sendHeld();
-		this.#held = {
-			op: { id: this.#newId(), type: 'remove', item_id: id },
-			at: Date.now(),
-			text: item.text,
-			timer: setTimeout(() => this.#sendHeld(), UNDO_FOR)
-		};
+		this.hold({ id: this.newId(), type: 'remove', item_id: id }, item.text);
 	}
 
-	/** Puts back the item just removed. Nothing was sent, so nothing needs undoing at the backend. */
-	undo(): void {
-		if (!this.#held) return;
-		clearTimeout(this.#held.timer);
-		this.#held = null;
+	protected forget(): void {
+		this.#known = {};
+		this.#shops = {};
 	}
 
-	/** The app's been put away: send a remove now rather than wait for its Undo, which may never come back. */
-	hidden(): void {
-		this.#sendHeld();
-	}
-
-	/** The app's back in front: send anything waiting, and catch up with changes made elsewhere. */
-	async visible(): Promise<void> {
-		this.#now = Date.now();
-		await this.refresh();
-	}
-
-	/** Sends anything waiting and catches up, as when the app opens from the phone's copy. */
-	async refresh(): Promise<void> {
-		await Promise.all([this.flush(), this.catchUp()]);
-	}
-
-	/** Signing in again is needed (screen G). The list stays usable, and changes are kept until then. */
-	signedOut(): void {
-		clearTimeout(this.#retryTimer);
-		this.reach = 'signed-out';
-	}
-
-	/**
-	 * Sends what's waiting. A failure is tried again later, with what's waiting kept; a 401 means signing in
-	 * again first.
-	 */
-	async flush(): Promise<void> {
-		if (this.#sending || this.#queue.length === 0) return;
-		clearTimeout(this.#retryTimer);
-		this.#sending = true;
-		const batch = this.#queue.slice(0, MOST_OPERATIONS).map((pending) => pending.op);
-		try {
-			try {
-				await this.#api.send(batch);
-			} catch (error) {
-				if (!(error instanceof Rejected)) throw error;
-				// Never sent again, as it would never work. The catch-up below shows what the backend has.
-			}
-			this.#reached();
-			// Catch up before dropping the sent changes, so the list goes straight from showing them to showing
-			// the backend's answer, without a moment of neither.
-			await this.catchUp();
-			const sent = batch.map((op) => op.id);
-			this.#queue = this.#queue.filter((pending) => !sent.includes(pending.op.id));
-			this.#onchange();
-		} catch (error) {
-			this.#failed(error);
-			return;
-		} finally {
-			this.#sending = false;
-		}
-		await this.flush();
-	}
-
-	/** A live update says the list changed up to seq (AB#59). Catches up only if that's past what the list has. */
-	async heard(seq: number): Promise<void> {
-		if (seq > this.#seq) await this.catchUp();
-	}
-
-	/** Asks the backend what's changed since it last said. A failure is tried again later. */
-	async catchUp(): Promise<void> {
-		try {
-			this.#merge(await this.#api.changes(this.#seq));
-			this.#reached();
-			this.#onchange();
-		} catch (error) {
-			this.#failed(error);
-		}
-	}
-
-	#reached(): void {
-		this.#retryIn = RETRY_FIRST;
-		if (this.reach === 'offline') this.reach = 'ok';
-	}
-
-	#failed(error: unknown): void {
-		if (error instanceof SignedOut) {
-			this.signedOut();
-			return;
-		}
-		if (this.reach === 'signed-out') return;
-		this.reach = 'offline';
-		clearTimeout(this.#retryTimer);
-		this.#retryTimer = setTimeout(() => void this.refresh(), this.#retryIn);
-		this.#retryIn = Math.min(this.#retryIn * 2, RETRY_MOST);
-	}
-
-	#startClock(): void {
-		this.#clock ??= setInterval(() => (this.#now = Date.now()), CLOCK_EVERY);
-	}
-
-	#push(op: Operation, at = Date.now()): void {
-		this.#queue.push({ op, at });
-		this.#onchange();
-		void this.flush();
-	}
-
-	#change(id: string, type: 'tick' | 'untick'): void {
-		this.#push({ id: this.#newId(), type, item_id: id });
-	}
-
-	#sendHeld(): void {
-		if (!this.#held) return;
-		const { op, at, timer } = this.#held;
-		clearTimeout(timer);
-		this.#held = null;
-		this.#push(op, at);
-	}
-
-	#merge(changes: Changes): void {
+	protected merge(changes: Changes): void {
 		for (const item of changes.items) {
 			const known = this.#known[item.id];
 			if (item.removed || this.#gone.has(item.id)) {
@@ -449,13 +261,13 @@ export class ShoppingList {
 			const known = this.#shops[shop.id];
 			if (!known || shop.seq >= known.seq) this.#shops[shop.id] = shop;
 		}
-		this.#seq = Math.max(this.#seq, changes.seq);
+		this.seq = Math.max(this.seq, changes.seq);
 	}
 
 	#viewShops(): Record<string, ServerShop> {
 		const shops: Record<string, ServerShop> = {};
 		for (const [id, shop] of Object.entries(this.#shops)) shops[id] = { ...shop, order: [...shop.order] };
-		for (const { op } of this.#queue) {
+		for (const { op } of this.queue) {
 			if (op.type === 'add_shop') {
 				shops[op.shop_id] ??= { id: op.shop_id, name: op.name, order: [], seq: 0 };
 			} else if (op.type === 'place') {
@@ -469,8 +281,7 @@ export class ShoppingList {
 	#view(): Shown[] {
 		const items: Record<string, Known> = {};
 		for (const [id, item] of Object.entries(this.#known)) items[id] = { ...item };
-		const waiting = this.#held ? [...this.#queue, this.#held] : this.#queue;
-		waiting.forEach(({ op, at }, index) => {
+		this.unsent().forEach(({ op, at }, index) => {
 			if (op.type === 'add_shop' || op.type === 'place') return;
 			const item = items[op.item_id];
 			switch (op.type) {
@@ -500,12 +311,12 @@ export class ShoppingList {
 					break;
 			}
 		});
-		const unsent = this.#queue.map(({ op }) => ('item_id' in op ? op.item_id : null));
+		const unsent = this.queue.map(({ op }) => ('item_id' in op ? op.item_id : null));
 		// Where the picked Shop has each item, by its matched name; -1 for one it hasn't placed.
 		const walking = this.shop ? this.#shopView[this.shop.id]!.order : null;
 		const at = (item: Known) => (walking ? walking.indexOf(matchName(item.text)) : -1);
 		return Object.values(items)
-			.filter((item) => !item.tickedOff || (item.tickedOffAt ?? 0) > this.#now - TICKED_OFF_SHOWN_FOR)
+			.filter((item) => !item.tickedOff || (item.tickedOffAt ?? 0) > this.now - TICKED_OFF_SHOWN_FOR)
 			.map((item) => ({ item, at: item.tickedOff ? -1 : at(item) }))
 			.sort(
 				(a, b) =>

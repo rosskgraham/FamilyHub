@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotTheHousehold, SignInFailed, type Account, type Auth } from './auth.ts';
 import { memoryCopy, type Copy } from './copy.ts';
-import { FakeBackend } from './fakes.ts';
+import { FakeBackend, FakeTodos } from './fakes.ts';
 import { CANT_REACH, firstName, open, type FetchMe, type Screen } from './session.ts';
 import { SignedOut, type ShoppingList } from './shopping.svelte.ts';
+import type { TodoList } from './todos.svelte.ts';
 
 const ROSS: Account = { id: 'ross-home', username: 'ross@example.com', name: 'Ross Graham', givenName: 'Ross' };
 
@@ -29,13 +30,27 @@ const offline = async (): Promise<Response> => {
 const never = () => new Promise<Response>(() => {});
 
 /** Opens the app, keeping every screen it shows. */
-async function opening(auth: Auth, fetchMe: FetchMe, options: { copy?: Copy | null; backend?: FakeBackend } = {}) {
+async function opening(
+	auth: Auth,
+	fetchMe: FetchMe,
+	options: { copy?: Copy | null; backend?: FakeBackend; todoBackend?: FakeTodos } = {}
+) {
 	const backend = options.backend ?? new FakeBackend();
+	const todoBackend = options.todoBackend ?? new FakeTodos();
 	const copy = memoryCopy(options.copy ?? null);
-	const shown: { screen: Screen; list: ShoppingList | null }[] = [];
-	const done = open({ auth, fetchMe, api: backend, copy, show: (screen, list) => shown.push({ screen, list }) });
-	return { backend, copy, shown, done, last: () => shown.at(-1)! };
+	const shown: { screen: Screen; list: ShoppingList | null; todos: TodoList | null }[] = [];
+	const done = open({
+		auth,
+		fetchMe,
+		api: backend,
+		todoApi: todoBackend,
+		copy,
+		show: (screen, list, todos = null) => shown.push({ screen, list, todos })
+	});
+	return { backend, todoBackend, copy, shown, done, last: () => shown.at(-1)! };
 }
+
+const todoTexts = (todos: TodoList | null) => todos?.groups.flatMap((group) => group.todos.map((todo) => todo.text));
 
 const texts = (list: ShoppingList | null) => list?.items.map((item) => item.text);
 
@@ -244,6 +259,120 @@ describe('opening from the phone’s copy (AB#58)', () => {
 		expect(backend.sent).toEqual([]);
 		expect(copy.saved?.account).toBe('ross-home');
 		shown.at(-1)!.list?.stop();
+	});
+});
+
+describe('the To-dos, beside the Shopping list (AB#120)', () => {
+	const bins = { type: 'add_todo' as const, todo_id: 'bins', text: 'Put the bins out', due: '2099-12-31' };
+
+	it('with no copy, come from the backend with the list, and are kept on the phone', async () => {
+		const todoBackend = new FakeTodos();
+		todoBackend.elsewhere(bins);
+		const { done, last, copy } = await opening(fakeAuth(ROSS), member, { todoBackend });
+		await done;
+
+		expect(last().screen.kind).toBe('member');
+		expect(todoTexts(last().todos)).toEqual(['Put the bins out']);
+		expect(copy.saved?.todos?.known.bins?.text).toBe('Put the bins out');
+		last().list?.stop();
+		last().todos?.stop();
+	});
+
+	it("don't hold up the Shopping list when they can't be had, and keep trying", async () => {
+		const todoBackend = new FakeTodos();
+		todoBackend.failing = new TypeError('Failed to fetch');
+		const { done, last } = await opening(fakeAuth(ROSS), member, { todoBackend });
+		await done;
+
+		expect(last().screen.kind).toBe('member');
+		expect(last().todos?.reach).toBe('offline');
+		todoBackend.failing = null;
+		todoBackend.elsewhere(bins);
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(todoTexts(last().todos)).toEqual(['Put the bins out']);
+		last().list?.stop();
+		last().todos?.stop();
+	});
+
+	it('open from the copy with what waited, then send it and catch up', async () => {
+		const saved: Copy = {
+			...savedCopy(),
+			todos: {
+				seq: 0,
+				known: {},
+				queue: [
+					{
+						op: { id: 'op-t', type: 'add_todo', todo_id: 'gate', text: 'Fix the gate latch' },
+						at: Date.now()
+					}
+				],
+				gone: []
+			}
+		};
+		const todoBackend = new FakeTodos();
+		todoBackend.elsewhere(bins);
+		const { done, shown, last } = await opening(fakeAuth(ROSS), member, { copy: saved, todoBackend });
+
+		await done;
+		expect(shown[0]!.screen.kind).toBe('member');
+		expect(todoTexts(last().todos)).toEqual(['Fix the gate latch', 'Put the bins out']);
+		expect(todoBackend.todos.get('gate')?.text).toBe('Fix the gate latch');
+		last().list?.stop();
+		last().todos?.stop();
+	});
+
+	it('show from the copy straight away, before the backend answers', async () => {
+		const saved: Copy = {
+			...savedCopy(),
+			todos: {
+				seq: 1,
+				known: {
+					gate: {
+						id: 'gate',
+						text: 'Fix the gate latch',
+						due: null,
+						repeat: null,
+						tickedOff: false,
+						tickedOffAt: null,
+						doneOccurrence: null,
+						doneAt: null,
+						seq: 1
+					}
+				},
+				queue: [],
+				gone: []
+			}
+		};
+		const { shown } = await opening(fakeAuth(ROSS), never, { copy: saved });
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(shown).toHaveLength(1);
+		expect(todoTexts(shown[0]!.todos)).toEqual(['Fix the gate latch']);
+		shown[0]!.list?.stop();
+		shown[0]!.todos?.stop();
+	});
+
+	it('come with the catch-up when the copy was saved before there were To-dos', async () => {
+		const todoBackend = new FakeTodos();
+		todoBackend.elsewhere(bins);
+		const { done, last } = await opening(fakeAuth(ROSS), member, { copy: savedCopy(), todoBackend });
+		await done;
+
+		expect(todoTexts(last().todos)).toEqual(['Put the bins out']);
+		last().list?.stop();
+		last().todos?.stop();
+	});
+
+	it('keep changes until signing in again, when sign-in has run out (screen G)', async () => {
+		const { done, last, copy } = await opening(fakeAuth(ROSS, null), member, { copy: savedCopy() });
+		await done;
+
+		const todos = last().todos!;
+		expect(todos.reach).toBe('signed-out');
+		todos.add({ text: 'Fix the gate latch', due: null, repeat: null });
+		expect(copy.saved?.todos?.queue.map((pending) => pending.op.type)).toEqual(['add_todo']);
+		last().list?.stop();
+		todos.stop();
 	});
 });
 
