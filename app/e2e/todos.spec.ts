@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { NOW } from '../playwright.config.ts';
+import { HEATING_URL, NOW } from '../playwright.config.ts';
 
 // The sample To-dos are shared by every test, and the screenshot tests run alongside these, so changes are caught
 // here rather than sent: each test checks what the screen sends. The answer waits until the test lets it go, so the
@@ -55,35 +55,25 @@ test('the To-dos Section groups To-dos by when they’re due', async ({ page }) 
 	expect(titles).toEqual(['Overdue', 'Today', 'Tomorrow', 'Sunday 1 November', 'No date']);
 });
 
-test('adding a one-off To-do sends it with the due date chosen', async ({ page }) => {
-	const { sent, letGo } = await catchChanges(page);
-	await page.goto('/todos');
-	await page.getByRole('button', { name: 'Add to-do' }).click();
-	await page.getByRole('textbox', { name: 'New to-do' }).fill('Book the MOT');
-	await page.getByRole('button', { name: 'Tomorrow' }).click();
-	// The form's Add, not the on-screen keyboard's.
-	await page.getByRole('main').getByRole('button', { name: 'Add', exact: true }).click();
-	await expect.poll(() => sent).toEqual([{ action: 'add', text: 'Book the MOT', due: '2026-10-29' }]);
-	letGo();
-});
-
 test('the Today view has no Shopping list; it’s in the Shopping Section', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.locator('section.shopping')).toHaveCount(0);
 });
 
-test('a long press offers to remove a To-do, and Remove sends it', async ({ page }) => {
+test('a long press on a one-off asks Edit, Remove or Keep, and Remove sends it (board G)', async ({ page }) => {
 	const { sent, letGo } = await catchChanges(page);
 	await page.goto('/todos');
 	const todo = page.getByRole('button', { name: 'Tick off Clean the oven' });
 	const box = (await todo.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
-	await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+	const dialog = page.getByRole('dialog', { name: 'Clean the oven' });
+	await expect(dialog.getByRole('button', { name: 'Remove' })).toBeVisible();
 	await page.mouse.up();
+	await expect(dialog.getByRole('button')).toHaveText(['Edit', 'Remove', 'Keep']);
 	// A long press never ticks the To-do off as well.
 	expect(sent).toEqual([]);
-	await page.getByRole('button', { name: 'Remove' }).click();
+	await dialog.getByRole('button', { name: 'Remove' }).click();
 	await expect.poll(() => sent).toEqual([{ action: 'remove', id: expect.stringMatching(/^sample-todo-/) }]);
 	await expect(page.getByText('Clean the oven')).toHaveCount(0);
 	letGo();
@@ -152,7 +142,7 @@ test('a long press on a repeating To-do offers Skip this one with the next date,
 	const dialog = page.getByRole('dialog', { name: 'Put the bins out' });
 	await expect(dialog).toContainText('Every week on Thursday · due tomorrow');
 	await expect(dialog.getByRole('button', { name: /Skip this one/ })).toContainText('Next: Thursday 5 November');
-	await expect(dialog.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+	await expect(dialog.getByRole('button')).toHaveText(['Edit', /Skip this one/, 'Stop repeating', 'Keep']);
 	// A long press never ticks the To-do off as well.
 	expect(sent).toEqual([]);
 	await dialog.getByRole('button', { name: /Skip this one/ }).click();
@@ -183,11 +173,214 @@ test('Keep closes a repeating To-do’s long press without sending anything', as
 	expect(sent).toEqual([]);
 });
 
-test('the long press on a repeating To-do looks like board G, without Edit', async ({ page }) => {
+test('the long press on a repeating To-do looks like board G', async ({ page }) => {
 	await catchChanges(page);
 	await page.goto('/todos');
 	await longPress(page, 'Tick off Put the bins out');
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('todos-repeat-press.png');
+});
+
+// Editing and adding at the Hub (AB#122): the long press's Edit, and the panel + Add to-do and Edit open (board H).
+const keyboard = (page: Page) => page.getByRole('group', { name: 'On-screen keyboard' });
+const panel = (page: Page) => page.getByRole('dialog', { name: /to-do$/ });
+const repeatChoice = (page: Page, name: string | RegExp) =>
+	panel(page).getByRole('radiogroup', { name: 'Repeat' }).getByRole('radio', { name });
+
+async function openEdit(page: Page, name: string) {
+	await longPress(page, `Tick off ${name}`);
+	await page.getByRole('dialog', { name }).getByRole('button', { name: 'Edit' }).click();
+	await expect(panel(page)).toBeVisible();
+}
+
+test('Keep, or a tap outside, closes the long press without sending anything, on the Today view’s card too', async ({
+	page
+}) => {
+	const { sent } = await catchChanges(page);
+	await page.goto('/');
+	await longPress(page, 'Tick off Renew the car insurance');
+	const dialog = page.getByRole('dialog', { name: 'Renew the car insurance' });
+	await expect(dialog.getByRole('button')).toHaveText(['Edit', 'Remove', 'Keep']);
+	await page.mouse.click(40, 540);
+	await expect(dialog).toHaveCount(0);
+	await longPress(page, 'Tick off Renew the car insurance');
+	await dialog.getByRole('button', { name: 'Keep' }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(sent).toEqual([]);
+});
+
+test('a one-off just ticked off can’t be edited: its long press offers Remove or Keep', async ({ page }) => {
+	await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Tick off Clean the oven' }).click();
+	await longPress(page, 'Untick Clean the oven');
+	await expect(page.getByRole('dialog', { name: 'Clean the oven' }).getByRole('button')).toHaveText(['Remove', 'Keep']);
+});
+
+test('Edit on the Today view’s card opens the panel filled in, with no keyboard until the text is tapped', async ({
+	page
+}) => {
+	await catchChanges(page);
+	await page.goto('/');
+	await openEdit(page, 'Renew the car insurance');
+	await expect(panel(page).getByRole('heading')).toHaveText('Edit to-do');
+	const text = panel(page).getByRole('textbox', { name: 'To-do' });
+	await expect(text).toHaveValue('Renew the car insurance');
+	await expect(text).not.toBeFocused();
+	await expect(keyboard(page)).toHaveCount(0);
+	// Overdue, it keeps its date, picked in the calendar on its month.
+	await expect(panel(page).getByText('October 2026')).toBeVisible();
+	await expect(panel(page).getByRole('button', { name: 'Sunday 25 October' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(repeatChoice(page, 'Doesn’t repeat')).toHaveAttribute('aria-checked', 'true');
+	await text.click();
+	await expect(keyboard(page)).toBeVisible();
+});
+
+test('Edit opens a repeating To-do filled in with its date and repeat (board H)', async ({ page }) => {
+	await catchChanges(page);
+	await page.goto('/todos');
+	await openEdit(page, 'Descale the kettle');
+	await expect(panel(page).getByRole('textbox', { name: 'To-do' })).toHaveValue('Descale the kettle');
+	await expect(panel(page).getByText('November 2026')).toBeVisible();
+	await expect(panel(page).getByRole('button', { name: 'Sunday 1 November' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(panel(page).getByText('Repeat · worded from Sunday 1 November')).toBeVisible();
+	await expect(repeatChoice(page, 'Every month on the first Sunday')).toHaveAttribute('aria-checked', 'true');
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('todos-edit.png');
+});
+
+test('editing only the text sends only the text; Save with nothing changed, and Cancel, send nothing', async ({
+	page
+}) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await openEdit(page, 'Descale the kettle');
+	await panel(page).getByRole('button', { name: 'Save' }).click();
+	await expect(panel(page)).toHaveCount(0);
+	await openEdit(page, 'Descale the kettle');
+	await panel(page).getByRole('textbox', { name: 'To-do' }).fill('Descale the kettle and the iron');
+	await panel(page).getByRole('button', { name: 'Cancel' }).click();
+	await expect(panel(page)).toHaveCount(0);
+	expect(sent).toEqual([]);
+
+	await openEdit(page, 'Descale the kettle');
+	await panel(page).getByRole('textbox', { name: 'To-do' }).fill('Descale the kettle and the iron');
+	await panel(page).getByRole('button', { name: 'Save' }).click();
+	await expect
+		.poll(() => sent)
+		.toEqual([{ action: 'edit', id: expect.stringMatching(/^sample-todo-/), text: 'Descale the kettle and the iron' }]);
+	letGo();
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('Doesn’t repeat sends repeat null, and No date on a repeating To-do sends due null and repeat null', async ({
+	page
+}) => {
+	const { sent, letGo } = await catchChanges(page);
+	letGo();
+	await page.goto('/todos');
+	await openEdit(page, 'Descale the kettle');
+	await repeatChoice(page, 'Doesn’t repeat').click();
+	await panel(page).getByRole('button', { name: 'Save' }).click();
+	await expect(panel(page)).toHaveCount(0);
+	await openEdit(page, 'Put the bins out');
+	await panel(page).getByRole('button', { name: 'No date' }).click();
+	await expect(repeatChoice(page, 'Doesn’t repeat')).toHaveAttribute('aria-checked', 'true');
+	await panel(page).getByRole('button', { name: 'Save' }).click();
+	await expect
+		.poll(() => sent)
+		.toEqual([
+			{ action: 'edit', id: expect.stringMatching(/^sample-todo-/), repeat: null },
+			{ action: 'edit', id: expect.stringMatching(/^sample-todo-/), due: null, repeat: null }
+		]);
+});
+
+test('a new date moves a weekly repeat, and a day can be added, but the last can’t be taken off', async ({ page }) => {
+	await catchChanges(page);
+	await page.goto('/todos');
+	await openEdit(page, 'Put the bins out');
+	const weekly = repeatChoice(page, /^Every week on/);
+	await expect(weekly).toHaveText('Every week on Thursday');
+	// Thursday 29 October to Wednesday 4 November: the repeat moves with it.
+	await panel(page).getByRole('button', { name: 'Next month' }).click();
+	await panel(page).getByRole('button', { name: 'Wednesday 4 November' }).click();
+	await expect(weekly).toHaveText('Every week on Wednesday');
+	const days = panel(page).getByRole('group', { name: 'Days of the week' });
+	await days.getByRole('button', { name: 'Monday' }).click();
+	await expect(weekly).toHaveText('Every week on Monday and Wednesday');
+	await days.getByRole('button', { name: 'Monday' }).click();
+	await days.getByRole('button', { name: 'Wednesday' }).click();
+	await expect(weekly).toHaveText('Every week on Wednesday');
+	await expect(days.getByRole('button', { name: 'Wednesday' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('+ Add to-do opens the panel empty and focused, the keyboard leaves its top on screen, and Enter adds', async ({
+	page
+}) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Add to-do' }).click();
+	const text = panel(page).getByRole('textbox', { name: 'New to-do' });
+	await expect(text).toBeFocused();
+	await expect(text).toHaveValue('');
+	await expect(keyboard(page)).toBeVisible();
+	const add = panel(page).getByRole('button', { name: 'Add', exact: true });
+	await expect(add).toBeDisabled();
+	await expect(repeatChoice(page, 'Doesn’t repeat')).toHaveAttribute('aria-checked', 'true');
+	await expect(panel(page).getByRole('button', { name: 'No date' })).toHaveAttribute('aria-pressed', 'true');
+
+	await text.fill('Book the MOT');
+	await expect(add).toBeEnabled();
+	const keys = (await keyboard(page).boundingBox())!;
+	for (const shown of [panel(page).getByRole('heading'), text, add]) {
+		await expect(shown).toBeInViewport({ ratio: 1 });
+		const box = (await shown.boundingBox())!;
+		expect(box.y + box.height).toBeLessThanOrEqual(keys.y);
+	}
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('todos-add-keyboard.png');
+
+	await keyboard(page).getByRole('button', { name: 'Add' }).click();
+	await expect.poll(() => sent).toEqual([{ action: 'add', text: 'Book the MOT', due: null }]);
+	letGo();
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('picking a repeat with no date sets today', async ({ page }) => {
+	await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Add to-do' }).click();
+	await repeatChoice(page, 'Every day').click();
+	await expect(panel(page).getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(panel(page).getByText('Repeat · worded from Wednesday 28 October')).toBeVisible();
+});
+
+test.describe('on a Hub of its own', () => {
+	test.use({ baseURL: HEATING_URL });
+
+	test('adding a To-do on Monday 7 December, every month on the first Monday, shows it on that date with its repeat', async ({
+		page
+	}) => {
+		const posts: unknown[] = [];
+		page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/todos') && posts.push(r.postDataJSON()));
+		await page.goto('/todos', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Add to-do' }).click();
+		await panel(page).getByRole('textbox', { name: 'New to-do' }).fill('Change the water filter');
+		await panel(page).getByRole('button', { name: 'Next month' }).click();
+		await panel(page).getByRole('button', { name: 'Next month' }).click();
+		await expect(panel(page).getByText('December 2026')).toBeVisible();
+		await panel(page).getByRole('button', { name: 'Monday 7 December' }).click();
+		await expect(panel(page).getByText('Repeat · worded from Monday 7 December')).toBeVisible();
+		await repeatChoice(page, 'Every month on the first Monday').click();
+		await panel(page).getByRole('button', { name: 'Add', exact: true }).click();
+		await expect(panel(page)).toHaveCount(0);
+
+		expect(posts).toEqual([
+			{ action: 'add', text: 'Change the water filter', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }
+		]);
+		const added = page.getByRole('button', { name: 'Tick off Change the water filter' });
+		await expect(added).toContainText('Every month on the first Monday');
+		await expect(page.locator('.group', { has: added }).locator('h3')).toHaveText('Monday 7 December');
+	});
 });
