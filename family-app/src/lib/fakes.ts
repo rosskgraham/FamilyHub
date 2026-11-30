@@ -1,4 +1,6 @@
 // For tests: the backend's Shopping list in memory, and ids made in order.
+import { nextDue, todayOf } from './repeats.ts';
+import type { ServerTodo, TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 import {
 	placeIn,
 	type Changes,
@@ -80,4 +82,85 @@ export class FakeBackend implements ListApi {
 export function ids() {
 	let n = 0;
 	return () => `id-${++n}`;
+}
+
+/**
+ * The backend's To-dos in memory, merging as backend/familyhub_api/todos.py does, with repeats as AB#119 has them
+ * (backend/README.md, Repeats): a repeating To-do is never ticked off; a tick moves it to its next date, keeping the
+ * occurrence done as done_occurrence and done_at, which untick puts back. A tick or skip for an occurrence that
+ * isn't the current one changes nothing.
+ */
+export class FakeTodos implements TodoApi {
+	todos = new Map<string, ServerTodo>();
+	seq = 0;
+	applied = new Set<string>();
+	sent: TodoOperation[][] = [];
+	failing: Error | null = null;
+
+	async send(operations: TodoOperation[]): Promise<void> {
+		this.sent.push(operations);
+		if (this.failing) throw this.failing;
+		for (const op of operations) this.apply(op);
+	}
+
+	async changes(after: number): Promise<TodoChanges> {
+		if (this.failing) throw this.failing;
+		const todos = [...this.todos.values()].filter(
+			(todo) => todo.seq > after && (after > 0 || (!todo.removed && !todo.ticked_off))
+		);
+		return structuredClone({ todos, seq: this.seq });
+	}
+
+	apply(op: TodoOperation): void {
+		if (this.applied.has(op.id)) return;
+		this.applied.add(op.id);
+		const seq = ++this.seq;
+		const todo = this.todos.get(op.todo_id);
+		if (op.type === 'add_todo') {
+			if (!todo) {
+				this.todos.set(op.todo_id, {
+					id: op.todo_id,
+					text: op.text,
+					due: op.due ?? null,
+					repeat: op.repeat ?? null,
+					ticked_off: false,
+					ticked_off_at: null,
+					done_occurrence: null,
+					done_at: null,
+					removed: false,
+					seq
+				});
+			}
+			return;
+		}
+		if (!todo || todo.removed) return;
+		if (op.type === 'edit_todo') {
+			if (op.text !== undefined) todo.text = op.text;
+			if (op.due !== undefined) todo.due = op.due;
+			if (op.repeat !== undefined) todo.repeat = op.repeat;
+			Object.assign(todo, { done_occurrence: null, done_at: null });
+		}
+		const current = !('occurrence' in op) || op.occurrence === undefined || op.occurrence === todo.due;
+		const moveOn = () => (todo.due = nextDue(todo.repeat!, todo.due!, todayOf()) ?? todo.due);
+		if (op.type === 'tick' && current) {
+			const at = new Date().toISOString();
+			if (todo.repeat && todo.due) {
+				Object.assign(todo, { done_occurrence: todo.due, done_at: at });
+				moveOn();
+			} else Object.assign(todo, { ticked_off: true, ticked_off_at: at });
+		}
+		if (op.type === 'untick') {
+			if (todo.done_occurrence)
+				Object.assign(todo, { due: todo.done_occurrence, done_occurrence: null, done_at: null });
+			else Object.assign(todo, { ticked_off: false, ticked_off_at: null });
+		}
+		if (op.type === 'skip_occurrence' && current && todo.repeat && todo.due) moveOn();
+		if (op.type === 'remove' || op.type === 'stop_repeating') todo.removed = true;
+		todo.seq = seq;
+	}
+
+	/** A change made somewhere else: the Hub or another phone. */
+	elsewhere(op: TodoOperation extends infer T ? (T extends unknown ? Omit<T, 'id'> : never) : never): void {
+		this.apply({ id: crypto.randomUUID(), ...op } as TodoOperation);
+	}
 }

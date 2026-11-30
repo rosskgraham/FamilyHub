@@ -6,3 +6,5 @@ node_modules
 vite.config.ts.timestamp-*
 .DS_Store
 Thumbs.db
+/test-results
+/playwright-report

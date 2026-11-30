@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backendList } from './api.ts';
+import { backendList, backendTodos } from './api.ts';
 import { Rejected, SignedOut } from './shopping.svelte.ts';
 
 const API = 'https://api.example';
@@ -48,5 +48,28 @@ describe("the backend's Shopping list", () => {
 		const failed = backendList(API, async () => 't', answer(503)).send([]);
 		await expect(failed).rejects.toThrow('503');
 		await expect(failed).rejects.not.toBeInstanceOf(SignedOut);
+	});
+});
+
+describe("the backend's To-dos (AB#120)", () => {
+	it('sends operations to /lists/todos/operations, with the token', async () => {
+		const fetchFn = answer(200, { results: [] });
+		const operations = [{ id: 'op-1', type: 'skip_occurrence' as const, todo_id: 'todo-1' }];
+
+		await backendTodos(API, async () => 'token-1', fetchFn).send(operations);
+
+		const [url, init] = fetchFn.mock.calls[0]!;
+		expect(url).toBe('https://api.example/lists/todos/operations');
+		expect(init?.headers).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer token-1' });
+		expect(JSON.parse(init?.body as string)).toEqual({ operations });
+	});
+
+	it('asks /lists/todos/items for the changes after a number, and is signed out or rejected as Shopping is', async () => {
+		const fetchFn = answer(200, { todos: [], seq: 3 });
+
+		expect(await backendTodos(API, async () => 'token-1', fetchFn).changes(2)).toEqual({ todos: [], seq: 3 });
+		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/lists/todos/items?after=2');
+		await expect(backendTodos(API, async () => 't', answer(401)).changes(0)).rejects.toBeInstanceOf(SignedOut);
+		await expect(backendTodos(API, async () => 't', answer(422)).send([])).rejects.toBeInstanceOf(Rejected);
 	});
 });

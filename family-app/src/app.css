@@ -12,6 +12,8 @@
 	--danger: #b42318;
 	--warn-bg: #ffddb8;
 	--warn-fg: #6b2e00;
+	/* The Overdue heading on To-dos (AB#120). */
+	--late: #8a3b00;
 	/* The logo's dark tile needs no edge on a light page. */
 	--tile-edge: transparent;
 	color-scheme: light dark;
@@ -31,6 +33,7 @@
 		--danger: #ff9c94;
 		--warn-bg: #4a2a0e;
 		--warn-fg: #ffd8b0;
+		--late: #ffb98a;
 		--tile-edge: #3a4553;
 	}
 }

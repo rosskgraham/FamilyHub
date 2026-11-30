@@ -2,7 +2,7 @@
 
 The Household's app for phones ([ADR 0010](../docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)): an installable web app, built with SvelteKit like the Hub, served by Azure Static Web Apps' free plan. Open its address in Chrome on an Android phone and tap **Install**. The plan and its slices are in the [design notes](../design/family-app/notes.md).
 
-It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3).
+It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), with tabs at the bottom to move between them.
 
 ## Signing in
 
@@ -30,11 +30,23 @@ Screens C, D, E and H in `design/mockups/family-app/`, through the backend's lis
 - **Changes made elsewhere show within about a second** while the app is open and in front (AB#59, `src/lib/live.ts`). It asks the backend's `GET /live` for a Web PubSub URL and connects a WebSocket. Each message says a list changed up to a number, and if that's past what the phone has, it asks the backend for everything after its last number. It also catches up whenever it connects, and after each send.
 - **The live connection closes when the app is put away,** and opens again, with a new URL, when it's back in front, which keeps within Web PubSub's free 20 connections. A dropped connection reconnects after 1 second, then twice as long each time up to a minute. If `GET /live` says to sign in again, the list shows the sign-in banner.
 
+## To-dos
+
+The backend's To-dos (AB#120, screens O to R in `design/mockups/family-app/`), through its To-dos API with repeats ([backend README](../backend/README.md#to-dos)). `src/lib/todos.svelte.ts` holds them; `src/lib/Todos.svelte` shows them. **Shopping** and **To-dos** are tabs at the bottom (`src/lib/Tabs.svelte`), and the app opens on Shopping. The Hub still shows the Google Tasks list until it moves to the backend's (AB#121).
+
+- **Grouped by when they're due:** Overdue, each with how late ("3 days late"); Today; No date; then each date coming up, as "Mon 30 Nov". Within a group, by date, then A–Z. "4 due" under the heading counts those overdue and due today. Dates are the phone's own, which are the Household's.
+- **A repeating To-do shows once,** at its current date, with the repeat icon and its rule in words, such as "Every month on the first Monday" (`src/lib/repeats.ts`).
+- **Tap the box to tick.** A one-off shows done for 10 minutes, then goes. A repeating one shows that occurrence done for 10 minutes, then at its next date; tapping the box again in those 10 minutes puts it back. The tick says which occurrence it was for, so two phones ticking the same one only move it on once.
+- **Add a To-do** at the bottom opens a sheet (`src/lib/TodoSheet.svelte`, screen P): the text, then Date, from the phone's own date picker, and Repeat. **Tap a To-do's words** to change its text, date and repeat in the same sheet; Save sends one `edit_todo` with only what changed. Back, Cancel, Escape or tapping the shade closes it and sends nothing.
+- **Repeat** lists the presets, worded from the date (screen Q): Doesn't repeat, every day, every week on the date's weekday (or other days, with the day buttons), every 2 weeks, every month on the date, every month on the first to fourth weekday (and the last, in a month's last week), and every year. A repeat needs a date, so picking one with no date sets today, taking the date off stops the repeat, and changing the date moves the repeat with it: a weekly one to the new weekday (or adds it, if it's on several days), a monthly one to the new day of the month, or its weekday and place in the month. A repeat set elsewhere that isn't offered here, such as every 2 weeks on two days, is shown and kept.
+- **Swipe a one-off either way to remove it,** with Undo for 5 seconds, as on the Shopping list. **Swipe a repeating one** and it slides back, with a sheet asking **Skip this one** (with the next date) or **Stop repeating** (`src/lib/RepeatChoice.svelte`, screen R). A To-do shown done can't be swiped or changed until its 10 minutes are up.
+- **Like the Shopping list,** every change shows straight away and is queued, sent and tried again, kept in the phone's copy with no signal, marked "waiting", with the same banners; and a change made elsewhere shows when a live update says `todos` changed. How changes are queued and sent is shared by both lists, in `src/lib/synced.svelte.ts`. The phone works out a repeat's next date the way the backend does only to show a change it hasn't sent yet; the backend's answer replaces it.
+
 ## With no signal
 
 Shops often have no signal, so the phone keeps its own copy of the list (AB#58, screens F and G).
 
-- **The copy is in IndexedDB** (`src/lib/copy.ts`): the items and Shops the phone knows, the Shop picked, the backend's last number, the changes it hasn't sent, and who's signed in. Every change is saved before it's sent, so closing the app loses nothing.
+- **The copy is in IndexedDB** (`src/lib/copy.ts`): the items, Shops and To-dos the phone knows, the Shop picked, the backend's last number, the changes it hasn't sent, and who's signed in. Every change is saved before it's sent, so closing the app loses nothing.
 - **The app opens from the copy straight away,** every time there's one for the account that's signed in, then gets a token, checks `GET /me`, catches up and sends what's waiting, in the background (`src/lib/session.ts`). With no copy yet, it loads from the backend.
 - **While the backend can't be reached,** a banner says "No signal" and how many changes will send, and each item with a change waiting is marked "waiting". It keeps trying, on the same backoff, and when the phone comes back online.
 - **When sign-in has run out** (the token can't be renewed quietly, or the backend says 401), the list stays usable, changes are kept, and a banner asks to sign in again. They send after signing in with the same account. A 403 from `GET /me` goes to "Not this account", and the copy goes.
@@ -74,7 +86,7 @@ Then open <http://localhost:5173>. The service worker only runs in a build: `npm
 
 ## Checks
 
-`npm run check` (types), `npm run lint` (Prettier and ESLint), `npm test` (Vitest) and `npm run build`. GitHub Actions CI runs all four in its `family-app` job.
+`npm run check` (types), `npm run lint` (Prettier and ESLint), `npm test` (Vitest), `npm run build`, and the e2e tests, `npx playwright test` (Playwright, once `npx playwright install chromium` has fetched its browser). The e2e tests build the app with sample settings and play the backend themselves (`e2e/backend.ts`), so they never reach the real one. GitHub Actions CI runs them all in its `family-app` job. `SCREENSHOTS_DIR=<folder> npx playwright test screens` saves the To-dos screens in each theme, with sample To-dos.
 
 ## Deploying
 

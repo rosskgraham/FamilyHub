@@ -33,7 +33,7 @@ The wall-mounted touchscreen in the kitchen, and the product as a whole.
 _Avoid_: Screen, display, dashboard, tablet
 
 **Family app**:
-The Household's own app on their phones, installed from Chrome rather than an app store, where each Member signs in as themselves to use the Shopping list, and later the To-dos. In use for the Shopping list ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
+The Household's own app on their phones, installed from Chrome rather than an app store, where each Member signs in as themselves to use the Shopping list and the To-dos. In use for the Shopping list; its To-dos are the Backend's, which the Hub moves to later in slice 6 ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
 _Avoid_: Phone app, mobile app, PWA
 
 **Backend**:

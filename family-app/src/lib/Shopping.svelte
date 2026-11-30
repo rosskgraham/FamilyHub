@@ -4,6 +4,7 @@
 	// thumb reaches it, and stays open after adding so several items go in one after another. With a Shop picked
 	// (AB#86), the items it hasn't placed come first, under "Not placed yet", then the rest in its walking order, and
 	// each item to get has a handle to drag it into place, which teaches the Shop.
+	import Banner from './Banner.svelte';
 	import { draggable } from './drag.ts';
 	import ItemEdit from './ItemEdit.svelte';
 	import Me from './Me.svelte';
@@ -17,6 +18,7 @@
 		initial,
 		onsignout,
 		onsignin,
+		unsent,
 		menuOpen = $bindable(false),
 		pickerOpen = $bindable(false),
 		editing = $bindable(null)
@@ -27,14 +29,14 @@
 		onsignout: () => void;
 		/** Signs in again when sign-in has run out (screen G). */
 		onsignin: () => void;
+		/** How many changes haven't sent, To-dos' too, for the circle's menu. The list's own if not given. */
+		unsent?: number;
 		menuOpen?: boolean;
 		/** The Shop picker is open (screen K). */
 		pickerOpen?: boolean;
 		/** The id of the item whose text is being changed. */
 		editing?: string | null;
 	} = $props();
-
-	const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
 
 	// Where each item to get sits among the items to get, for a drop to say where it landed.
 	const toGet = $derived(list.items.filter((item) => !item.tickedOff));
@@ -72,33 +74,20 @@
 </script>
 
 <div class="screen">
-	{#if list.reach === 'signed-out'}
-		<div class="banner" role="status">
-			<span aria-hidden="true">⚠</span>
-			<span>
-				<b>Sign in again</b>
-				{list.waiting ? 'Changes are kept until you do.' : 'To keep the list up to date.'}
-			</span>
-			<button onclick={onsignin}>Sign in</button>
-		</div>
-	{:else if list.reach === 'offline'}
-		<div class="banner" role="status">
-			<span aria-hidden="true">⚠</span>
-			<span>
-				<b>No signal</b>
-				{list.waiting
-					? `${changes(list.waiting)} will send when you're back online.`
-					: 'This is the list as it was last seen.'}
-			</span>
-		</div>
-	{/if}
+	<Banner
+		reach={list.reach}
+		waiting={list.waiting}
+		lastSeen="This is the list as it was last seen."
+		upToDate="To keep the list up to date."
+		{onsignin}
+	/>
 	<header>
 		<div>
 			<h1>Shopping</h1>
 			<p class="count">{list.toGet ? `${list.toGet} to get` : 'Nothing to get'}</p>
 			<ShopPicker {list} bind:open={pickerOpen} />
 		</div>
-		<Me {firstName} {initial} {onsignout} unsent={list.waiting} bind:open={menuOpen} />
+		<Me {firstName} {initial} {onsignout} unsent={unsent ?? list.waiting} bind:open={menuOpen} />
 	</header>
 
 	{#if list.items.length}
@@ -186,40 +175,12 @@
 </div>
 
 <style>
+	/* Above the tabs (Tabs.svelte), which take the bottom of the phone. */
 	.screen {
-		height: 100dvh;
+		flex: 1;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
-	}
-
-	.banner {
-		margin: 8px 16px 0;
-		padding: 12px 14px;
-		border-radius: 14px;
-		background: var(--warn-bg);
-		color: var(--warn-fg);
-		font-size: 15px;
-		line-height: 1.4;
-		display: flex;
-		gap: 10px;
-		align-items: flex-start;
-	}
-
-	.banner b {
-		display: block;
-	}
-
-	.banner button {
-		margin-left: auto;
-		align-self: center;
-		border: none;
-		background: none;
-		color: inherit;
-		font-size: 15px;
-		font-weight: 700;
-		text-decoration: underline;
-		white-space: nowrap;
-		padding: 4px 0 4px 8px;
 	}
 
 	.waiting {
@@ -448,7 +409,7 @@
 		flex: none;
 		display: flex;
 		gap: 10px;
-		padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+		padding: 12px 16px;
 		border-top: 1px solid var(--line);
 		background: var(--bg);
 	}
