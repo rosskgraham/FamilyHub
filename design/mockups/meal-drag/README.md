@@ -5,19 +5,19 @@ draws each screen at 1920×1080 over the Meals screenshot test images (`app/e2e/
 `meals-evening.png`), so the header and bottom bar are the real screen's, and redraws the Section from
 `app/src/routes/meals/+page.svelte`'s styles. The PNGs are renders of it, with the screenshot test's sample meals.
 
-| File              | Screen                                                      |
-| ----------------- | ----------------------------------------------------------- |
-| `meal-drag-a.png` | A · Picked up: the meal on a card above the finger          |
-| `meal-drag-b.png` | B · Over a day: the day outlined, showing the meal it'll get |
-| `meal-drag-c.png` | C · Dropped: the day planned, a note with Undo              |
-| `meal-drag-d.png` | D · Over a day that already has a meal: "instead of"        |
-| `meal-drag-e.png` | E · Dropped onto a planned day: replaced, with Undo         |
-| `meal-drag-f.png` | F · Over a day, in the Evening theme                        |
+| File              | Screen                                                          |
+| ----------------- | --------------------------------------------------------------- |
+| `meal-drag-a.png` | A · Picked up: the meal on a card above the finger              |
+| `meal-drag-b.png` | B · Over a day: the day outlined, showing the meal it'll get    |
+| `meal-drag-c.png` | C · Dropped: the day planned, a note with Undo                  |
+| `meal-drag-d.png` | D · Over a day that already has a meal: "instead of"            |
+| `meal-drag-e.png` | E · Dropped onto a planned day: replaced, with Undo             |
+| `meal-drag-f.png` | F · Over a day, in the Evening theme                            |
 | `meal-drag-g.png` | G · Picked up from a day: the saved meals become the clear zone |
-| `meal-drag-h.png` | H · Moving onto another, planned day: "instead of"          |
-| `meal-drag-i.png` | I · Moved: the first day empty, a note with Undo            |
-| `meal-drag-j.png` | J · Over the saved meals: "Drop here to clear Friday"       |
-| `meal-drag-k.png` | K · Cleared, with Undo                                      |
+| `meal-drag-h.png` | H · Moving onto another, planned day: "instead of"              |
+| `meal-drag-i.png` | I · Moved: the first day empty, a note with Undo                |
+| `meal-drag-j.png` | J · Over the saved meals: "Drop here to clear Friday"           |
+| `meal-drag-k.png` | K · Cleared, with Undo                                          |
 
 ## Approved (30 November 2026)
 
