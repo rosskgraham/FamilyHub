@@ -170,7 +170,7 @@ The backend lets in only the accounts in Cosmos DB's `accounts` container ([ADR 
    export FAMILYHUB_APP_CLIENT_ID=<FamilyHub app's client ID>
    ```
 
-2. Sign in as the Member: `uv run python scripts/whoami.py member`. A browser opens: choose **Google** and sign in with the Member's Google account. The first time, that signs them up. It prints `403` and "This account isn't one of the Household's", which is right: they aren't on the list yet. Start with Ross's account. The children's accounts wait for the Family Link check (AB#7, and the [design notes](../../design/family-app/notes.md#open-questions)).
+2. Sign in as the Member: `uv run python scripts/whoami.py member`. A browser opens: choose **Google** and sign in with the Member's Google account. The first time, that signs them up. It prints `403` and "This account isn't one of the Household's", which is right: they aren't on the list yet. Start with Ross's account. A child's account supervised with Family Link works too, but the first time a parent has to approve the request Family Link sends to their phone (AB#7, and the [design notes](../../design/family-app/notes.md#decided)).
 3. The Member now has a user in the FamilyHub tenant, with their Google address. `scripts/accounts.py` finds it by that address in step 5, so there's nothing to copy. (It's under **Entra ID → Users** in the Entra admin center, for the fallback.)
 4. Find the Member's id on the Hub. It's made from their name when they were first added, but check rather than guess. On the PC, `ssh hubadmin@familyhub.local`, then on the Pi run this. It asks for hubadmin's password, as `hub.db` is only readable by the Hub:
 
@@ -228,7 +228,7 @@ When the Hub starts with them, its log says "Signed in to the backend as the Hub
 - **Google says "Error 400: redirect_uri_mismatch":** a redirect URI in step 2 doesn't match. Check the tenant ID and subdomain in all seven.
 - **"AADSTS700016: Application … was not found in the directory":** something was set up in Ross's usual directory instead of the FamilyHub tenant. Check the tenant switcher.
 - **Google isn't offered on the sign-in page:** it isn't ticked in the user flow (step 4), or the app isn't added to the user flow (step 5).
-- **A child's account can't sign in:** Family Link may need a parent to allow "Sign in with Google" for that account first. That's the open question in the design notes.
+- **A child's account can't sign in:** Family Link sends a parent an approval request the first time a supervised account uses Sign in with Google. Check the parent's phone for it, in the Family Link app, and approve it.
 - **Signing in works, but the backend says 403:** the account has no item in `accounts`, or its Object ID was copied wrongly (step 8). An item's `id` must be the Object ID exactly.
 - **The backend says 503, "Sign-in isn't set up yet":** the variables in step 7 are missing, or the pipeline hasn't deployed since they were added.
 - **`whoami.py member` fails with "AADSTS7000218: The request body must contain the following parameter: 'client_assertion' or 'client_secret'":** **Allow public client flows** is off on `FamilyHub app` (step 5).
