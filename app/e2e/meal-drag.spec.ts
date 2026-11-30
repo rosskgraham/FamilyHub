@@ -317,10 +317,12 @@ test.describe('Undo puts every day the drop changed back', () => {
 		await dragOnto(page, day(page, 'Friday'), outside(page));
 		await expect.poll(() => sent).toHaveLength(1);
 		await note(page).getByRole('button', { name: 'Undo' }).click();
-		await expect.poll(() => sent).toEqual([
-			{ action: 'unplan', date: '2026-10-30' },
-			{ action: 'plan', date: '2026-10-30', mealId: ID['Chilli con carne'] }
-		]);
+		await expect
+			.poll(() => sent)
+			.toEqual([
+				{ action: 'unplan', date: '2026-10-30' },
+				{ action: 'plan', date: '2026-10-30', mealId: ID['Chilli con carne'] }
+			]);
 		await expect(day(page, 'Friday')).toHaveText(/Chilli con carne/);
 	});
 });
@@ -351,4 +353,33 @@ test('while the backend can’t be reached, a drop, a move and a clear each show
 		{ action: 'unplan', date: '2026-11-01' },
 		{ action: 'unplan', date: '2026-11-02' }
 	]);
+});
+
+// The key states, as on the mockup's boards: a saved meal picked up (A), over a planned day (D, in each theme, as the
+// outline and ghost use the theme's ink), and a day's meal picked up, with the saved meals the place to clear it (G).
+async function shot(page: Page, name: string) {
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot(`${name}.png`);
+	await page.mouse.up();
+}
+
+test('picked up from the grid, in the Day theme', async ({ page }) => {
+	await pickUp(page, tile(page, 'Lasagne'));
+	await page.mouse.move(1000, 556, { steps: 4 });
+	await shot(page, 'meal-drag-picked-up');
+});
+
+for (const theme of ['day', 'evening']) {
+	test(`over a planned day in the ${theme === 'day' ? 'Day' : 'Evening'} theme`, async ({ page }) => {
+		await page.goto(`/meals?theme=${theme}`, { waitUntil: 'networkidle' });
+		await pickUp(page, tile(page, 'Lasagne'));
+		await moveOver(page, day(page, 'Monday'));
+		await shot(page, `meal-drag-over${theme === 'day' ? '' : '-evening'}`);
+	});
+}
+
+test('picked up from a day, in the Day theme', async ({ page }) => {
+	await pickUp(page, day(page, 'Friday'));
+	await moveOver(page, tile(page, 'Pasta bake'));
+	await shot(page, 'meal-drag-from-day');
 });

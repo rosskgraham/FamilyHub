@@ -59,7 +59,12 @@
 	let pending: { key: number; changes: MealChange[] }[] = $state([]);
 	let nextKey = 0;
 	let sending: Promise<void> = Promise.resolve();
-	const plan = $derived(withPending(data.meals.plan, pending.flatMap((p) => p.changes)));
+	const plan = $derived(
+		withPending(
+			data.meals.plan,
+			pending.flatMap((p) => p.changes)
+		)
+	);
 
 	function send(changes: MealChange[]) {
 		const key = nextKey++;

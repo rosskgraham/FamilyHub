@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { dropMeal, hoverPreview, withPending } from './meal-drag.ts';
 import type { Meal, PlanDay } from './meals.ts';
 
-const meal = (name: string): Meal => ({ id: name.toLowerCase().replace(/ /g, '-'), name, ingredients: [], saving: false });
+const meal = (name: string): Meal => ({
+	id: name.toLowerCase().replace(/ /g, '-'),
+	name,
+	ingredients: [],
+	saving: false
+});
 const meals = ['Chilli con carne', 'Fish pie', 'Lasagne'].map(meal);
 // Friday 30 October has Chilli con carne, Saturday nothing, Monday Fish pie.
 const FRIDAY = '2026-10-30';
