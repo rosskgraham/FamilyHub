@@ -21,6 +21,7 @@ This is the interesting path on purpose. Simpler ones are listed under Considere
 - **Data is in Cosmos DB, on its free tier** (16 November 2026). Azure SQL's free offer and Azure's Postgres don't fit a free tier (see Considered Options).
 - **Backups are Cosmos DB's periodic backup** (22 November 2026), not a nightly export to Google Drive like Chores (ADR 0006): once a day, kept two days, the two copies that are free. A broken list noticed up to two days later can be restored, by a support request to Microsoft, losing up to a day's changes.
 - **Every Member gets an account, the children included** (16 November 2026). The children have Google accounts on devices of their own, so everyone signs in as themselves.
+- **Children with Family Link accounts can sign in, once a parent approves** (checked 30 November 2026, AB#7). A child's Google account supervised with Family Link can use Sign in with Google for the family app. The first time, Family Link sends an approval request to a parent's phone, and the parent approves it there. Nothing has to be set up in Family Link beforehand.
 - **Children can do everything grown-ups can** on the Shopping list and To-dos (16 November 2026).
 - **Only the Household's accounts get in.** The backend keeps a list of which account is which Member, in Cosmos DB's `accounts` container (decided 21 November 2026, [ADR 0014](../../docs/adr/0014-household-accounts-in-cosmos-db.md), replacing the Key Vault). Each account is named by its Object ID in the External ID tenant, and points at the Member's id on the Hub. Any other account that signs in gets a 403.
 - **The app is at Static Web Apps' free `*.azurestaticapps.net` address** (16 November 2026), not a domain of the Household's own. Azure picks the name when the app is created, and it changes if the app is ever deleted and made again, which means installing it again on each phone.
@@ -136,7 +137,6 @@ Later, if wanted: Chores on the children's phones, the Week view on phones, and 
 
 ## Open questions
 
-- **Do the children's Google accounts allow "Sign in with Google" to other apps?** If they're supervised with Family Link, a parent may have to allow it in Family Link first. Check with one child's account (AB#7). Sign-in was built without waiting (21 November 2026): the children's accounts are added to the list once it's known.
 - **What's worth a notification?** For example, a To-do due today, or "something was added to the Shopping list".
 - **Does the app share code with the Hub** as a package in this repo, or start as its own SvelteKit project and share later?
 
