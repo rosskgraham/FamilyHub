@@ -1,11 +1,12 @@
-// Repeating To-dos (AB#121): reading a repeat, saying it in words and finding its next date, copied from the family
-// app's family-app/src/lib/repeats.ts, as matchName is, so the wall says a repeat as the phones do. A repeat is one of
-// the presets the backend accepts (AB#119), stored as an RRULE such as FREQ=WEEKLY;BYDAY=FR. The backend decides where
+// Repeating To-dos (AB#121, AB#122): reading a repeat, saying it in words, finding its next date, the presets to pick
+// from and moving a repeat with its date, copied from the family app's family-app/src/lib/repeats.ts, as matchName
+// is, so the wall says and offers a repeat as the phones do. A repeat is one of the presets the backend accepts (AB#119), stored as an RRULE such as FREQ=WEEKLY;BYDAY=FR. The backend decides where
 // a repeat goes next; the Hub works it out the same way only for Skip this one's label and to show a change it
 // hasn't sent yet. Dates are the Household's local dates, as YYYY-MM-DD.
 
 const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
+export { WEEKDAYS };
 
 const DAY_NAMES: Record<Weekday, string> = {
 	MO: 'Monday',
