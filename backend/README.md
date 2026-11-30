@@ -66,20 +66,44 @@ Saved Meals and the dinner Plan (#97, [ADR 0017](../docs/adr/0017-meals-and-the-
 
 ## To-dos
 
-The family's To-dos (#118, slice 6), one shared list kept like the Shopping list in the same container, in their own partition (`listId` `todos`). The Hub and Members can both use them. Repeats come next (#119); the Hub and the family app don't use these yet.
+The family's To-dos (#118, slice 6), one shared list kept like the Shopping list in the same container, in their own partition (`listId` `todos`). The Hub and Members can both use them. A To-do with a due date can repeat (#119). The Hub and the family app don't use these yet.
 
 - `POST /lists/todos/operations` takes `{"operations": [...]}`, at most 100, each one of:
-  - `{"id": "<uuid>", "type": "add_todo", "todo_id": "<uuid>", "text": "Put the bins out", "due": "2026-11-30"}`: the due date is the Household's local date as YYYY-MM-DD, which the server never interprets. Leave it out for a To-do with no date. A To-do id already used, even by a removed one, isn't added again.
-  - `{"id": "<uuid>", "type": "edit_todo", "todo_id": "<uuid>", "text": "...", "due": "2026-12-01"}`: changes the text, the due date, or both, and one of them is needed. `"due": null` takes the date off; leaving `due` out keeps it.
+  - `{"id": "<uuid>", "type": "add_todo", "todo_id": "<uuid>", "text": "Put the bins out", "due": "2026-11-30", "repeat": "FREQ=WEEKLY;BYDAY=MO"}`: the due date is the Household's local date as YYYY-MM-DD. Leave it out for a To-do with no date. Leave `repeat` out for a one-off; a repeat needs a due date. A To-do id already used, even by a removed one, isn't added again.
+  - `{"id": "<uuid>", "type": "edit_todo", "todo_id": "<uuid>", "text": "...", "due": "2026-12-01", "repeat": "FREQ=DAILY"}`: changes the text, the due date, the repeat, or any of them, and one is needed. `"due": null` takes the date off and `"repeat": null` stops it repeating; leaving either out keeps it.
   - `{"id": "<uuid>", "type": "tick" | "untick" | "remove", "todo_id": "<uuid>"}`
+  - `{"id": "<uuid>", "type": "skip_occurrence" | "stop_repeating", "todo_id": "<uuid>"}`: for a repeating To-do, below.
+
+  A `tick` or `skip_occurrence` may carry `"occurrence": "2026-11-30"`, the date the device showed; if it isn't the current occurrence any more, it changes nothing, so two devices ticking the same occurrence don't tick the next one too.
 
   Text is trimmed and must be 1 to 200 characters. Each answers as Shopping operations do, with its `seq` and whether it `changed` anything, and sending it again gets the same answer. Anything invalid is a 422, and none of the batch is applied.
-- `GET /lists/todos/items?after=N` answers `{"todos": [...], "seq": 14}`: every To-do changed after N, each with its `id`, `text`, `due` (null for none), `ticked_off`, `ticked_off_at`, `removed` and `seq`. A removed To-do comes as a marker, for devices to drop. With `after=0`, it's the To-dos not done, and those ticked off in the last 10 minutes.
+- `GET /lists/todos/items?after=N` answers `{"todos": [...], "seq": 14}`: every To-do changed after N, each with its `id`, `text`, `due` (null for none), `repeat` (null for a one-off), `ticked_off`, `ticked_off_at`, `done_occurrence` and `done_at` (for repeats, below), `removed` and `seq`. A removed To-do comes as a marker, for devices to drop. With `after=0`, it's the To-dos not done, and those ticked off in the last 10 minutes.
 - After a batch that changed something, live updates send `{"list": "todos", "seq": 12}`.
 
-They merge as Shopping items do: ticked-off, the text and the due date are separate fields, so changing one never undoes another, and otherwise the latest to arrive wins. Removing beats anything later.
+They merge as Shopping items do: ticked-off, the text, the due date and the repeat are separate fields, so changing one never undoes another, and otherwise the latest to arrive wins. Removing beats anything later.
 
-`scripts/todos.py` signs in as `whoami.py` does and lists the To-dos, or runs through a test To-do (`check`) due on 31 December 2099, adding, editing, ticking and removing it.
+### Repeats
+
+A repeat is one of the presets, as an RFC 5545 RRULE without `RRULE:`, read with python-dateutil:
+
+| Preset | `repeat` |
+| --- | --- |
+| Every day | `FREQ=DAILY` |
+| Every week on chosen days | `FREQ=WEEKLY;BYDAY=MO,TH` |
+| Every 2 weeks, on chosen days | `FREQ=WEEKLY;INTERVAL=2;BYDAY=MO` |
+| Every month on a date | `FREQ=MONTHLY;BYMONTHDAY=31` (1 to 31; a month without that date is skipped, as RFC 5545 says) |
+| Every month on a weekday | `FREQ=MONTHLY;BYDAY=1MO` (`1` to `4` for the first to fourth, `-1` for the last) |
+| Every year | `FREQ=YEARLY` (on the due date's day) |
+
+Any other rule is a 422, so every repeat can be shown in words. The server keeps one spelling (keys in that order, days Monday first) and answers with it. An edit that would leave a repeating To-do without a due date, by adding a repeat to an undated To-do or taking a repeating To-do's date off, changes nothing (`changed: false`), and the rest of the batch applies. It isn't a 422, as it depends on what's stored, and a 422 would refuse a batch queued offline every time it's sent. An edit that sends `"due": null` with a repeat in the same operation is a 422.
+
+- **One To-do, due on its current occurrence.** The repeat counts from its due date. A one-off with a due date can be given a repeat, which counts from that date.
+- **`tick`** records that occurrence as done, in the log with its date (`occurrence`), and moves the To-do to its next date: the first in the rule after the current one that isn't before the Household's today (UK time), so missed days don't pile up. A daily To-do due three days ago, ticked today, is due today; ticked again, tomorrow. For 10 minutes, the catch-up shows the occurrence just done as `done_occurrence` and `done_at`, as a one-off shows ticked off, and `untick` puts it back. A repeating To-do itself is never `ticked_off`.
+- **`skip_occurrence`** (Skip this one) moves it to its next date the same way, without counting it done.
+- **`stop_repeating`** (Stop repeating) removes it, as `remove` does. It changes nothing on a one-off.
+- **`"repeat": null`** ends it after the current occurrence, which stays as a one-off on its due date.
+
+`scripts/todos.py` signs in as `whoami.py` does and lists the To-dos, or runs through test To-dos (`check`) due on 31 December 2099: a one-off it adds, edits, ticks and removes, then one repeating every year, which it checks a non-preset rule is refused for, ticks (to 2100), skips (to 2101) and stops repeating.
 
 ## Ideas
 

@@ -25,6 +25,10 @@ class InMemoryApi:
         assert response.status_code == 200, response.text
         return response.json()["results"]
 
+    def status(self, *operations: dict[str, Any]) -> int:
+        body = {"operations": list(operations)}
+        return self.client.post("/lists/todos/operations", json=body, headers=self.headers).status_code
+
     def todos(self, after: int = 0) -> dict[str, Any]:
         response = self.client.get("/lists/todos/items", params={"after": after}, headers=self.headers)
         assert response.status_code == 200, response.text
@@ -43,13 +47,28 @@ def api(store: FakeStore) -> InMemoryApi:
     return InMemoryApi(TestClient(create_app(checker=checker, accounts=accounts, store=store, clock=Clock())))
 
 
-def test_check_passes_and_leaves_only_a_removed_todo(
+def test_check_passes_and_leaves_only_removed_todos(
     api: InMemoryApi, store: FakeStore, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert check(api) == 0
-    assert "All good." in capsys.readouterr().out
-    assert api.todos() == {"todos": [], "seq": 4}
-    assert [doc["sentBy"] for doc in store.todos.log()] == ["hub"] * 4
+    out = capsys.readouterr().out
+    assert "All good." in out and "FAIL" not in out
+    assert api.todos() == {"todos": [], "seq": 8}
+    assert [doc["sentBy"] for doc in store.todos.log()] == ["hub"] * 8
+
+
+def test_check_fails_if_a_tick_doesn_t_move_a_repeating_todo_on(
+    api: InMemoryApi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    send = api.send
+
+    def ticks_without_moving_on(*operations: dict[str, Any]) -> list[dict[str, Any]]:
+        return send(*(o for o in operations if not (o["type"] == "tick" and "occurrence" in o)))
+
+    api.send = ticks_without_moving_on  # type: ignore[method-assign]
+
+    assert check(api) > 0
+    assert "FAIL ticked, it moved to the next year" in capsys.readouterr().out
 
 
 def test_check_uses_only_its_far_off_date() -> None:
