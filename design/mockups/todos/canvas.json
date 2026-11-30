@@ -6,9 +6,10 @@
   "pages": [],
   "boards": {
     "Section.dc.html": { "x": 0, "y": 0, "w": 1920, "h": 1080, "title": "F · The To-dos Section with repeats" },
-    "Press.dc.html": { "x": 2000, "y": 0, "w": 1920, "h": 1080, "title": "G · Long press on a repeating To-do (Edit comes with AB#122)" }
+    "Press.dc.html": { "x": 2000, "y": 0, "w": 1920, "h": 1080, "title": "G · Long press on a repeating To-do, with Edit (AB#122)" },
+    "Edit.dc.html": { "x": 0, "y": 1200, "w": 1920, "h": 1080, "title": "H · Adding or editing a To-do at the wall: date and repeat (AB#122)" }
   },
-  "order": ["Section.dc.html", "Press.dc.html"],
+  "order": ["Section.dc.html", "Press.dc.html", "Edit.dc.html"],
   "notes": {},
   "designSystems": []
 }
