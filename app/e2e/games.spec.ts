@@ -566,12 +566,12 @@ async function guestStep(page: Page, a: number, op: string, b: number) {
 	await tapNumber(page, b, a === b ? 1 : 0);
 }
 
-/** What the three pages say about who has played, as text. */
+/** What the three pages say about who has played, as text, without the header's clock. */
 async function playedSnapshot(page: Page) {
 	const seen: string[] = [];
 	for (const path of ['/games', '/games/word', '/games/numbers']) {
 		await page.goto(path);
-		seen.push(await page.locator('body').innerText());
+		seen.push(await page.locator('main').innerText());
 	}
 	return seen;
 }
