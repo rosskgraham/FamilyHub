@@ -50,7 +50,7 @@ test('the Section lists the saved meals A–Z with their ingredients, or none', 
 	await expect(meals).toHaveCount(12);
 	await expect(meals.first()).toHaveText(/Chicken curry\s*6 ingredients · chicken thighs, onions, curry paste…/);
 	await expect(meals.last()).toHaveText(/Takeaway\s*No ingredients/);
-	await expect(page.getByText('12 meals · tap one to edit')).toBeVisible();
+	await expect(page.getByText('12 meals · tap to edit, hold to drag')).toBeVisible();
 });
 
 test.describe('on a Hub of its own', () => {
