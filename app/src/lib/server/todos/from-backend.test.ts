@@ -176,7 +176,15 @@ describe('withOperations', () => {
 	it('adds a repeating To-do with its repeat', () => {
 		const added = replay(
 			[],
-			[{ type: 'add_todo', todo_id: 'n1', text: 'Descale the kettle', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }]
+			[
+				{
+					type: 'add_todo',
+					todo_id: 'n1',
+					text: 'Descale the kettle',
+					due: '2026-12-07',
+					repeat: 'FREQ=MONTHLY;BYDAY=1MO'
+				}
+			]
 		);
 		expect(added).toMatchObject([{ id: 'n1', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }]);
 	});
@@ -197,7 +205,10 @@ describe('withOperations', () => {
 		});
 		const latch = todo('Fix the gate latch');
 		expect(
-			replay([latch], [{ type: 'edit_todo', todo_id: latch.id, due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }])[0]
+			replay(
+				[latch],
+				[{ type: 'edit_todo', todo_id: latch.id, due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }]
+			)[0]
 		).toMatchObject({ due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' });
 	});
 

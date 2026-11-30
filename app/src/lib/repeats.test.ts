@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { describeRepeat, isPresetRepeat, nextDue, parseRepeat, presets, repeatFor, weeklyDays, withDays } from './repeats.ts';
+import {
+	describeRepeat,
+	isPresetRepeat,
+	nextDue,
+	parseRepeat,
+	presets,
+	repeatFor,
+	weeklyDays,
+	withDays
+} from './repeats.ts';
 
 // The family app's own tests for these (family-app/src/lib/repeats.test.ts), so the wall and the phones say a repeat
 // the same way and agree on where it goes next.
