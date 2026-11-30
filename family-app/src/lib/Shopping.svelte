@@ -332,7 +332,7 @@
 		background: var(--line);
 	}
 
-	/* Only the handle drags; it takes the whole gesture, so the list doesn't scroll under the finger. */
+	/* Only the handle drags, and only after a hold (drag.ts); until then it scrolls and swipes like the rest of the row. */
 	.handle {
 		flex: none;
 		width: 48px;
@@ -340,7 +340,7 @@
 		display: grid;
 		place-items: center;
 		color: var(--box);
-		touch-action: none;
+		touch-action: pan-y;
 		cursor: grab;
 	}
 
