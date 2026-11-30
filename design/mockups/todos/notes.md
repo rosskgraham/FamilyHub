@@ -1,6 +1,6 @@
 # To-dos: design notes
 
-A design for a To-dos Section and a Today view card, with the Shopping list on the Today view slimmed to a card. Built on 7 November 2026; the screenshot tests show it (`app/e2e/__screenshots__/todos.png` and `today.png`). Boards F and G (`Section.dc.html`, `Press.dc.html`, approved 27 November 2026) add repeats, for AB#121; `todos-repeat-press.png` shows board G as built.
+A design for a To-dos Section and a Today view card, with the Shopping list on the Today view slimmed to a card. Built on 7 November 2026; the screenshot tests show it (`app/e2e/__screenshots__/todos.png` and `today.png`). Boards F, G and H (`Section.dc.html`, `Press.dc.html`, `Edit.dc.html`, approved 27 November 2026) add repeats, for AB#121, and editing at the Hub, for AB#122; `todos-repeat-press.png` shows board G as built, and `todos-edit.png` and `todos-add-keyboard.png` board H.
 
 ## Now: To-dos are the backend's (AB#121, 30 November 2026)
 
@@ -8,8 +8,8 @@ The Hub's To-dos moved from Google Tasks to the family app's backend, so the wal
 
 - **Repeats show ahead of time.** A repeating To-do shows once, at its current date, with the repeat icon and its repeat in words under its text in the Section ("Every month on the first Monday", board F). The Today card leaves the repeat line out, to keep its rows.
 - **Ticking one off** shows that occurrence done in its place for 10 minutes, then the To-do at its next date. A tap in those 10 minutes unticks it.
-- **A long press on a repeating To-do** opens Skip this one, with the date it moves to, Stop repeating, and Keep (board G). Edit comes with AB#122, for one-offs too; until then a one-off's long press still offers Remove or Keep.
-- **+ Add** still adds a one-off, with a date or none, until AB#122.
+- **A long press on a repeating To-do** opens Edit, Skip this one, with the date it moves to, Stop repeating, and Keep (board G). On a one-off it opens Edit, Remove or Keep, in the same dialog. In a To-do's 10 minutes done there's no Edit.
+- **+ Add to-do and Edit** open one panel (board H, AB#122, 30 November 2026): the text with the on-screen keyboard, Date (No date, Today, Tomorrow and the Hub's own month calendar, not the browser's date picker, which is small by touch; any date, as on the phone) and Repeat (the family app's presets, worded from the date). It works as the family app's sheet does. The keyboard lifts only the text box's own form, if anything, so the panel's title and Save stay on screen, and its Enter saves. As built, Save, the picked date and the picked repeat use the Hub's ink rather than the mockup's blue, as the Hub's other panels and board G do.
 - **No list to choose in Settings**, and the Hub's Google sign-in no longer asks for Google Tasks. The Google Tasks list was left as it was; nothing was imported, as it held only test To-dos.
 
 The rest of this page is the design as it was built on Google Tasks, kept for its history.
