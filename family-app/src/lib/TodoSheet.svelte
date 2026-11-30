@@ -4,7 +4,16 @@
 	// repeat needs a date, so picking one fills in today if there's none, and taking the date off stops the repeat.
 	// Add or Save sends it all in one add_todo or edit_todo.
 	import Sheet from './Sheet.svelte';
-	import { dayTitle, describeRepeat, presets, weeklyDays, WEEKDAYS, withDays, type Weekday } from './repeats.ts';
+	import {
+		dayTitle,
+		describeRepeat,
+		presets,
+		repeatFor,
+		weeklyDays,
+		WEEKDAYS,
+		withDays,
+		type Weekday
+	} from './repeats.ts';
 	import { MOST_TEXT } from './synced.svelte.ts';
 	import type { ShownTodo, TodoList } from './todos.svelte.ts';
 
@@ -70,7 +79,9 @@
 
 	function setDate(value: string) {
 		due = value || null;
+		// A repeat never names a day the date isn't on: a weekly one moves to the new day, or gains it.
 		if (!due) repeat = null;
+		else if (repeat) repeat = repeatFor(repeat, due);
 	}
 
 	function save(event: SubmitEvent) {

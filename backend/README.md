@@ -66,7 +66,7 @@ Saved Meals and the dinner Plan (#97, [ADR 0017](../docs/adr/0017-meals-and-the-
 
 ## To-dos
 
-The family's To-dos (#118, slice 6), one shared list kept like the Shopping list in the same container, in their own partition (`listId` `todos`). The Hub and Members can both use them. A To-do with a due date can repeat (#119). The Hub and the family app don't use these yet.
+The family's To-dos (#118, slice 6), one shared list kept like the Shopping list in the same container, in their own partition (`listId` `todos`). The Hub and Members can both use them. A To-do with a due date can repeat (#119). The family app uses them (AB#120); the Hub doesn't yet (AB#121).
 
 - `POST /lists/todos/operations` takes `{"operations": [...]}`, at most 100, each one of:
   - `{"id": "<uuid>", "type": "add_todo", "todo_id": "<uuid>", "text": "Put the bins out", "due": "2026-11-30", "repeat": "FREQ=WEEKLY;BYDAY=MO"}`: the due date is the Household's local date as YYYY-MM-DD. Leave it out for a To-do with no date. Leave `repeat` out for a one-off; a repeat needs a due date. A To-do id already used, even by a removed one, isn't added again.

@@ -159,3 +159,19 @@ test('Back closes the sheet and stays in the app', async ({ page }) => {
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'To-dos', level: 1 })).toBeVisible();
 });
+
+test("changing the date moves a weekly repeat to the new date's day", async ({ page }) => {
+	await open(page, { id: 'bins', text: 'Put the bins out', due: '2026-11-27', repeat: 'FREQ=WEEKLY;BYDAY=FR' });
+
+	await row(page, 'Put the bins out')
+		.getByRole('button', { name: /^Put the bins out/ })
+		.click();
+	await page.getByLabel('Date', { exact: true }).fill('2026-12-01');
+
+	await expect(page.getByRole('button', { name: /^Repeat/ })).toContainText('Every week on Tuesday');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(group(page, 'Tue 1 Dec')).toContainText(/Put the bins out\s*Every week on Tuesday/);
+	await expect
+		.poll(sent)
+		.toEqual([expect.objectContaining({ type: 'edit_todo', due: '2026-12-01', repeat: 'FREQ=WEEKLY;BYDAY=TU' })]);
+});

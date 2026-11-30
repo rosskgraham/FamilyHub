@@ -7,6 +7,7 @@ import {
 	nextDue,
 	parseRepeat,
 	presets,
+	repeatFor,
 	todayOf,
 	withDays
 } from './repeats.ts';
@@ -132,5 +133,24 @@ describe('the next date, as the backend works it out (AB#119)', () => {
 		// A month without the date is skipped, as RFC 5545 and the backend have it.
 		expect(nextDue('FREQ=MONTHLY;BYMONTHDAY=31', '2026-12-31', '2026-12-31')).toBe('2027-01-31');
 		expect(nextDue('FREQ=MONTHLY;BYMONTHDAY=31', '2027-01-31', '2027-01-31')).toBe('2027-03-31');
+	});
+});
+
+describe('a repeat when its date changes (AB#120 review)', () => {
+	it("moves a weekly or every-2-weeks repeat on one day to the new date's weekday", () => {
+		// Fri 27 Nov to Tue 1 Dec.
+		expect(repeatFor('FREQ=WEEKLY;BYDAY=FR', '2026-12-01')).toBe('FREQ=WEEKLY;BYDAY=TU');
+		expect(repeatFor('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR', '2026-12-01')).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=TU');
+	});
+
+	it("adds the new date's day to a repeat on several days, keeping the others", () => {
+		expect(repeatFor('FREQ=WEEKLY;BYDAY=MO,FR', '2026-12-01')).toBe('FREQ=WEEKLY;BYDAY=MO,TU,FR');
+		expect(repeatFor('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH', '2026-12-01')).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,TH');
+	});
+
+	it("leaves a weekly repeat already on the new date's day, and other repeats, as they are", () => {
+		expect(repeatFor('FREQ=WEEKLY;BYDAY=MO,TU', '2026-12-01')).toBe('FREQ=WEEKLY;BYDAY=MO,TU');
+		expect(repeatFor('FREQ=DAILY', '2026-12-01')).toBe('FREQ=DAILY');
+		expect(repeatFor('FREQ=YEARLY', '2026-12-01')).toBe('FREQ=YEARLY');
 	});
 });

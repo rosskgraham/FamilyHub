@@ -265,3 +265,17 @@ export function nextDue(repeat: string, due: string, today: string): string | nu
 	}
 	return null;
 }
+
+/**
+ * The repeat after its To-do's date changes, so it never names a day the date isn't on (AB#120 review). A weekly or
+ * every-2-weeks repeat on one day moves to the new date's weekday; one on several days gains it, keeping the others.
+ * Other repeats are left as they are.
+ */
+export function repeatFor(repeat: string, due: string): string {
+	const rule = parseRepeat(repeat);
+	if (rule?.kind !== 'weekly' && rule?.kind !== 'fortnightly') return repeat;
+	const day = weekdayOf(due);
+	if (rule.days.includes(day)) return repeat;
+	const days = rule.days.length === 1 ? [day] : WEEKDAYS.filter((d) => d === day || rule.days.includes(d));
+	return formatRepeat({ ...rule, days });
+}
