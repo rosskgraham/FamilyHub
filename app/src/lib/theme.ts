@@ -126,6 +126,8 @@ export interface Palette {
 	/** The cake on a birthday, and its candle's flame. */
 	cake: string;
 	flame: string;
+	/** A chance of rain of 40% or more in the Weather panel, on card and soft. */
+	rain: string;
 	/**
 	 * Word of the day's tiles and keys: a letter in the right place, in the word somewhere else, or not in it. Right is
 	 * a dark green and in the word a light orange, so they differ in lightness as well as hue, for anyone colourblind.
@@ -183,6 +185,7 @@ export const palettes: Record<Theme, Palette> = {
 		binPurple: '#6C3FC4',
 		cake: '#C2306B',
 		flame: '#B86200',
+		rain: '#2456C9',
 		wordRight: '#167A3A',
 		onWordRight: '#FFFFFF',
 		wordPresent: '#F08A24',
@@ -247,6 +250,7 @@ export const palettes: Record<Theme, Palette> = {
 		binPurple: '#B99BFF',
 		cake: '#FF85B4',
 		flame: '#FFB547',
+		rain: '#7FA8FF',
 		wordRight: '#1C8540',
 		onWordRight: '#FFFFFF',
 		wordPresent: '#FFA85C',

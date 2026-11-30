@@ -106,6 +106,8 @@ const shapes = (p: Palette): [string, string, string][] => [
 	['Word of the day right-place tile', p.wordRight, p.card],
 	['birthday cake', p.cake, p.card],
 	['birthday cake on a past day', p.cake, p.past],
+	['chance of rain on card', p.rain, p.card],
+	['chance of rain on soft', p.rain, p.soft],
 	['birthday candle', p.flame, p.card],
 	['birthday candle on a past day', p.flame, p.past],
 	...(['card', 'offPeakBg', 'slotBg'] as const).flatMap((bg): [string, string, string][] => [

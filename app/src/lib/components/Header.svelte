@@ -7,6 +7,7 @@
 	import { dayKey, formatDayMonth, formatWeekday } from '#lib/time.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { heatingPanel } from '#lib/heating-panel.svelte.ts';
+	import { weatherPanel } from '#lib/weather-panel.svelte.ts';
 
 	let { weather, heating }: { weather: Weather | null; heating: Heating | null } = $props();
 
@@ -61,7 +62,20 @@
 		{/if}
 
 		{#if weather}
-			<div class="weather">
+			<!-- Tapping it opens the Weather panel, with the next 12 hours and 7 days. -->
+			<div
+				role="button"
+				tabindex="0"
+				aria-haspopup="dialog"
+				aria-label="Weather, open the forecast"
+				onclick={() => weatherPanel.show()}
+				onkeydown={(e) => {
+					if (e.key !== 'Enter' && e.key !== ' ') return;
+					e.preventDefault();
+					weatherPanel.show();
+				}}
+				class="weather"
+			>
 				<WeatherIcon icon={weather.icon} />
 				<div class="temperature">{weather.temperature}°</div>
 				<div>
