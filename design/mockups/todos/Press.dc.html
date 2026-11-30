@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Long press on a repeating To-do (without Edit until AB#122)</title>
+<title>Long press on a repeating To-do</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -40,7 +40,7 @@ a{color:#161B22}a:hover{color:#161B22}
 <div style="font-size: 36px; font-weight: 700">To-dos</div>
 <div style="height: 40px; padding: 0 16px; border-radius: 20px; background: #E3E7ED; font-size: 22px; font-weight: 700; display: flex; align-items: center">8 to do</div>
 </div>
-<a href="#" style="height: 72px; padding: 0 30px; border-radius: 18px; border: 2px solid #C9D0D9; font-size: 28px; font-weight: 700; text-decoration: none; display: flex; align-items: center; gap: 12px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#161B22" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add to-do</a>
+<a href="Edit.dc.html" style="height: 72px; padding: 0 30px; border-radius: 18px; border: 2px solid #C9D0D9; font-size: 28px; font-weight: 700; text-decoration: none; display: flex; align-items: center; gap: 12px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#161B22" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add to-do</a>
 </div>
 <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px">
 <sc-for list="{{columns}}" as="col" hint-placeholder-count="3">
@@ -80,6 +80,7 @@ a{color:#161B22}a:hover{color:#161B22}
 <div role="dialog" aria-label="Put the bins out" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 760px; box-sizing: border-box; padding: 40px; border-radius: 28px; background: #FFFFFF; display: flex; flex-direction: column; gap: 16px">
 <div style="font-size: 44px; font-weight: 700; line-height: 1.1">Put the bins out</div>
 <div style="display: flex; align-items: center; gap: 10px; font-size: 26px; color: #4A5565; margin-bottom: 8px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#4A5565" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Every week on Friday · due today</div>
+<a href="Edit.dc.html" style="height: 88px; box-sizing: border-box; padding: 0 28px; border-radius: 22px; border: 2px solid #C9D0D9; font-size: 30px; font-weight: 700; text-decoration: none; display: flex; align-items: center; gap: 16px"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#161B22" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>Edit</a>
 <button style="height: 88px; box-sizing: border-box; padding: 0 28px; border: 0; border-radius: 22px; background: #161B22; color: #FFFFFF; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; cursor: pointer"><span style="font-size: 30px; font-weight: 700">Skip this one</span><span style="font-size: 22px; font-weight: 600; color: #C3CBD7">Next: Friday 4 December</span></button>
 <button style="height: 88px; box-sizing: border-box; padding: 0 28px; border-radius: 22px; border: 2px solid #B42318; background: #FFFFFF; color: #B42318; font-size: 30px; font-weight: 700; text-align: left; cursor: pointer">Stop repeating</button>
 <a href="Section.dc.html" style="height: 80px; border-radius: 22px; background: #E3E7ED; font-size: 30px; font-weight: 700; text-decoration: none; display: flex; align-items: center; justify-content: center">Keep</a>

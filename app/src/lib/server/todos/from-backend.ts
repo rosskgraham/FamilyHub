@@ -27,7 +27,9 @@ export interface BackendTodo {
  * repeating To-do's tick or skip says which occurrence it was for, so it never moves on twice.
  */
 export type TodoOperation =
-	| { id: string; type: 'add_todo'; todo_id: string; text: string; due?: string }
+	| { id: string; type: 'add_todo'; todo_id: string; text: string; due?: string; repeat?: string }
+	/** Changes only what it sends: a due date or repeat of null takes it off (AB#122). */
+	| { id: string; type: 'edit_todo'; todo_id: string; text?: string; due?: string | null; repeat?: string | null }
 	| { id: string; type: 'tick' | 'skip_occurrence'; todo_id: string; occurrence?: string }
 	| { id: string; type: 'untick' | 'remove' | 'stop_repeating'; todo_id: string };
 
@@ -37,7 +39,18 @@ export function toOperation(change: TodoChange, newId: () => string = randomUUID
 	const occurrence = (date?: string) => (date ? { occurrence: date } : {});
 	switch (change.action) {
 		case 'add':
-			return { id, type: 'add_todo', todo_id: newId(), text: change.text, ...(change.due ? { due: change.due } : {}) };
+			return {
+				id,
+				type: 'add_todo',
+				todo_id: newId(),
+				text: change.text,
+				...(change.due ? { due: change.due } : {}),
+				...(change.repeat ? { repeat: change.repeat } : {})
+			};
+		case 'edit': {
+			const { action: _, id: todoId, ...edit } = change;
+			return { id, type: 'edit_todo', todo_id: todoId, ...edit };
+		}
 		case 'tick':
 			return change.tickedOff
 				? { id, type: 'tick', todo_id: change.id, ...occurrence(change.occurrence) }
@@ -79,7 +92,7 @@ export function withOperations(
 						id: op.todo_id,
 						text: op.text,
 						due: op.due ?? null,
-						repeat: null,
+						repeat: op.repeat ?? null,
 						ticked_off: false,
 						ticked_off_at: null,
 						done_occurrence: null,
@@ -87,6 +100,9 @@ export function withOperations(
 						removed: false,
 						seq: 0
 					});
+				break;
+			case 'edit_todo':
+				if (todo) edit(todo, op);
 				break;
 			case 'tick': {
 				const ticked = current(op);
@@ -113,6 +129,18 @@ export function withOperations(
 		}
 	}
 	return [...result.values()];
+}
+
+/**
+ * An edit as the backend makes it (backend/familyhub_api/todos.py, _edited): only what it sends changes, and one that
+ * would leave a repeat with no date changes nothing. A new date or repeat takes back an occurrence just done.
+ */
+function edit(todo: BackendTodo, op: Extract<TodoOperation, { type: 'edit_todo' }>): void {
+	const due = op.due !== undefined ? op.due : todo.due;
+	const repeat = op.repeat !== undefined ? op.repeat : todo.repeat;
+	if (repeat && !due) return;
+	if (due !== todo.due || repeat !== todo.repeat) Object.assign(todo, { done_occurrence: null, done_at: null });
+	Object.assign(todo, { text: op.text ?? todo.text, due, repeat });
 }
 
 /**

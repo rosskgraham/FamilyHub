@@ -4,8 +4,14 @@
 import type { Item, ListStatus } from './lists.ts';
 import { addDays, formatDayMonth, formatWeekday, type DayKey } from './time.ts';
 
-/** What adding a To-do at the Hub takes. Only one-off To-dos can be added there, until AB#122. */
-export type TodoAddition = { text: string; due: DayKey | null };
+/** What adding a To-do at the Hub takes: its text, and a date and a repeat if it has them (AB#122). */
+export type TodoAddition = { text: string; due: DayKey | null; repeat?: string | null };
+
+/**
+ * What changed of a To-do edited at the Hub (AB#122): only what's sent changes. A due date or repeat of null takes it
+ * off, as edit_todo does at the backend.
+ */
+export type TodoEdit = { text?: string; due?: DayKey | null; repeat?: string | null };
 
 export type Todo = Item<TodoAddition> & {
 	/** Its repeat, as an RRULE, or null for a one-off (AB#119). */
@@ -24,6 +30,7 @@ export type TodosStatus = ListStatus;
  */
 export type TodoChange =
 	| ({ action: 'add' } & TodoAddition)
+	| ({ action: 'edit'; id: string } & TodoEdit)
 	| { action: 'tick'; id: string; tickedOff: boolean; occurrence?: DayKey }
 	| { action: 'remove'; id: string }
 	/** Skip this one: moves a repeating To-do to its next date without counting it done. */

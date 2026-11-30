@@ -36,11 +36,11 @@ test('the text in the Shopping list’s Keep/Remove row can’t be selected', as
 	await page.getByRole('button', { name: 'Keep' }).click();
 });
 
-test('the text in a To-do’s Keep/Remove row can’t be selected', async ({ page }) => {
+test('the text in a To-do’s long press can’t be selected', async ({ page }) => {
 	await page.route('/api/todos', (route) => route.fulfill({ json: { ok: true } }));
 	await page.goto('/todos');
 	await pressLong(page, page.getByRole('button', { name: 'Tick off Clean the oven' }));
-	const text = page.locator('.offer .text');
+	const text = page.getByRole('dialog', { name: 'Clean the oven' }).getByRole('heading');
 	await expect(text).toBeVisible();
 	expect(await userSelect(text)).toBe('none');
 	await page.getByRole('button', { name: 'Keep' }).click();

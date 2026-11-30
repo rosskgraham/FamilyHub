@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Editing a To-do at the wall</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+a{color:#161B22}a:hover{color:#161B22}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; position: relative; overflow: hidden; background: #6B7380; font-family: 'Figtree', system-ui, sans-serif; color: #161B22">
+
+<div role="dialog" aria-label="Edit to-do" style="position: absolute; left: 32px; top: 32px; right: 32px; bottom: 32px; box-sizing: border-box; padding: 36px; border-radius: 28px; background: #FFFFFF; display: flex; flex-direction: column; gap: 24px">
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 24px">
+<div style="font-size: 44px; font-weight: 700">Edit to-do</div>
+<div style="display: flex; gap: 14px">
+<a href="Section.dc.html" style="height: 72px; padding: 0 32px; border-radius: 36px; background: #E3E7ED; font-size: 26px; font-weight: 700; text-decoration: none; display: flex; align-items: center">Cancel</a>
+<a href="Section.dc.html" style="height: 72px; padding: 0 44px; border-radius: 36px; background: #1F5FBF; color: #FFFFFF; font-size: 26px; font-weight: 700; text-decoration: none; display: flex; align-items: center">Save</a>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="todo-text" style="font-size: 22px; font-weight: 600; color: #4A5565">To-do · tap to type</label>
+<input id="todo-text" value="Change the water filter" readonly style="height: 76px; box-sizing: border-box; padding: 0 24px; border-radius: 16px; border: 2px solid #C9D0D9; background: #F3F5F8; font-size: 34px; font-weight: 600; color: #161B22">
+</div>
+
+<div style="flex: 1; min-height: 0; display: flex; gap: 36px">
+
+<section aria-label="Date" style="width: 760px; flex: none; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 22px; font-weight: 600; color: #4A5565">Date</div>
+<div style="display: flex; gap: 12px">
+<button style="height: 60px; padding: 0 24px; border-radius: 30px; border: 2px dashed #8A94A3; background: #FFFFFF; font-size: 24px; font-weight: 700; cursor: pointer">No date</button>
+<button style="height: 60px; padding: 0 24px; border-radius: 30px; border: 2px solid #C9D0D9; background: #FFFFFF; font-size: 24px; font-weight: 700; cursor: pointer">Today</button>
+<button style="height: 60px; padding: 0 24px; border-radius: 30px; border: 2px solid #C9D0D9; background: #FFFFFF; font-size: 24px; font-weight: 700; cursor: pointer">Tomorrow</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 4px">
+<button aria-label="Previous month" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #E3E7ED; font-size: 30px; cursor: pointer">‹</button>
+<div style="font-size: 30px; font-weight: 700">December 2026</div>
+<button aria-label="Next month" style="width: 60px; height: 60px; border-radius: 30px; border: 0; background: #E3E7ED; font-size: 30px; cursor: pointer">›</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{weekdays}}" as="w" hint-placeholder-count="7">
+<div style="height: 36px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #4A5565">{{w}}</div>
+</sc-for>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="35">
+<button aria-label="{{d.label}}" style="height: 64px; border: 0; border-radius: 16px; background: {{d.bg}}; color: {{d.fg}}; font-size: 26px; font-weight: {{d.weight}}; cursor: pointer">{{d.n}}</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Repeat" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 22px; font-weight: 600; color: #4A5565">Repeat · worded from Monday 7 December</div>
+<sc-for list="{{repeats}}" as="o" hint-placeholder-count="7">
+<label style="flex: 1; min-height: 0; max-height: 84px; box-sizing: border-box; padding: 0 24px; border-radius: 18px; border: {{o.border}}; background: {{o.bg}}; display: flex; align-items: center; gap: 20px; cursor: pointer">
+<input type="radio" name="repeat" checked="{{o.on}}" style="width: 32px; height: 32px; margin: 0; flex: none; accent-color: #1F5FBF">
+<span style="flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<span style="font-size: 28px; font-weight: {{o.weight}}">{{o.label}}</span>
+<sc-if value="{{o.days}}" hint-placeholder-val="{{false}}">
+<span style="display: flex; gap: 6px" aria-label="Days of the week">
+<sc-for list="{{dayChips}}" as="c" hint-placeholder-count="7">
+<span style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 2px solid #C9D0D9; background: {{c.bg}}; color: {{c.fg}}; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{c.ch}}</span>
+</sc-for>
+</span>
+</sc-if>
+</span>
+</label>
+</sc-for>
+</section>
+
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+// December 2026 starts on a Tuesday; weeks run Monday to Sunday.
+const cells = [{ n: 30, out: true }];
+for (let i = 1; i <= 31; i++) cells.push({ n: i });
+for (let i = 1; i <= 3; i++) cells.push({ n: i, out: true });
+const days = cells.map((c) => ({
+n: String(c.n),
+label: c.out ? `${c.n} (another month)` : `${c.n} December`,
+bg: !c.out && c.n === 7 ? '#1F5FBF' : '#F3F5F8',
+fg: c.out ? '#8A94A3' : (c.n === 7 ? '#FFFFFF' : '#161B22'),
+weight: !c.out && c.n === 7 ? 700 : 500
+}));
+const opt = (label, on, d) => ({ label, on: !!on, days: !!d, bg: on ? '#E8EFFB' : '#F3F5F8', border: on ? '3px solid #1F5FBF' : '3px solid transparent', weight: on ? 700 : 600 });
+return {
+weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+days,
+repeats: [
+opt('Doesn’t repeat'),
+opt('Every day'),
+opt('Every week on Monday', false, true),
+opt('Every 2 weeks on Monday'),
+opt('Every month on the 7th'),
+opt('Every month on the first Monday', true),
+opt('Every year on 7 December')
+],
+dayChips: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((ch, i) => ({ ch, bg: i === 0 ? '#161B22' : '#FFFFFF', fg: i === 0 ? '#FFFFFF' : '#4A5565' }))
+};
+}
+}
+</script>
+</body>
+</html>

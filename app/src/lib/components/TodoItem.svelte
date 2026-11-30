@@ -3,7 +3,8 @@
 	import { lateness, type Todo, type TodoChange } from '#lib/todos.ts';
 	import type { DayKey } from '#lib/time.ts';
 	import RepeatIcon from './RepeatIcon.svelte';
-	import RepeatPress from './RepeatPress.svelte';
+	import TodoPanel from './TodoPanel.svelte';
+	import TodoPress from './TodoPress.svelte';
 
 	let {
 		todo,
@@ -46,10 +47,12 @@
 		ticking = null;
 	}
 
-	// A long press offers to remove a one-off To-do instead of ticking it off, as on the Shopping list. On a repeating
-	// one, it asks whether to skip this one or stop repeating (board G). One just done has nothing to offer.
+	// A long press asks what to do instead of ticking the To-do off (board G): Edit (AB#122), then Skip this one or Stop
+	// repeating for a repeating one, or Remove for a one-off, or Keep. In a To-do's 10 minutes done it can't be edited:
+	// a one-off just ticked off offers Remove or Keep, and a repeating one just done offers nothing.
 	const LONG_PRESS_MS = 600;
 	let offering = $state(false);
+	let editing = $state(false);
 	let removed = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let pressedLong = false;
@@ -74,6 +77,10 @@
 
 	const remove = () => takeOff({ action: 'remove', id: todo.id });
 	const stopRepeating = () => takeOff({ action: 'stop-repeating', id: todo.id });
+	function edit() {
+		offering = false;
+		editing = true;
+	}
 	async function skip() {
 		offering = false;
 		await send({ action: 'skip', id: todo.id, occurrence: todo.due! });
@@ -82,15 +89,20 @@
 
 {#if removed}
 	<!-- Gone until the list reloads without it. -->
-{:else if offering && !repeating}
-	<div class="offer">
-		<span class="text">{todo.text}</span>
-		<button class="danger" onclick={remove}>Remove</button>
-		<button class="quiet" onclick={() => (offering = false)}>Keep</button>
-	</div>
 {:else}
 	{#if offering}
-		<RepeatPress {todo} {today} onskip={skip} onstop={stopRepeating} onkeep={() => (offering = false)} />
+		<TodoPress
+			{todo}
+			{today}
+			onedit={tickedOff ? undefined : edit}
+			onskip={skip}
+			onstop={stopRepeating}
+			onremove={remove}
+			onkeep={() => (offering = false)}
+		/>
+	{/if}
+	{#if editing}
+		<TodoPanel {todo} {today} onclose={() => (editing = false)} />
 	{/if}
 	<button
 		class="todo"
@@ -188,30 +200,6 @@
 	.ticked .text {
 		color: var(--dim);
 		text-decoration: line-through;
-	}
-	.offer {
-		height: 64px;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	.danger,
-	.quiet {
-		flex: none;
-		height: 64px;
-		padding: 0 24px;
-		border-radius: 20px;
-		font-size: 24px;
-		font-weight: 700;
-	}
-	.danger {
-		border: 0;
-		background: var(--danger);
-		color: var(--on-danger);
-	}
-	.quiet {
-		border: 2px solid var(--line);
-		background: var(--card);
 	}
 	.late {
 		flex: none;
