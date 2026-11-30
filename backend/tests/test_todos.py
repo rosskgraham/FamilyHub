@@ -83,8 +83,11 @@ def test_an_added_todo_is_kept_with_its_due_date(client: TestClient) -> None:
                 "id": bins["todo_id"],
                 "text": "Put the bins out",
                 "due": "2026-11-30",
+                "repeat": None,
                 "ticked_off": False,
                 "ticked_off_at": None,
+                "done_occurrence": None,
+                "done_at": None,
                 "removed": False,
                 "seq": 1,
             }

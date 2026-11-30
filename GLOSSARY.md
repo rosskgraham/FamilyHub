@@ -171,7 +171,7 @@ _Avoid_: Like, +1 (the API calls the count votes)
 ### To-dos
 
 **To-do**:
-A job for the Household that isn't a Chore, such as entering the meter readings, from a shared Google Tasks list, moving to the Backend (slice 6). It may have a due date, and happens once or repeats, has no owner, earns no Stars, and is ticked off or removed like a Shopping item. Removing a repeating one skips just that occurrence.
+A job for the Household that isn't a Chore, such as entering the meter readings, from a shared Google Tasks list, moving to the Backend (slice 6). It may have a due date, and happens once or repeats, has no owner, earns no Stars, and is ticked off or removed like a Shopping item. A repeating one, by one of the presets (every day, every week on chosen days, every 2 weeks, every month on a date or a weekday, every year), shows once, at its current occurrence; ticking it off counts that occurrence done and moves it to the next date from today. Removing one offers Skip this one, which moves it on without counting it done, or Stop repeating, which removes it.
 _Avoid_: Task (a Google Tasks item), chore, job
 
 ### Chores
