@@ -99,6 +99,18 @@
 		position: absolute; z-index: 6; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%;
 		background: rgb(120 120 120 / 0.35); border: 3px solid rgb(255 255 255 / 0.8);
 	}
+	/* A meal picked up from a day leaves the day outlined, its name faded, until it's dropped. */
+	.d.from { border: 3px dashed var(--line); background: var(--card); }
+	.d.from .dinner .name { color: var(--dim); opacity: 0.6; }
+	/* While a day's meal is dragged, the saved meals become the place to drop it to clear the day. */
+	.meals { position: relative; }
+	.clear {
+		position: absolute; inset: 0; border-radius: 28px; border: 4px dashed var(--line);
+		background: color-mix(in srgb, var(--card) 88%, transparent); display: flex; flex-direction: column;
+		align-items: center; justify-content: center; gap: 12px; font-size: 34px; font-weight: 700;
+	}
+	.clear .sub { font-size: 24px; font-weight: 500; color: var(--dim); }
+	.clear.on { border: 5px solid var(--ink); background: color-mix(in srgb, var(--soft) 92%, transparent); }
 	.added {
 		position: absolute; left: 50%; bottom: 128px; z-index: 7; transform: translateX(-50%); height: 72px;
 		padding: 0 12px 0 32px; border-radius: 36px; background: var(--ink); color: var(--on-ink); font-size: 28px;
@@ -137,6 +149,26 @@
 <p class="note">Board B in the Evening theme: the ghost and outline use the theme's ink, which is light here.</p>
 <div class="frame evening" id="f"></div>
 
+<h1 class="title">G · Picked up from a day</h1>
+<p class="note">A short hold on a planned day picks up its meal (a tap still opens the picker; the basket still opens the ingredients). The day stays outlined with the meal faded, and the saved meals become the place to drop it to clear the day.</p>
+<div class="frame day" id="g"></div>
+
+<h1 class="title">H · Moving onto another day</h1>
+<p class="note">Over another day, it's outlined as when dragging from the grid. Over a planned day, the meal there shows struck through: dropping replaces it, as from the grid.</p>
+<div class="frame day" id="h"></div>
+
+<h1 class="title">I · Moved</h1>
+<p class="note">Letting go moves it: the day it came from is now Nothing planned, and the note says where it went and what it replaced, with Undo, which puts both days back.</p>
+<div class="frame day" id="i"></div>
+
+<h1 class="title">J · Over the saved meals, to clear the day</h1>
+<p class="note">Letting go anywhere outside the week clears the day. Over the saved meals, the drop zone darkens and says so. The meal stays saved.</p>
+<div class="frame day" id="j"></div>
+
+<h1 class="title">K · Cleared</h1>
+<p class="note">Letting go clears the day, and the note says so, with Undo.</p>
+<div class="frame day" id="k"></div>
+
 <script>
 	const basket = '<span class="basket"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5L3 9z"/><path d="M8 9l4-6 4 6"/><path d="M12 13v4M9 13v4M15 13v4"/></svg></span>';
 	const check = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"/></svg>';
@@ -167,23 +199,27 @@
 		const dayRows = days.map(([label, date], i) => {
 			const meal = plan[i];
 			const over = s.over === i;
-			const cls = ['d', i === 0 && 'today', !meal && !over && 'empty', over && 'target', s.flash === i && 'flash'].filter(Boolean).join(' ');
+			const from = s.fromDay === i;
+			const cls = ['d', i === 0 && !from && 'today', !meal && !over && !from && 'empty', over && 'target', from && 'from', s.flash === i && 'flash'].filter(Boolean).join(' ');
 			let dinner = `<span class="name">${meal || 'Nothing planned'}</span>`;
 			if (over && meal) dinner = `<span class="name">${s.lifted}</span><span class="was">instead of <s>${meal}</s></span>`;
 			else if (over) dinner = `<span class="name">${s.lifted}</span>`;
-			const showBasket = !over && meal && meals[meal].length;
+			const showBasket = !over && !from && meal && meals[meal].length;
 			return `<li class="${cls}"><span class="when"><span class="label">${label}</span><span class="date">${date}</span></span><span class="dinner">${dinner}</span>${showBasket ? basket : ''}</li>`;
 		}).join('');
 		const tiles = Object.entries(meals).map(([name, ing]) =>
-			`<li class="m${name === s.lifted ? ' lifted' : ''}"><span class="n">${name}</span><span class="t">${detail(ing)}</span></li>`).join('');
-		const hint = s.lifted ? '<span class="hint lit">Drop it on a day</span>' : '<span class="hint">Tap a day, or drag a meal onto one</span>';
+			`<li class="m${name === s.lifted && s.fromDay === undefined ? ' lifted' : ''}"><span class="n">${name}</span><span class="t">${detail(ing)}</span></li>`).join('');
+		const dayName = (i) => (i === 0 ? 'tonight' : i === 1 ? 'tomorrow' : days[i][0]);
+		const moving = s.fromDay !== undefined && s.lifted;
+		const clear = moving ? `<div class="clear${s.overClear ? ' on' : ''}">Drop here to clear ${dayName(s.fromDay)}<span class="sub">${s.lifted} stays saved</span></div>` : '';
+		const hint = moving ? '<span class="hint lit">Drop it on another day</span>' : s.lifted ? '<span class="hint lit">Drop it on a day</span>' : '<span class="hint">Tap a day, or drag a meal onto one</span>';
 		const mealsHint = '12 meals · tap to edit, hold to drag';
 		document.getElementById(id).innerHTML = `
 			<div class="content">
 				<section class="week"><div class="head"><h2>This week</h2>${hint}</div><ol>${dayRows}</ol></section>
 				<section class="meals"><div class="head"><div class="titles"><h2>Saved meals</h2><span class="hint">${mealsHint}</span></div>
 					<span class="primary"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add meal</span></div>
-					<ul>${tiles}</ul></section>
+					<ul>${tiles}</ul>${clear}</section>
 			</div>
 			${s.ghost ? `<div class="ghost" style="left:${s.ghost[0]}px;top:${s.ghost[1] - 46}px">${s.lifted}</div><div class="finger" style="left:${s.ghost[0]}px;top:${s.ghost[1]}px"></div>` : ''}
 			${s.note ? `<p class="added">${check}${s.note}<span class="undo">Undo</span></p>` : ''}`;
@@ -195,6 +231,11 @@
 	draw('c', { planned: { 3: 'Lasagne' }, flash: 3, note: 'Lasagne planned for Saturday' });
 	draw('d', { lifted: 'Lasagne', over: 5, ghost: [470, 784] });
 	draw('e', { planned: { 5: 'Lasagne' }, flash: 5, note: 'Lasagne for Monday, instead of Fish pie' });
+	draw('g', { lifted: 'Chilli con carne', fromDay: 2, ghost: [470, 452] });
+	draw('h', { lifted: 'Chilli con carne', fromDay: 2, over: 5, ghost: [470, 784] });
+	draw('i', { planned: { 2: '', 5: 'Chilli con carne' }, flash: 5, note: 'Chilli con carne moved to Monday, instead of Fish pie' });
+	draw('j', { lifted: 'Chilli con carne', fromDay: 2, overClear: true, ghost: [1300, 790] });
+	draw('k', { planned: { 2: '' }, note: 'Cleared Friday' });
 	draw('f', { lifted: 'Lasagne', over: 3, ghost: [470, 600] });
 </script>
 </body>
