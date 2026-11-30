@@ -2,7 +2,8 @@
 // the phone's own changes shown on top straight away, queued, sent and kept as the Shopping list's are
 // (synced.svelte.ts). They're grouped by when they're due: Overdue, with how late; Today; No date; then each date
 // coming up. A repeating To-do shows once, at its current date, with its repeat in words (AB#119). Ticking one
-// off shows it done for 10 minutes, as a one-off is, then at its next date.
+// off shows that occurrence done for 10 minutes, as a one-off is, then the To-do at its next date. The backend
+// moves it on straight away, keeping the occurrence just done as done_occurrence and done_at for those 10 minutes.
 
 import { SvelteSet } from 'svelte/reactivity';
 import { describeRepeat, dayTitle, lateBy, nextDue, todayOf } from './repeats.ts';
@@ -16,8 +17,12 @@ export interface ServerTodo {
 	due: string | null;
 	/** Its repeat, as an RRULE, or null for a one-off (AB#119). */
 	repeat?: string | null;
+	/** A one-off's tick. A repeating To-do is never ticked off: its occurrences are. */
 	ticked_off: boolean;
 	ticked_off_at: string | null;
+	/** A repeating To-do's occurrence just ticked off, and when, for 10 minutes (AB#119). */
+	done_occurrence?: string | null;
+	done_at?: string | null;
 	removed: boolean;
 	seq: number;
 }
@@ -30,11 +35,9 @@ export interface TodoChanges {
 export type TodoOperation =
 	| { id: string; type: 'add_todo'; todo_id: string; text: string; due?: string; repeat?: string }
 	| { id: string; type: 'edit_todo'; todo_id: string; text?: string; due?: string | null; repeat?: string | null }
-	| {
-			id: string;
-			type: 'tick' | 'untick' | 'remove' | 'skip_occurrence' | 'stop_repeating';
-			todo_id: string;
-	  };
+	/** A repeating To-do's tick or skip says which occurrence it was for, so two phones don't move it on twice. */
+	| { id: string; type: 'tick' | 'skip_occurrence'; todo_id: string; occurrence?: string }
+	| { id: string; type: 'untick' | 'remove' | 'stop_repeating'; todo_id: string };
 
 /** The backend's To-dos. */
 export type TodoApi = SyncApi<TodoOperation, TodoChanges>;
@@ -83,6 +86,9 @@ interface Known {
 	repeat: string | null;
 	tickedOff: boolean;
 	tickedOffAt: number | null;
+	/** A repeating To-do's occurrence just done, and when: shown done until its 10 minutes are up. */
+	doneOccurrence: string | null;
+	doneAt: number | null;
 	/** The backend's number for its last change, so an answer that arrives late doesn't undo a newer one. */
 	seq: number;
 }
@@ -122,7 +128,6 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 		this.#gone.clear();
 		for (const id of saved.gone) this.#gone.add(id);
 		this.seq = saved.seq;
-		this.startClock();
 	}
 
 	/** What to keep on the phone. A remove waiting for its Undo isn't in it: it's sent when the app's put away. */
@@ -172,7 +177,8 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 	toggle(id: string): void {
 		const todo = this.find(id);
 		if (!todo) return;
-		this.push({ id: this.newId(), type: todo.tickedOff ? 'untick' : 'tick', todo_id: id });
+		if (todo.tickedOff) this.push({ id: this.newId(), type: 'untick', todo_id: id });
+		else this.push({ id: this.newId(), type: 'tick', todo_id: id, ...this.#occurrence(todo) });
 	}
 
 	/** Where a repeating To-do would go if this occurrence were skipped: board D's "Next: Fri 4 Dec". */
@@ -183,7 +189,10 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 
 	/** Moves a repeating To-do on to its next date, without counting this one as done. */
 	skip(id: string): void {
-		if (this.find(id)?.repeat) this.push({ id: this.newId(), type: 'skip_occurrence', todo_id: id });
+		const todo = this.find(id);
+		if (todo?.repeat && !todo.tickedOff) {
+			this.push({ id: this.newId(), type: 'skip_occurrence', todo_id: id, ...this.#occurrence(todo) });
+		}
 	}
 
 	/** Takes a repeating To-do off for good. */
@@ -196,6 +205,10 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 		const todo = this.find(id);
 		if (!todo) return;
 		this.hold({ id: this.newId(), type: 'remove', todo_id: id }, todo.text);
+	}
+
+	#occurrence(todo: ShownTodo): { occurrence?: string } {
+		return todo.repeat && todo.due ? { occurrence: todo.due } : {};
 	}
 
 	protected forget(): void {
@@ -216,6 +229,8 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 					repeat: todo.repeat ?? null,
 					tickedOff: todo.ticked_off,
 					tickedOffAt: todo.ticked_off_at ? Date.parse(todo.ticked_off_at) : null,
+					doneOccurrence: todo.done_occurrence ?? null,
+					doneAt: todo.done_at ? Date.parse(todo.done_at) : null,
 					seq: todo.seq
 				};
 			}
@@ -227,6 +242,9 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 	#replayed(): Record<string, Known> {
 		const todos: Record<string, Known> = {};
 		for (const [id, todo] of Object.entries(this.#known)) todos[id] = { ...todo };
+		// As the backend does it: the occurrence must still be the current one.
+		const current = (todo: Known | undefined, occurrence?: string) =>
+			todo && (occurrence === undefined || occurrence === todo.due) ? todo : undefined;
 		const moveOn = (todo: Known) => {
 			if (todo.repeat && todo.due) todo.due = nextDue(todo.repeat, todo.due, this.today) ?? todo.due;
 		};
@@ -242,6 +260,8 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 							repeat: op.repeat ?? null,
 							tickedOff: false,
 							tickedOffAt: null,
+							doneOccurrence: null,
+							doneAt: null,
 							seq: 0
 						};
 					}
@@ -251,16 +271,31 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 					if (op.text !== undefined) todo.text = op.text;
 					if (op.due !== undefined) todo.due = op.due;
 					if (op.repeat !== undefined) todo.repeat = op.repeat;
+					Object.assign(todo, { doneOccurrence: null, doneAt: null });
 					break;
-				case 'tick':
-					if (todo) Object.assign(todo, { tickedOff: true, tickedOffAt: at });
+				case 'tick': {
+					const ticked = current(todo, op.occurrence);
+					if (!ticked) break;
+					if (ticked.repeat && ticked.due) {
+						Object.assign(ticked, { doneOccurrence: ticked.due, doneAt: at });
+						moveOn(ticked);
+					} else {
+						Object.assign(ticked, { tickedOff: true, tickedOffAt: at });
+					}
 					break;
+				}
 				case 'untick':
-					if (todo) Object.assign(todo, { tickedOff: false, tickedOffAt: null });
+					if (todo?.doneOccurrence) {
+						Object.assign(todo, { due: todo.doneOccurrence, doneOccurrence: null, doneAt: null });
+					} else if (todo) {
+						Object.assign(todo, { tickedOff: false, tickedOffAt: null });
+					}
 					break;
-				case 'skip_occurrence':
-					if (todo) moveOn(todo);
+				case 'skip_occurrence': {
+					const skipped = current(todo, op.occurrence);
+					if (skipped) moveOn(skipped);
 					break;
+				}
 				case 'remove':
 				case 'stop_repeating':
 					delete todos[op.todo_id];
@@ -274,10 +309,12 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 		const unsent = new Set(this.queue.map(({ op }) => op.todo_id));
 		return Object.values(this.#replayed())
 			.flatMap((todo) => {
-				if (!todo.tickedOff || (todo.tickedOffAt ?? 0) > this.now - TICKED_OFF_SHOWN_FOR) return [todo];
-				// A repeating To-do's 10 minutes done are up: it shows at its next date.
-				const next = todo.repeat && todo.due ? nextDue(todo.repeat, todo.due, this.today) : null;
-				return next ? [{ ...todo, due: next, tickedOff: false, tickedOffAt: null }] : [];
+				const shownFor = (at: number | null) => (at ?? 0) > this.now - TICKED_OFF_SHOWN_FOR;
+				// A repeating To-do's occurrence just done shows done in its place, then the To-do at its next date.
+				if (todo.doneOccurrence && shownFor(todo.doneAt)) {
+					return [{ ...todo, due: todo.doneOccurrence, tickedOff: true }];
+				}
+				return !todo.tickedOff || shownFor(todo.tickedOffAt) ? [todo] : [];
 			})
 			.map((todo) => ({
 				id: todo.id,

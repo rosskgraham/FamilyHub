@@ -85,8 +85,10 @@ export function ids() {
 }
 
 /**
- * The backend's To-dos in memory, merging as backend/familyhub_api/todos.py does, with repeats as AB#119's card
- * says: a tick records the occurrence done, which shows for 10 minutes, then the To-do is at its next date.
+ * The backend's To-dos in memory, merging as backend/familyhub_api/todos.py does, with repeats as AB#119 has them
+ * (backend/README.md, Repeats): a repeating To-do is never ticked off; a tick moves it to its next date, keeping the
+ * occurrence done as done_occurrence and done_at, which untick puts back. A tick or skip for an occurrence that
+ * isn't the current one changes nothing.
  */
 export class FakeTodos implements TodoApi {
 	todos = new Map<string, ServerTodo>();
@@ -123,6 +125,8 @@ export class FakeTodos implements TodoApi {
 					repeat: op.repeat ?? null,
 					ticked_off: false,
 					ticked_off_at: null,
+					done_occurrence: null,
+					done_at: null,
 					removed: false,
 					seq
 				});
@@ -134,12 +138,23 @@ export class FakeTodos implements TodoApi {
 			if (op.text !== undefined) todo.text = op.text;
 			if (op.due !== undefined) todo.due = op.due;
 			if (op.repeat !== undefined) todo.repeat = op.repeat;
+			Object.assign(todo, { done_occurrence: null, done_at: null });
 		}
-		if (op.type === 'tick') Object.assign(todo, { ticked_off: true, ticked_off_at: new Date().toISOString() });
-		if (op.type === 'untick') Object.assign(todo, { ticked_off: false, ticked_off_at: null });
-		if (op.type === 'skip_occurrence' && todo.repeat && todo.due) {
-			todo.due = nextDue(todo.repeat, todo.due, todayOf()) ?? todo.due;
+		const current = !('occurrence' in op) || op.occurrence === undefined || op.occurrence === todo.due;
+		const moveOn = () => (todo.due = nextDue(todo.repeat!, todo.due!, todayOf()) ?? todo.due);
+		if (op.type === 'tick' && current) {
+			const at = new Date().toISOString();
+			if (todo.repeat && todo.due) {
+				Object.assign(todo, { done_occurrence: todo.due, done_at: at });
+				moveOn();
+			} else Object.assign(todo, { ticked_off: true, ticked_off_at: at });
 		}
+		if (op.type === 'untick') {
+			if (todo.done_occurrence)
+				Object.assign(todo, { due: todo.done_occurrence, done_occurrence: null, done_at: null });
+			else Object.assign(todo, { ticked_off: false, ticked_off_at: null });
+		}
+		if (op.type === 'skip_occurrence' && current && todo.repeat && todo.due) moveOn();
 		if (op.type === 'remove' || op.type === 'stop_repeating') todo.removed = true;
 		todo.seq = seq;
 	}

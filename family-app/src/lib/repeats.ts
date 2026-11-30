@@ -37,7 +37,7 @@ const NTH: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'f
 export type Rule =
 	| { kind: 'daily' }
 	| { kind: 'weekly'; days: Weekday[] }
-	| { kind: 'fortnightly'; day: Weekday }
+	| { kind: 'fortnightly'; days: Weekday[] }
 	| { kind: 'monthly-date'; day: number }
 	| { kind: 'monthly-weekday'; nth: 1 | 2 | 3 | 4 | -1; day: Weekday }
 	| { kind: 'yearly'; month?: number; day?: number };
@@ -69,6 +69,10 @@ function daysBetween(from: string, to: string): number {
 
 function weekdayOf(date: string): Weekday {
 	return WEEKDAYS[(utc(date).getUTCDay() + 6) % 7]!;
+}
+
+function mondayOf(date: string): string {
+	return addDays(date, -WEEKDAYS.indexOf(weekdayOf(date)));
 }
 
 function daysInMonth(date: string): number {
@@ -118,8 +122,9 @@ export function parseRepeat(repeat: string): Rule | null {
 			return interval === 1 ? { kind: 'daily' } : null;
 		case 'WEEKLY':
 			if (!days.length || days.length !== byDay.length) return null;
-			if (interval === 1) return { kind: 'weekly', days: WEEKDAYS.filter((day) => days.includes(day)) };
-			return interval === 2 && days.length === 1 ? { kind: 'fortnightly', day: days[0]! } : null;
+			const ordered = WEEKDAYS.filter((day) => days.includes(day));
+			if (interval === 1) return { kind: 'weekly', days: ordered };
+			return interval === 2 ? { kind: 'fortnightly', days: ordered } : null;
 		case 'MONTHLY': {
 			if (interval !== 1) return null;
 			const date = Number(fields.get('BYMONTHDAY'));
@@ -146,7 +151,7 @@ export function formatRepeat(rule: Rule): string {
 		case 'weekly':
 			return `FREQ=WEEKLY;BYDAY=${rule.days.join(',')}`;
 		case 'fortnightly':
-			return `FREQ=WEEKLY;INTERVAL=2;BYDAY=${rule.day}`;
+			return `FREQ=WEEKLY;INTERVAL=2;BYDAY=${rule.days.join(',')}`;
 		case 'monthly-date':
 			return `FREQ=MONTHLY;BYMONTHDAY=${rule.day}`;
 		case 'monthly-weekday':
@@ -163,7 +168,7 @@ function words(rule: Rule, due: string): string {
 		case 'weekly':
 			return `Every week on ${listed(rule.days.map((day) => DAY_NAMES[day]))}`;
 		case 'fortnightly':
-			return `Every 2 weeks on ${DAY_NAMES[rule.day]}`;
+			return `Every 2 weeks on ${listed(rule.days.map((day) => DAY_NAMES[day]))}`;
 		case 'monthly-date':
 			return `Every month on the ${ordinal(rule.day)}`;
 		case 'monthly-weekday':
@@ -195,7 +200,7 @@ export function presets(due: string): Preset[] {
 	const rules: Rule[] = [
 		{ kind: 'daily' },
 		{ kind: 'weekly', days: [day] },
-		{ kind: 'fortnightly', day },
+		{ kind: 'fortnightly', days: [day] },
 		{ kind: 'monthly-date', day: date }
 	];
 	if (nth <= 4) rules.push({ kind: 'monthly-weekday', nth: nth as 1 | 2 | 3 | 4, day });
@@ -229,7 +234,8 @@ function occurs(rule: Rule, date: string, anchor: string): boolean {
 		case 'weekly':
 			return rule.days.includes(day);
 		case 'fortnightly':
-			return day === rule.day && Math.floor(daysBetween(anchor, date) / 7) % 2 === 0;
+			// Weeks run Monday to Sunday, counted from the due date's, as python-dateutil counts them.
+			return rule.days.includes(day) && (daysBetween(mondayOf(anchor), mondayOf(date)) / 7) % 2 === 0;
 		case 'monthly-date':
 			return dayOfMonth === rule.day;
 		case 'monthly-weekday':

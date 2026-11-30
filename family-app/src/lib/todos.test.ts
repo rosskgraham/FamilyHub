@@ -195,11 +195,43 @@ describe('ticking off', () => {
 		list.toggle('t1');
 		expect(shown(list)).toEqual([['Today', ['[x] Put the bins out · Every week on Friday']]]);
 		await settle();
-		expect(backend.sent.flat()).toEqual([{ id: 'id-1', type: 'tick', todo_id: 't1' }]);
+		expect(backend.sent.flat()).toEqual([{ id: 'id-1', type: 'tick', todo_id: 't1', occurrence: '2026-11-27' }]);
 		expect(shown(list)).toEqual([['Today', ['[x] Put the bins out · Every week on Friday']]]);
 
 		await vi.advanceTimersByTimeAsync(TICKED_OFF_SHOWN_FOR + 30_000);
 		expect(shown(list)).toEqual([['Fri 4 Dec', ['Put the bins out · Every week on Friday']]]);
+	});
+
+	it('unticks a repeating one just done, putting it back on this date', async () => {
+		const { list, backend } = await setUp({
+			text: 'Put the bins out',
+			due: '2026-11-27',
+			repeat: 'FREQ=WEEKLY;BYDAY=FR'
+		});
+
+		list.toggle('t1');
+		await settle();
+		list.toggle('t1');
+		expect(shown(list)).toEqual([['Today', ['Put the bins out · Every week on Friday']]]);
+		await settle();
+
+		expect(backend.sent.flat().map((op) => op.type)).toEqual(['tick', 'untick']);
+		expect(backend.todos.get('t1')?.due).toBe('2026-11-27');
+		expect(shown(list)).toEqual([['Today', ['Put the bins out · Every week on Friday']]]);
+	});
+
+	it('moves a repeating one on once when two phones tick the same occurrence', async () => {
+		const { list, backend } = await setUp({
+			text: 'Put the bins out',
+			due: '2026-11-27',
+			repeat: 'FREQ=WEEKLY;BYDAY=FR'
+		});
+		backend.elsewhere({ type: 'tick', todo_id: 't1', occurrence: '2026-11-27' });
+
+		list.toggle('t1');
+		await settle();
+
+		expect(backend.todos.get('t1')?.due).toBe('2026-12-04');
 	});
 
 	it('unticks straight away', async () => {
@@ -253,7 +285,9 @@ describe('removing, skipping and stopping (board D)', () => {
 
 		expect(shown(list)).toEqual([['Fri 4 Dec', ['Put the bins out · Every week on Friday']]]);
 		await settle();
-		expect(backend.sent.flat()).toEqual([{ id: 'id-1', type: 'skip_occurrence', todo_id: 't1' }]);
+		expect(backend.sent.flat()).toEqual([
+			{ id: 'id-1', type: 'skip_occurrence', todo_id: 't1', occurrence: '2026-11-27' }
+		]);
 		expect(shown(list)).toEqual([['Fri 4 Dec', ['Put the bins out · Every week on Friday']]]);
 	});
 
