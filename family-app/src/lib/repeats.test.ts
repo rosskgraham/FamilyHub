@@ -148,9 +148,23 @@ describe('a repeat when its date changes (AB#120 review)', () => {
 		expect(repeatFor('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH', '2026-12-01')).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,TH');
 	});
 
+	it("moves a monthly repeat on a date to the new date's day of the month", () => {
+		expect(repeatFor('FREQ=MONTHLY;BYMONTHDAY=7', '2026-12-10')).toBe('FREQ=MONTHLY;BYMONTHDAY=10');
+	});
+
+	it("moves a monthly repeat on a weekday to the new date's weekday and place in the month", () => {
+		// Thu 17 Dec is the third Thursday; Thu 31 Dec the last; Mon 28 Dec the fourth Monday.
+		expect(repeatFor('FREQ=MONTHLY;BYDAY=1MO', '2026-12-17')).toBe('FREQ=MONTHLY;BYDAY=3TH');
+		expect(repeatFor('FREQ=MONTHLY;BYDAY=1MO', '2026-12-31')).toBe('FREQ=MONTHLY;BYDAY=-1TH');
+		expect(repeatFor('FREQ=MONTHLY;BYDAY=1MO', '2026-12-28')).toBe('FREQ=MONTHLY;BYDAY=4MO');
+		// A last-weekday repeat stays the last when the new date is in its month's last week.
+		expect(repeatFor('FREQ=MONTHLY;BYDAY=-1FR', '2026-12-28')).toBe('FREQ=MONTHLY;BYDAY=-1MO');
+	});
+
 	it("leaves a weekly repeat already on the new date's day, and other repeats, as they are", () => {
 		expect(repeatFor('FREQ=WEEKLY;BYDAY=MO,TU', '2026-12-01')).toBe('FREQ=WEEKLY;BYDAY=MO,TU');
 		expect(repeatFor('FREQ=DAILY', '2026-12-01')).toBe('FREQ=DAILY');
+		expect(repeatFor('FREQ=MONTHLY;BYMONTHDAY=1', '2026-12-01')).toBe('FREQ=MONTHLY;BYMONTHDAY=1');
 		expect(repeatFor('FREQ=YEARLY', '2026-12-01')).toBe('FREQ=YEARLY');
 	});
 });

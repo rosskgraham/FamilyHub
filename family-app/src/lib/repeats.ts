@@ -269,12 +269,21 @@ export function nextDue(repeat: string, due: string, today: string): string | nu
 /**
  * The repeat after its To-do's date changes, so it never names a day the date isn't on (AB#120 review). A weekly or
  * every-2-weeks repeat on one day moves to the new date's weekday; one on several days gains it, keeping the others.
- * Other repeats are left as they are.
+ * A monthly one moves to the new date's day of the month, or its weekday and place in the month (the third
+ * Thursday), staying the last if it was and the new date is in its month's last week. Others are left as they are.
  */
 export function repeatFor(repeat: string, due: string): string {
 	const rule = parseRepeat(repeat);
-	if (rule?.kind !== 'weekly' && rule?.kind !== 'fortnightly') return repeat;
 	const day = weekdayOf(due);
+	const { day: date } = parts(due);
+	if (rule?.kind === 'monthly-date') return formatRepeat({ kind: 'monthly-date', day: date });
+	if (rule?.kind === 'monthly-weekday') {
+		const inLastWeek = date + 7 > daysInMonth(due);
+		const nth = Math.ceil(date / 7);
+		const place = (rule.nth === -1 && inLastWeek) || nth === 5 ? -1 : (nth as 1 | 2 | 3 | 4);
+		return formatRepeat({ kind: 'monthly-weekday', nth: place, day });
+	}
+	if (rule?.kind !== 'weekly' && rule?.kind !== 'fortnightly') return repeat;
 	if (rule.days.includes(day)) return repeat;
 	const days = rule.days.length === 1 ? [day] : WEEKDAYS.filter((d) => d === day || rule.days.includes(d));
 	return formatRepeat({ ...rule, days });
