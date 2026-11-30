@@ -105,11 +105,11 @@ test.describe('on a Hub whose list changes', () => {
 		await expect(flashing(page)).toHaveCount(0);
 	});
 
-	test('items added from Regulars flash in their places', async ({ page }) => {
+	test('items added from Quick Add flash in their places', async ({ page }) => {
 		await page.clock.install({ time: new Date(NOW) });
 		await page.goto('/shopping', { waitUntil: 'networkidle' });
-		await page.getByRole('button', { name: 'Regulars' }).click();
-		const panel = page.getByRole('dialog', { name: 'Regulars' });
+		await page.getByRole('button', { name: 'Quick Add' }).click();
+		const panel = page.getByRole('dialog', { name: 'Quick Add' });
 		for (const name of ['Tea bags', 'Apples']) await panel.getByRole('button', { name, exact: true }).click();
 		await panel.getByRole('button', { name: 'Add 2 to Shopping' }).click();
 

@@ -274,7 +274,7 @@
 						d="M21 13v2a3 3 0 0 1-3 3H3"
 					/></svg
 				>
-				Regulars
+				Quick Add
 			</button>
 		</div>
 	{/if}

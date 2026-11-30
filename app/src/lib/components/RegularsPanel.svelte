@@ -135,7 +135,7 @@
 <div class="backdrop" role="presentation">
 	<div class="panel" role="dialog" aria-modal="true" aria-labelledby="regulars-title">
 		<div class="head">
-			<h2 id="regulars-title">Regulars</h2>
+			<h2 id="regulars-title">Quick Add</h2>
 			{#if regulars?.offline && regulars.names.length > 0}
 				<span class="chip problem">Offline · the last ones fetched</span>
 			{:else}

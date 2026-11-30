@@ -15,8 +15,8 @@ async function catchChanges(page: Page) {
 
 async function openRegulars(page: Page) {
 	await page.goto('/shopping', { waitUntil: 'networkidle' });
-	await page.getByRole('button', { name: 'Regulars' }).click();
-	const panel = page.getByRole('dialog', { name: 'Regulars' });
+	await page.getByRole('button', { name: 'Quick Add' }).click();
+	const panel = page.getByRole('dialog', { name: 'Quick Add' });
 	await expect(panel.getByRole('button', { name: 'Bread', exact: true })).toBeVisible();
 	return panel;
 }
@@ -43,15 +43,15 @@ const plannedTile = (page: Page, name: string) =>
 		.getByRole('button', { name: `${name}, `, exact: false })
 		.first();
 
-test('Regulars beside Add item opens the planned meals’ ingredients, then up to 24 regulars, nothing ticked', async ({
+test('Quick Add beside Add item opens the planned meals’ ingredients, then up to 24 regulars, nothing ticked', async ({
 	page
 }) => {
 	await page.goto('/shopping', { waitUntil: 'networkidle' });
 	await expect(page.getByRole('button', { name: 'Add item' })).toBeVisible();
-	await page.getByRole('button', { name: 'Regulars' }).click();
+	await page.getByRole('button', { name: 'Quick Add' }).click();
 
-	const panel = page.getByRole('dialog', { name: 'Regulars' });
-	await expect(panel.getByRole('heading')).toHaveText(['Regulars', 'For planned meals', 'Regulars']);
+	const panel = page.getByRole('dialog', { name: 'Quick Add' });
+	await expect(panel.getByRole('heading')).toHaveText(['Quick Add', 'For planned meals', 'Regulars']);
 	await expect(regularsList(page).getByRole('button').first()).toHaveAccessibleName('Bread');
 	expect(await regularsList(page).getByRole('button').count()).toBeLessThanOrEqual(24);
 	await expect(panel.locator('[aria-pressed="true"]')).toHaveCount(0);
@@ -110,7 +110,7 @@ test('when there’s more below, part of the next row shows, so it’s clear the
 		route.fulfill({ json: { planned, names: ['Bread'], offline: false } })
 	);
 	await page.getByRole('button', { name: 'Cancel' }).click();
-	await page.getByRole('button', { name: 'Regulars' }).click();
+	await page.getByRole('button', { name: 'Quick Add' }).click();
 	await expect(plannedList(page).getByRole('button')).toHaveCount(30);
 	expect(await peeking(page)).toBeGreaterThan(0.2);
 	expect(await peeking(page)).toBeLessThan(0.5);
@@ -139,7 +139,7 @@ test('with nothing planned, the panel shows only the regulars, with no empty gro
 	});
 	const panel = await openRegulars(page);
 
-	await expect(panel.getByRole('heading')).toHaveText(['Regulars']);
+	await expect(panel.getByRole('heading')).toHaveText(['Quick Add']);
 	const offered = (await (await page.request.get('/api/shopping/regulars')).json()).names.length;
 	await expect(panel.getByText('For planned meals')).toHaveCount(0);
 	await expect(panel.getByRole('list')).toHaveCount(1);
@@ -236,9 +236,9 @@ test('Keep closes the question without changing anything', async ({ page }) => {
 test('with no regulars yet, the panel says there’s nothing to suggest, and Add item still works', async ({ page }) => {
 	await page.route('/api/shopping/regulars', (route) => route.fulfill({ json: { names: [], offline: false } }));
 	await page.goto('/shopping', { waitUntil: 'networkidle' });
-	await page.getByRole('button', { name: 'Regulars' }).click();
+	await page.getByRole('button', { name: 'Quick Add' }).click();
 
-	const panel = page.getByRole('dialog', { name: 'Regulars' });
+	const panel = page.getByRole('dialog', { name: 'Quick Add' });
 	await expect(panel.getByText('Nothing to suggest yet')).toBeVisible();
 	await expect(panel.getByRole('button', { name: 'Add to Shopping' })).toBeDisabled();
 	await panel.getByRole('button', { name: 'Cancel' }).click();
@@ -259,10 +259,10 @@ test('offline, the panel shows the last regulars fetched and says so', async ({ 
 // The panel with the sample plan's ingredients first and three ticked, as on the mockup's board C (AB#107), in each
 // theme.
 for (const theme of ['day', 'evening']) {
-	test(`the Regulars panel in the ${theme === 'day' ? 'Day' : 'Evening'} theme`, async ({ page }) => {
+	test(`the Quick Add panel in the ${theme === 'day' ? 'Day' : 'Evening'} theme`, async ({ page }) => {
 		await page.goto(`/shopping?theme=${theme}`, { waitUntil: 'networkidle' });
-		await page.getByRole('button', { name: 'Regulars' }).click();
-		const panel = page.getByRole('dialog', { name: 'Regulars' });
+		await page.getByRole('button', { name: 'Quick Add' }).click();
+		const panel = page.getByRole('dialog', { name: 'Quick Add' });
 		for (const name of ['chicken breasts', 'peppers']) await plannedTile(page, name).click();
 		await panel.getByRole('button', { name: 'Bread', exact: true }).click();
 		// Scrolled to the top, however far ticking Bread scrolled it.
