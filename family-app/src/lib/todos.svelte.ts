@@ -110,8 +110,13 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 	);
 	readonly empty: boolean = $derived(this.#todos.length === 0);
 
-	/** Starts from the phone's copy, with no wait for the backend. refresh() then catches up and sends. */
-	restore(saved: SavedTodos): void {
+	/**
+	 * Starts from the phone's copy, with no wait for the backend, or from nothing. refresh() then catches up and
+	 * sends.
+	 */
+	restore(saved: SavedTodos | undefined): void {
+		this.startClock();
+		if (!saved) return;
 		this.#known = structuredClone(saved.known);
 		this.queue = structuredClone(saved.queue);
 		this.#gone.clear();

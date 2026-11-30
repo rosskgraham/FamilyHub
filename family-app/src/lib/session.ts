@@ -1,10 +1,11 @@
 // What the app shows when it opens (design/mockups/family-app): sign in (A), the Household's Member with the
-// Shopping list, or an account that isn't the Household's (B), decided by the backend's GET /me. With a copy of the
-// list on the phone for the account that's signed in, the list shows from it straight away, before the backend
-// has answered, so it opens in a shop with no signal (AB#58); the backend is asked afterwards.
+// Shopping list and To-dos (AB#120), or an account that isn't the Household's (B), decided by the backend's GET /me.
+// With a copy of the lists on the phone for the account that's signed in, they show from it straight away, before
+// the backend has answered, so the app opens in a shop with no signal (AB#58); the backend is asked afterwards.
 import { NotTheHousehold, SignInFailed, type Account, type Auth } from './auth.ts';
 import type { CopyStore } from './copy.ts';
 import { ShoppingList, SignedOut, type ListApi } from './shopping.svelte.ts';
+import { TodoList, type TodoApi } from './todos.svelte.ts';
 
 export type Screen =
 	| { kind: 'loading' }
@@ -29,13 +30,14 @@ export interface Opening {
 	auth: Auth;
 	fetchMe: FetchMe;
 	api: ListApi;
+	todoApi: TodoApi;
 	copy: CopyStore;
-	/** Shows a screen, with the list when it's the Member's. Called again if the backend changes the answer. */
-	show: (screen: Screen, list: ShoppingList | null) => void;
+	/** Shows a screen, with the lists when it's the Member's. Called again if the backend changes the answer. */
+	show: (screen: Screen, list: ShoppingList | null, todos?: TodoList | null) => void;
 }
 
 /** Opens the app: from the phone's copy if there's one for this account, else from the backend. */
-export async function open({ auth, fetchMe, api, copy, show }: Opening): Promise<void> {
+export async function open({ auth, fetchMe, api, todoApi, copy, show }: Opening): Promise<void> {
 	let account: Account | null;
 	try {
 		account = await auth.start();
@@ -63,36 +65,46 @@ export async function open({ auth, fetchMe, api, copy, show }: Opening): Promise
 		// was ended. It isn't Sign out, which clears the copy. The list stays usable, keeping changes until the
 		// same account signs in again (screen G).
 		if (saved) {
-			const kept: ShoppingList = new ShoppingList(api, {
-				onchange: () => void copy.write({ ...saved, list: kept.snapshot() }).catch(() => {})
-			});
+			const keep = () =>
+				void copy.write({ ...saved, list: kept.snapshot(), todos: keptTodos.snapshot() }).catch(() => {});
+			const kept: ShoppingList = new ShoppingList(api, { onchange: keep });
+			const keptTodos: TodoList = new TodoList(todoApi, { onchange: keep });
 			kept.restore(saved.list);
-			show({ kind: 'member', firstName: saved.firstName, initial: saved.initial }, kept);
-			return kept.signedOut();
+			keptTodos.restore(saved.todos);
+			show({ kind: 'member', firstName: saved.firstName, initial: saved.initial }, kept, keptTodos);
+			kept.signedOut();
+			return keptTodos.signedOut();
 		}
 		return show({ kind: 'sign-in' }, null);
 	}
 
 	const signedIn = account;
-	const list: ShoppingList = new ShoppingList(api, {
-		onchange: () => void keep().catch(() => {})
-	});
+	const changed = () => void keep().catch(() => {});
+	const list: ShoppingList = new ShoppingList(api, { onchange: changed });
+	const todos: TodoList = new TodoList(todoApi, { onchange: changed });
 	let names = { firstName: saved?.firstName ?? '', initial: saved?.initial ?? '' };
-	const keep = () => copy.write({ account: signedIn.id, ...names, list: list.snapshot() });
+	const keep = () => copy.write({ account: signedIn.id, ...names, list: list.snapshot(), todos: todos.snapshot() });
 
 	if (saved && saved.account === account.id) {
 		list.restore(saved.list);
-		show({ kind: 'member', ...names }, list);
+		// A copy saved before AB#120 has no To-dos: they come with the catch-up.
+		todos.restore(saved.todos);
+		show({ kind: 'member', ...names }, list, todos);
 		const checked = await check(auth, account, fetchMe);
 		if (checked.kind === 'refused') {
 			list.stop();
+			todos.stop();
 			await copy.clear();
 			return show(checked, null);
 		}
-		// Sign-in has run out: the list stays usable, keeping changes until it's done (screen G).
-		if (checked.kind === 'sign-in') return list.signedOut();
+		// Sign-in has run out: the lists stay usable, keeping changes until it's done (screen G).
+		if (checked.kind === 'sign-in') {
+			list.signedOut();
+			return todos.signedOut();
+		}
 		// A Member, or the backend can't be reached, which refresh finds and keeps trying.
-		return list.refresh();
+		await Promise.all([list.refresh(), todos.refresh()]);
+		return;
 	}
 
 	const checked = await check(auth, account, fetchMe);
@@ -104,7 +116,11 @@ export async function open({ auth, fetchMe, api, copy, show }: Opening): Promise
 	}
 	names = { firstName: checked.firstName, initial: checked.initial };
 	await keep().catch(() => {});
-	show(checked, list);
+	// The Shopping list is what's needed in a shop, so the To-dos don't hold it up: they come with a catch-up,
+	// which keeps trying if they can't be had yet.
+	todos.restore(undefined);
+	show(checked, list, todos);
+	await todos.refresh();
 }
 
 /** Asks the backend who's signed in. */

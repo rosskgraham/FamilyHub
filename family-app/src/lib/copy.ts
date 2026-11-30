@@ -1,7 +1,8 @@
-// The phone's copy of the Shopping list (AB#58), so the app opens and works with no signal, as in a shop, and
-// closing it loses nothing unsent. Kept in IndexedDB, in the browser's storage for the app's own address. It
-// belongs to one account: the app starts afresh when a different one signs in, and Sign out clears it.
+// The phone's copy of the Shopping list (AB#58) and To-dos (AB#120), so the app opens and works with no signal, as
+// in a shop, and closing it loses nothing unsent. Kept in IndexedDB, in the browser's storage for the app's own
+// address. It belongs to one account: the app starts afresh when a different one signs in, and Sign out clears it.
 import type { SavedList } from './shopping.svelte.ts';
+import type { SavedTodos } from './todos.svelte.ts';
 
 /** The copy, with who it belongs to. */
 export interface Copy {
@@ -10,6 +11,8 @@ export interface Copy {
 	firstName: string;
 	initial: string;
 	list: SavedList;
+	/** The To-dos (AB#120). Copies saved before have none. */
+	todos?: SavedTodos;
 }
 
 export interface CopyStore {
