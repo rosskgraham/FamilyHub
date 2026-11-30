@@ -218,6 +218,28 @@ describe('holding the handle before the item lifts (AB#140)', () => {
 		expect(after.defaultPrevented).toBe(true);
 	});
 
+	it('measures the 8 px from where the finger went down, so small steps add up and cancel the hold', () => {
+		fire(pointer('pointerdown', 300, 30));
+		for (let y = 31; y <= 30 + 3 * HOLD_SLOP; y++) fire(pointer('pointermove', 300, y));
+		vi.advanceTimersByTime(HOLD_MS * 2);
+		expect(lifted()).toBe(false);
+	});
+
+	it('keeps the row’s swipe from following the finger once lifted, but not during the hold', () => {
+		fire(pointer('pointerdown', 300, 30));
+		const during = pointer('pointermove', 303, 31);
+		fire(during);
+		expect(during.cancelBubble).toBe(false);
+		vi.advanceTimersByTime(HOLD_MS);
+		const after = pointer('pointermove', 340, 32);
+		fire(after);
+		expect(after.cancelBubble).toBe(true);
+		// Letting go still reaches the row, so its swipe finishes cleanly.
+		const up = pointer('pointerup', 340, 32);
+		fire(up);
+		expect(up.cancelBubble).toBe(false);
+	});
+
 	it('ignores a press that is not the main button', () => {
 		fire(pointer('pointerdown', 300, 30, 1, 2));
 		vi.advanceTimersByTime(HOLD_MS);

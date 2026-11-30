@@ -68,3 +68,20 @@ test('the item lifts only once the hold is over', async ({ page }) => {
 	await expect(row).toHaveAttribute('data-dragging', '');
 	await page.mouse.up();
 });
+
+test('a lifted item dragged mostly sideways is not swiped, and the drag still ends', async ({ page }) => {
+	const row = page.locator('li', { has: handle(page, 'Apples') });
+	const box = (await handle(page, 'Apples').boundingBox())!;
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.waitForTimeout(500);
+	await expect(row).toHaveAttribute('data-dragging', '');
+	for (let i = 1; i <= 10; i++) await page.mouse.move(x - i * 12, y + i);
+	await expect(row).not.toHaveAttribute('data-swiping', /.*/);
+	await page.mouse.up();
+	await expect(row).not.toHaveAttribute('data-dragging', /.*/);
+	expect(await names(page)).toEqual(['Apples', 'Bread', 'Cheese']);
+	expect(backend.shoppingSent).toEqual([]);
+});

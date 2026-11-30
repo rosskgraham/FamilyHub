@@ -120,7 +120,7 @@ export function draggable(ondrop: (to: number) => void) {
 		};
 
 		/** The handle is down, and not yet held long enough to lift: where, and the timer that lifts it. */
-		let holding: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+		let holding: { id: number; x: number; y: number; nowY: number; timer: ReturnType<typeof setTimeout> } | null = null;
 
 		const stopHolding = () => {
 			if (!holding) return;
@@ -130,7 +130,7 @@ export function draggable(ondrop: (to: number) => void) {
 
 		const lift = () => {
 			if (!holding) return;
-			const { id, y } = holding;
+			const { id, nowY: y } = holding;
 			holding = null;
 			const row = handle.closest<HTMLElement>('[data-drag-row]');
 			const list = row?.parentElement;
@@ -171,16 +171,24 @@ export function draggable(ondrop: (to: number) => void) {
 			if (event.button !== 0 || drag || holding) return;
 			if (!handle.closest('[data-drag-row]')?.parentElement) return;
 			// Nothing is stopped or captured yet: until the hold ends, this is part of the row, which can scroll or swipe.
-			holding = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(lift, HOLD_MS) };
+			holding = {
+				id: event.pointerId,
+				x: event.clientX,
+				y: event.clientY,
+				nowY: event.clientY,
+				timer: setTimeout(lift, HOLD_MS)
+			};
 		};
 
 		const move = (event: PointerEvent) => {
 			if (holding && event.pointerId === holding.id) {
 				if (Math.hypot(event.clientX - holding.x, event.clientY - holding.y) > HOLD_SLOP) stopHolding();
-				else holding.y = event.clientY;
+				else holding.nowY = event.clientY;
 				return;
 			}
 			if (!drag || event.pointerId !== drag.id) return;
+			// The row's own swipe mustn't follow the finger now: it would take the gesture and the drag would never end.
+			event.stopPropagation();
 			event.preventDefault();
 			drag.y = event.clientY;
 			position();
