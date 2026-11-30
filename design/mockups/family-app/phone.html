@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <!--
-  The family app on a phone (AB#10: #56 sign-in, #57 the list, #58 offline, #59 live updates). Each screen is drawn at
+  The family app on a phone (AB#10: #56 sign-in, #57 the list, #58 offline, #59 live updates; #120 To-dos). Each screen is drawn at
   390×844, a common Android size, in the Hub's Day theme (light) and Evening theme (dark) from app/src/lib/theme.ts,
   which the app follows from the phone's setting. Sample items only. Open this file in a browser.
 -->
@@ -148,6 +148,42 @@
 	.picker .opt.on { background: var(--soft); }
 	.picker .opt.addshop { color: var(--dim); border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px; }
 	.picker .field { flex: none; height: 50px; margin: 6px 4px 4px; }
+	/* To-dos (#120) */
+	.light { --late: #8A3B00; }
+	.dark { --late: #FFB98A; }
+	.groups { flex: 1; overflow: hidden; padding: 0 8px; }
+	.groups h4 { margin: 12px 12px 2px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+	.groups h4.late { color: var(--late); }
+	.todo { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 12px; border-radius: 14px; }
+	.todo .words { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+	.todo .words b { font-size: 19px; }
+	.rule { display: flex; align-items: center; gap: 5px; font-size: 14px; color: var(--dim); }
+	.rule svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+	.pill-late { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--warn-bg); color: var(--warn-fg); font-size: 13px; font-weight: 700; display: flex; align-items: center; }
+	.tabs { flex: none; height: 64px; display: flex; border-top: 1px solid var(--line); background: var(--card); }
+	.tabs span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--dim); }
+	.tabs span.on { color: var(--ink); font-weight: 700; }
+	.tabs i { width: 56px; height: 28px; border-radius: 14px; display: grid; place-items: center; }
+	.tabs span.on i { background: var(--soft); }
+	.tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	.sheet .head { display: flex; justify-content: space-between; align-items: center; }
+	.sheet .head h3 { margin: 0; }
+	.sheet .quiet { font-size: 16px; font-weight: 600; color: var(--dim); }
+	.sheet .row { min-height: 52px; padding: 6px 14px; border-radius: 14px; background: var(--soft); display: flex; align-items: center; gap: 12px; font-size: 16px; box-sizing: border-box; }
+	.sheet .row svg { width: 20px; height: 20px; fill: none; stroke: var(--dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+	.sheet .row .name { flex: 1; color: var(--dim); }
+	.sheet .row .value { font-weight: 700; text-align: right; }
+	.sheet .choice { min-height: 50px; padding: 6px 12px; border-radius: 14px; display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 17px; font-weight: 600; box-sizing: border-box; }
+	.sheet .choice.on { background: var(--soft); font-weight: 700; }
+	.sheet .choice .label { display: flex; align-items: center; gap: 14px; }
+	.dot { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--box); flex: none; }
+	.choice.on .dot { border: 7px solid var(--ink); }
+	.days { display: flex; gap: 5px; padding-left: 36px; }
+	.days span { width: 34px; height: 34px; box-sizing: border-box; border-radius: 17px; border: 2px solid var(--line); background: var(--card); color: var(--dim); font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+	.skip { height: 56px; border-radius: 16px; background: var(--ink); color: var(--on-ink); padding: 0 18px; display: flex; flex-direction: column; justify-content: center; font-size: 17px; font-weight: 700; }
+	.skip small { font-size: 13px; font-weight: 600; opacity: 0.8; }
+	.stop { height: 56px; border-radius: 16px; border: 2px solid var(--danger); color: var(--danger); padding: 0 18px; display: flex; align-items: center; font-size: 17px; font-weight: 700; box-sizing: border-box; }
+	.cancel { height: 48px; display: grid; place-items: center; font-size: 16px; font-weight: 600; color: var(--dim); }
 </style>
 </head>
 <body>
@@ -200,6 +236,31 @@
 		`<div class="top"><div><h1>Shopping</h1><div class="count">${count}</div><span class="shop ${shop ? 'picked' : ''}">${shop ?? 'Newest first'} ▾</span></div><div class="me" title="Signed in">R</div></div>`;
 	const rows = (texts, handles) =>
 		texts.map((t) => `<li><span class="box"></span><span class="text">${t}</span>${handles ? `<span class="handle">${grip}</span>` : ''}</li>`).join('');
+	const repeatIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>';
+	const calendarIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+	const tabs = (on) =>
+		'<div class="tabs">' +
+		'<span class="' + (on === 'shopping' ? 'on' : '') + '"><i><svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h11.2L21 7H6.2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg></i>Shopping</span>' +
+		'<span class="' + (on === 'todos' ? 'on' : '') + '"><i><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg></i>To-dos</span>' +
+		'</div>';
+	const todo = (text, rule, late) =>
+		'<div class="todo"><span class="box"></span><span class="words"><b>' + text + '</b>' +
+		(rule ? '<span class="rule">' + repeatIcon + rule + '</span>' : '') + '</span>' +
+		(late ? '<span class="pill-late">' + late + '</span>' : '') + '</div>';
+	const todoGroups = (groups) =>
+		'<div class="groups">' +
+		groups.map(([title, rows, late]) => '<h4 class="' + (late ? 'late' : '') + '">' + title + '</h4>' + rows.map((r) => todo(...r)).join('')).join('') +
+		'</div>';
+	const todosScreen = () =>
+		'<div class="top"><div><h1>To-dos</h1><div class="count">4 due</div></div><div class="me" title="Signed in">R</div></div>' +
+		todoGroups([
+			['Overdue', [['Renew the car insurance', '', '3 days late'], ['Enter meter readings', 'Every month on the 26th', '1 day late']], true],
+			['Today', [['Pay the window cleaner'], ['Put the bins out', 'Every week on Friday']]],
+			['No date', [['Fix the gate latch'], ['Return library books']]],
+			['Mon 30 Nov', [['Book the car’s MOT']]],
+			['Mon 7 Dec', [['Change the water filter', 'Every month on the first Monday']]]
+		]) +
+		'<div class="add"><div class="field">Add a To-do</div></div>' + tabs('todos');
 	const regulars = [
 		['Milk'], ['Eggs'], ['Bananas'], ['Cheddar'], ['Washing-up liquid'], ['Lunchbox snacks'], ['Wholemeal bread', 'done']
 	];
@@ -346,6 +407,52 @@
 				'<div class="menu"><p>Signed in as Ross</p><p class="unsent">2 changes haven\'t sent yet. Signing out loses them.</p><button class="btn primary wide">Sign out</button></div>'
 		}
 	];
+
+	screens.push(
+		{
+			id: 'O',
+			title: 'O · To-dos (#120)',
+			note: 'Shopping and To-dos are tabs at the bottom, where a thumb reaches them. Overdue, with how late; Today; No date; then each date coming up. A repeating To-do shows once, at its current date, with the repeat icon and its rule in words. "4 due" counts overdue and today. Tap the box to tick: a repeating one shows done for 10 minutes, then at its next date. Tap the words to change it, in the sheet from P.',
+			body: todosScreen
+		},
+		{
+			id: 'P',
+			title: 'P · Adding a To-do, with a date and a repeat (#120)',
+			note: 'Add a To-do opens a sheet: the text, then Date, from the phone\'s own date picker (× takes it off), and Repeat (Q). A repeat needs a date, so picking one fills in today if there\'s none. Tapping a To-do\'s words opens the same sheet to change it, with Save.',
+			body: () =>
+				todosScreen() +
+				'<div class="shade"></div><div class="sheet"><div class="head"><h3>New To-do</h3><span class="quiet">Cancel</span></div>' +
+				'<div class="field typing">Change the water filter</div>' +
+				'<div class="row">' + calendarIcon + '<span class="name">Date</span><span class="value">Mon 7 Dec</span><span class="quiet">×</span></div>' +
+				'<div class="row">' + repeatIcon + '<span class="name">Repeat</span><span class="value">Every month on<br>the first Monday</span><span class="quiet">›</span></div>' +
+				'<button class="btn primary wide">Add</button></div>'
+		},
+		{
+			id: 'Q',
+			title: 'Q · Picking a repeat (#120)',
+			note: 'The presets, worded from the date: for Mon 7 Dec, "Every month on the first Monday". The day buttons make a weekly repeat on other days, or several. In a month\'s last week, "the last Monday" is offered too. Back or Done goes back to P.',
+			body: () =>
+				todosScreen() +
+				'<div class="shade"></div><div class="sheet"><div class="head"><div><h3>Repeat</h3><span class="small">From Mon 7 Dec</span></div><span class="quiet">Back</span></div>' +
+				['Doesn’t repeat', 'Every day', 'Every week on Monday', 'Every 2 weeks on Monday', 'Every month on the 7th', 'Every month on the first Monday', 'Every year on 7 December']
+					.map((label) =>
+						'<div class="choice ' + (label.includes('first') ? 'on' : '') + '"><span class="label"><span class="dot"></span>' + label + '</span>' +
+						(label.startsWith('Every week') ? '<span class="days">' + [...'MTWTFSS'].map((d) => '<span>' + d + '</span>').join('') + '</span>' : '') +
+						'</div>'
+					)
+					.join('') +
+				'<button class="btn primary wide">Done</button></div>'
+		},
+		{
+			id: 'R',
+			title: 'R · Swiping a repeating To-do (#120)',
+			note: 'A one-off swipes away with Undo, as a Shopping item does. A repeating one slides back, and a sheet asks Skip this one, with the date it moves to, or Stop repeating. Cancel leaves it as it was.',
+			body: () =>
+				todosScreen() +
+				'<div class="shade"></div><div class="sheet"><h3>Put the bins out</h3><span class="rule">' + repeatIcon + 'Every week on Friday</span>' +
+				'<div class="skip">Skip this one<small>Next: Fri 4 Dec</small></div><div class="stop">Stop repeating</div><div class="cancel">Cancel</div></div>'
+		}
+	);
 
 	document.getElementById('screens').innerHTML = screens
 		.map(
