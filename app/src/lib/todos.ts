@@ -1,6 +1,6 @@
 // To-dos: the Household's one-off and repeating jobs, from a Google Tasks list. Repeats are set up on phones; the Hub
 // only sees each To-do once Google lists it, with its due date but not its time.
-import type { Change, Item, ListStatus } from './task-list.ts';
+import type { Change, Item, ListStatus } from './lists.ts';
 import { addDays, formatDayMonth, formatWeekday, type DayKey } from './time.ts';
 
 /** What adding a To-do at the Hub takes. Only one-off To-dos can be added there. */

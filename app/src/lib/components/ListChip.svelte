@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ListStatus } from '#lib/task-list.ts';
+	import type { ListStatus } from '#lib/lists.ts';
 
 	let { status, label }: { status: ListStatus; /** What to say when all is well, such as "3 due". */ label: string } =
 		$props();

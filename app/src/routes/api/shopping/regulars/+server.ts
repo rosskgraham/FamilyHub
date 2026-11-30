@@ -5,7 +5,7 @@ import { meals } from '#lib/server/meals/index.ts';
 import { now } from '#lib/server/now.ts';
 import { shopping } from '#lib/server/shopping/index.ts';
 import { suggestions } from '#lib/server/shopping/planned.ts';
-import { MAX_TEXT } from '#lib/server/tasks/route.ts';
+import { MAX_TEXT } from '#lib/server/lists/route.ts';
 import type { RequestHandler } from './$types';
 
 type RegularsChange = { action: 'add'; names: string[] } | { action: 'dont_suggest'; name: string };

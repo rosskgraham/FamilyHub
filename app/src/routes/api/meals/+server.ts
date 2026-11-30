@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { MOST_INGREDIENTS, type MealChange } from '#lib/meals.ts';
 import { meals } from '#lib/server/meals/index.ts';
-import { MAX_TEXT } from '#lib/server/tasks/route.ts';
+import { MAX_TEXT } from '#lib/server/lists/route.ts';
 import type { RequestHandler } from './$types';
 
 const trimmed = (text: unknown) => (typeof text === 'string' ? text.trim().slice(0, MAX_TEXT) : '');
