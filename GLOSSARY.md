@@ -140,8 +140,12 @@ _Avoid_: Store, supermarket
 The order a Shop's aisles bring Shopping items up in, as the Shop has learned it, by item name, so it carries over from one trip to the next.
 _Avoid_: Sort order, aisle order, layout
 
+**Quick Add**:
+The panel at the wall's Shopping list, opened by its Quick Add button beside Add item, that offers things to add in a few taps: first the ingredients of the Plan's Meals not already on the list, under For planned meals, then the Regulars. Tick what's needed and add them in one go.
+_Avoid_: Regulars panel
+
 **Regulars**:
-The Shopping items the Household buys most often and most recently, offered to add in a few taps instead of typed. Worked out from the last 12 weeks of what was ticked off, leaving out what's already on the list. Anyone can mark one Don't suggest, which holds until that item is added again. At the wall, the Regulars panel offers the ingredients of the Plan's Meals first, under For planned meals; there, and for the Regulars, an item ticked off in the last 10 minutes counts as on the list too, so something just bought isn't offered again.
+The Shopping items the Household buys most often and most recently, offered to add in a few taps instead of typed. Worked out from the last 12 weeks of what was ticked off, leaving out what's already on the list. Anyone can mark one Don't suggest, which holds until that item is added again. At the wall, the Quick Add panel offers the ingredients of the Plan's Meals first, under For planned meals; there, and for the Regulars, an item ticked off in the last 10 minutes counts as on the list too, so something just bought isn't offered again.
 _Avoid_: Favourites, recent items, staples, usuals
 
 **On the list**:
