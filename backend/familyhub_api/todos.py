@@ -164,10 +164,6 @@ class TodosStore(Protocol):
     def partition(self, list_id: str) -> TodosPartition: ...
 
 
-class NoDueDate(Exception):
-    """An edit would leave a repeating To-do without a due date."""
-
-
 def apply_to_todo(todo: Todo | None, operation: TodoOperation, seq: int, now: datetime) -> Todo | None:
     """The To-do's new state at sequence number seq, or None if the operation changes nothing."""
     if isinstance(operation, AddTodo):
@@ -228,7 +224,8 @@ def _edited(todo: Todo, operation: EditTodo, seq: int, today: date) -> Todo | No
     due = operation.due if "due" in sent else todo.due
     repeat = operation.repeat if "repeat" in sent else todo.repeat
     if repeat is not None and due is None:
-        # Refused before it's applied (NoDueDate); this keeps a race from making one.
+        # A repeating To-do keeps its due date: an edit that would leave it without one changes nothing,
+        # rather than being refused, as what's stored decides it (Ross, 30 Nov 2026).
         return None
     if (text, due, repeat) == (todo.text, todo.due, todo.repeat):
         return None
@@ -271,12 +268,9 @@ class Todos:
     def apply(
         self, operations: Sequence[TodoOperation], by: str, changes: list[int] | None = None
     ) -> list[Applied]:
-        """Applies the operations in order. by is who sent them: a Member's id, or hub. Before any is applied,
-        an edit that would leave a repeating To-do without a due date raises NoDueDate, so a bad batch changes
-        nothing. The sequence number of each operation that changed something in this call is added to
-        changes as soon as it's saved."""
+        """Applies the operations in order. by is who sent them: a Member's id, or hub. The sequence number of
+        each operation that changed something in this call is added to changes as soon as it's saved."""
         partition = self._store.partition(TODOS)
-        _check_repeats_keep_due_dates(partition, operations)
         results = []
         for operation in operations:
             applied, fresh = self._apply_one(partition, operation, by)
@@ -338,47 +332,6 @@ class Todos:
             ),
             seq=seq,
         )
-
-
-def _check_repeats_keep_due_dates(partition: TodosPartition, operations: Sequence[TodoOperation]) -> None:
-    """Raises NoDueDate if an edit, not sent before, would leave a repeating To-do without a due date, going
-    through the batch in order from what's stored."""
-    edits = {
-        operation.todo_id
-        for operation in operations
-        if isinstance(operation, EditTodo) and {"due", "repeat"} & operation.model_fields_set
-    }
-    # Each To-do's due date and repeat so far, "removed", or "never added".
-    known: dict[UUID, tuple[str | None, str | None] | Literal["removed", "never added"]] = {}
-    # Only the To-dos whose date or repeat an edit changes need reading.
-    for operation in (op for op in operations if op.todo_id in edits):
-        if partition.read(_operation_key(operation.id)) is not None:
-            continue
-        todo_id = operation.todo_id
-        if todo_id not in known:
-            stored = partition.read(_todo_key(todo_id))
-            known[todo_id] = (
-                "never added"
-                if stored is None
-                else "removed"
-                if stored["removed"]
-                else (stored["due"], stored.get("repeat"))
-            )
-        state = known[todo_id]
-        match operation:
-            case AddTodo() if state == "never added":
-                known[todo_id] = (operation.due, operation.repeat)
-            case RemoveTodo() if isinstance(state, tuple):
-                known[todo_id] = "removed"
-            case StopRepeating() if isinstance(state, tuple) and state[1] is not None:
-                known[todo_id] = "removed"
-            case EditTodo() if isinstance(state, tuple):
-                sent = operation.model_fields_set
-                due = operation.due if "due" in sent else state[0]
-                repeat = operation.repeat if "repeat" in sent else state[1]
-                if repeat is not None and due is None:
-                    raise NoDueDate(todo_id)
-                known[todo_id] = (due, repeat)
 
 
 # Documents in the todos partition: one counter, a To-do per To-do, and the log of operations.

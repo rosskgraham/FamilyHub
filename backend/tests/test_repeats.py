@@ -132,47 +132,37 @@ def test_a_repeat_without_a_due_date_is_refused(client: TestClient, store: FakeS
     assert store.todos.log() == []
 
 
-def test_adding_a_repeat_to_a_todo_with_no_due_date_is_refused_and_nothing_in_the_batch_is_applied(
+def test_adding_a_repeat_to_a_todo_with_no_due_date_changes_nothing_and_the_rest_of_the_batch_applies(
     client: TestClient,
-    store: FakeStore,
 ) -> None:
+    # Ross's decision (30 Nov 2026): what's stored decides it, so it isn't a 422, which would refuse a batch
+    # queued offline on every retry.
     shed = add_todo("Shed")
     sent(client, shed)
+    bins = add_todo("Bins")
 
-    response = send(client, add_todo("Bins"), edit_todo(shed["todo_id"], repeat="FREQ=DAILY"))
+    results = sent(client, edit_todo(shed["todo_id"], repeat="FREQ=DAILY"), bins)
 
-    assert response.status_code == 422
-    assert len(store.todos.log()) == 1
+    assert [r["changed"] for r in results] == [False, True]
+    assert [(t["text"], t["repeat"]) for t in todos(client)["todos"]] == [("Shed", None), ("Bins", None)]
     # Given a date in the same batch, it's fine.
     sent(
         client, edit_todo(shed["todo_id"], due="2026-11-30"), edit_todo(shed["todo_id"], repeat="FREQ=DAILY")
     )
-    assert the_todo(client)["repeat"] == "FREQ=DAILY"
+    assert todos(client)["todos"][-1]["repeat"] == "FREQ=DAILY"
 
 
-def test_taking_the_due_date_off_a_repeating_todo_is_refused(
-    client: TestClient,
-    store: FakeStore,
-) -> None:
+def test_taking_the_due_date_off_a_repeating_todo_changes_nothing(client: TestClient) -> None:
     bins = repeating("Bins", "2026-11-30", "FREQ=DAILY")
     sent(client, bins)
 
-    assert send(client, edit_todo(bins["todo_id"], due=None)).status_code == 422
+    [result] = sent(client, edit_todo(bins["todo_id"], due=None))
+
+    assert result["changed"] is False
+    assert (the_todo(client)["due"], the_todo(client)["repeat"]) == ("2026-11-30", "FREQ=DAILY")
     # Ending the repeat in the same edit is fine.
     sent(client, edit_todo(bins["todo_id"], due=None, repeat=None))
     assert (the_todo(client)["due"], the_todo(client)["repeat"]) == (None, None)
-
-
-def test_an_operation_sent_again_is_never_refused_for_what_changed_since(
-    client: TestClient,
-) -> None:
-    shed = add_todo("Shed", "2026-11-30")
-    sent(client, shed)
-    edit = edit_todo(shed["todo_id"], repeat="FREQ=DAILY")
-    first = sent(client, edit)
-    sent(client, edit_todo(shed["todo_id"], due=None, repeat=None))
-
-    assert sent(client, edit) == first
 
 
 # Ticking off, and the next date.
