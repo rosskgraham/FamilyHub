@@ -200,6 +200,61 @@ describe('the backend’s To-dos', () => {
 		]);
 	});
 
+	it('sends an add with its repeat, and an edit with only what changed (AB#122)', async () => {
+		const { backend, request } = fakeBackend([bins]);
+		const feed = feedFor(request);
+		await feed.apply({ action: 'add', text: 'Descale the kettle', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' });
+		await feed.apply({ action: 'edit', id: bins.id, text: 'Bins out' });
+		expect(backend.posts).toEqual([
+			[
+				{
+					id: expect.any(String),
+					type: 'add_todo',
+					todo_id: expect.any(String),
+					text: 'Descale the kettle',
+					due: '2026-12-07',
+					repeat: 'FREQ=MONTHLY;BYDAY=1MO'
+				}
+			],
+			[{ id: expect.any(String), type: 'edit_todo', todo_id: bins.id, text: 'Bins out' }]
+		]);
+		const { items } = await feed.load();
+		expect(items.map((t) => [t.text, t.due, t.repeatWords])).toEqual([
+			['Bins out', TODAY, 'Every week on Friday'],
+			['Descale the kettle', '2026-12-07', 'Every month on the first Monday']
+		]);
+	});
+
+	it('keeps an add and edits on disk while the backend can’t be reached, shows them at once, counts them, and sends them when it’s back', async () => {
+		const { backend, request } = fakeBackend([bins, latch]);
+		const feed = feedFor(request);
+		await feed.load();
+
+		backend.down = new TypeError('fetch failed');
+		const add = { action: 'add', text: 'Descale the kettle', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' } as const;
+		expect(await feed.apply(add)).toBe(202);
+		expect(await feed.apply({ action: 'edit', id: bins.id, due: '2026-12-02', repeat: 'FREQ=WEEKLY;BYDAY=WE' })).toBe(202);
+		// A repeat for the gate latch, which has no date, would leave a repeat with no date: it changes nothing.
+		expect(await feed.apply({ action: 'edit', id: latch.id, repeat: 'FREQ=DAILY' })).toBe(202);
+		const offline = await feed.load();
+		expect(offline.items.map((t) => [t.text, t.due, t.repeatWords])).toEqual([
+			['Put the bins out', '2026-12-02', 'Every week on Wednesday'],
+			['Descale the kettle', '2026-12-07', 'Every month on the first Monday'],
+			['Fix the gate latch', null, null]
+		]);
+		expect(offline.status).toMatchObject({ kind: 'stale', reason: 'offline', waiting: 3 });
+
+		backend.down = null;
+		time += 60_000;
+		await vi.waitFor(async () => expect((await feed.load()).status).toMatchObject({ kind: 'live' }));
+		expect(types(backend.posts).at(-1)).toEqual(['add_todo', 'edit_todo', 'edit_todo']);
+		expect((await feed.load()).items.map((t) => [t.text, t.due])).toEqual([
+			['Put the bins out', '2026-12-02'],
+			['Descale the kettle', '2026-12-07'],
+			['Fix the gate latch', null]
+		]);
+	});
+
 	it('shows the last To-dos it had from disk when it restarts without the backend', async () => {
 		const { backend, request } = fakeBackend([bins]);
 		await feedFor(request).load();

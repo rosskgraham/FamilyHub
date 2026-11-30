@@ -97,6 +97,26 @@ describe('toOperation', () => {
 			{ type: 'add_todo', text: 'Fix the gate latch' }
 		],
 		[
+			{ action: 'add', text: 'Descale the kettle', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' },
+			{ type: 'add_todo', text: 'Descale the kettle', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }
+		],
+		[
+			{ action: 'add', text: 'Fix the gate latch', due: null, repeat: null },
+			{ type: 'add_todo', text: 'Fix the gate latch' }
+		],
+		[
+			{ action: 'edit', id: 't1', text: 'Change the water filter' },
+			{ type: 'edit_todo', todo_id: 't1', text: 'Change the water filter' }
+		],
+		[
+			{ action: 'edit', id: 't1', due: null, repeat: null },
+			{ type: 'edit_todo', todo_id: 't1', due: null, repeat: null }
+		],
+		[
+			{ action: 'edit', id: 't1', due: '2026-12-09', repeat: 'FREQ=WEEKLY;BYDAY=WE' },
+			{ type: 'edit_todo', todo_id: 't1', due: '2026-12-09', repeat: 'FREQ=WEEKLY;BYDAY=WE' }
+		],
+		[
 			{ action: 'tick', id: 't1', tickedOff: true },
 			{ type: 'tick', todo_id: 't1' }
 		],
@@ -151,6 +171,53 @@ describe('withOperations', () => {
 		expect(replay([], [{ type: 'add_todo', todo_id: 'n1', text: 'Book the MOT', due: '2026-11-30' }])).toMatchObject([
 			{ id: 'n1', text: 'Book the MOT', due: '2026-11-30', repeat: null, ticked_off: false }
 		]);
+	});
+
+	it('adds a repeating To-do with its repeat', () => {
+		const added = replay(
+			[],
+			[{ type: 'add_todo', todo_id: 'n1', text: 'Descale the kettle', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }]
+		);
+		expect(added).toMatchObject([{ id: 'n1', due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }]);
+	});
+
+	it('edits only what an edit sends: a null takes the date or repeat off', () => {
+		expect(replay([bins], [{ type: 'edit_todo', todo_id: bins.id, text: 'Bins out' }])[0]).toMatchObject({
+			text: 'Bins out',
+			due: TODAY,
+			repeat: 'FREQ=WEEKLY;BYDAY=FR'
+		});
+		expect(replay([bins], [{ type: 'edit_todo', todo_id: bins.id, repeat: null }])[0]).toMatchObject({
+			due: TODAY,
+			repeat: null
+		});
+		expect(replay([bins], [{ type: 'edit_todo', todo_id: bins.id, due: null, repeat: null }])[0]).toMatchObject({
+			due: null,
+			repeat: null
+		});
+		const latch = todo('Fix the gate latch');
+		expect(
+			replay([latch], [{ type: 'edit_todo', todo_id: latch.id, due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' }])[0]
+		).toMatchObject({ due: '2026-12-07', repeat: 'FREQ=MONTHLY;BYDAY=1MO' });
+	});
+
+	it('changes nothing for an edit that would leave a repeat with no date, as at the backend', () => {
+		expect(replay([bins], [{ type: 'edit_todo', todo_id: bins.id, text: 'Bins out', due: null }])).toEqual([bins]);
+		const latch = todo('Fix the gate latch');
+		expect(replay([latch], [{ type: 'edit_todo', todo_id: latch.id, repeat: 'FREQ=DAILY' }])).toEqual([latch]);
+	});
+
+	it('takes back a repeating To-do’s occurrence just done when its date or repeat is edited, as at the backend', () => {
+		const done = { ...bins, due: '2026-12-04', done_occurrence: TODAY, done_at: at };
+		expect(replay([done], [{ type: 'edit_todo', todo_id: bins.id, due: '2026-12-09' }])[0]).toMatchObject({
+			due: '2026-12-09',
+			repeat: 'FREQ=WEEKLY;BYDAY=FR',
+			done_occurrence: null,
+			done_at: null
+		});
+		expect(replay([done], [{ type: 'edit_todo', todo_id: bins.id, text: 'Bins out' }])[0]).toMatchObject({
+			done_occurrence: TODAY
+		});
 	});
 
 	it('ticks off a one-off now, and unticks it', () => {
