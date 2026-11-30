@@ -160,7 +160,7 @@ export class FakeTodos implements TodoApi {
 	}
 
 	/** A change made somewhere else: the Hub or another phone. */
-	elsewhere(op: Omit<TodoOperation, 'id'>): void {
+	elsewhere(op: TodoOperation extends infer T ? (T extends unknown ? Omit<T, 'id'> : never) : never): void {
 		this.apply({ id: crypto.randomUUID(), ...op } as TodoOperation);
 	}
 }

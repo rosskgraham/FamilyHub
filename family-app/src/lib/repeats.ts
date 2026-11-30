@@ -52,7 +52,8 @@ function iso(date: Date): string {
 }
 
 /** The phone's date now, as YYYY-MM-DD. */
-export function todayOf(now: Date = new Date()): string {
+export function todayOf(time: number = Date.now()): string {
+	const now = new Date(time);
 	const pad = (n: number) => String(n).padStart(2, '0');
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
@@ -120,11 +121,12 @@ export function parseRepeat(repeat: string): Rule | null {
 	switch (fields.get('FREQ')) {
 		case 'DAILY':
 			return interval === 1 ? { kind: 'daily' } : null;
-		case 'WEEKLY':
+		case 'WEEKLY': {
 			if (!days.length || days.length !== byDay.length) return null;
 			const ordered = WEEKDAYS.filter((day) => days.includes(day));
 			if (interval === 1) return { kind: 'weekly', days: ordered };
 			return interval === 2 ? { kind: 'fortnightly', days: ordered } : null;
+		}
 		case 'MONTHLY': {
 			if (interval !== 1) return null;
 			const date = Number(fields.get('BYMONTHDAY'));

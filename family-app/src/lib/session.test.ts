@@ -334,6 +334,8 @@ describe('the To-dos, beside the Shopping list (AB#120)', () => {
 						repeat: null,
 						tickedOff: false,
 						tickedOffAt: null,
+						doneOccurrence: null,
+						doneAt: null,
 						seq: 1
 					}
 				},

@@ -106,7 +106,7 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 	#gone = new SvelteSet<string>();
 
 	/** The phone's date, which moves on with the list's clock. */
-	readonly today: string = $derived(todayOf(new Date(this.now)));
+	readonly today: string = $derived(todayOf(this.now));
 	readonly #todos: ShownTodo[] = $derived.by(() => this.#view());
 	/** Overdue, Today, No date, then each date coming up (board A). Empty groups aren't shown. */
 	readonly groups: TodoGroup[] = $derived.by(() => this.#group());
@@ -266,13 +266,17 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 						};
 					}
 					break;
-				case 'edit_todo':
+				case 'edit_todo': {
 					if (!todo) break;
+					const due = op.due !== undefined ? op.due : todo.due;
+					const repeat = op.repeat !== undefined ? op.repeat : todo.repeat;
+					// An edit that would leave a repeat with no date changes nothing, as at the backend (Ross, AB#119).
+					if (repeat && !due) break;
 					if (op.text !== undefined) todo.text = op.text;
-					if (op.due !== undefined) todo.due = op.due;
-					if (op.repeat !== undefined) todo.repeat = op.repeat;
+					Object.assign(todo, { due, repeat });
 					Object.assign(todo, { doneOccurrence: null, doneAt: null });
 					break;
+				}
 				case 'tick': {
 					const ticked = current(todo, op.occurrence);
 					if (!ticked) break;
@@ -306,7 +310,7 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 	}
 
 	#view(): ShownTodo[] {
-		const unsent = new Set(this.queue.map(({ op }) => op.todo_id));
+		const unsent = this.queue.map(({ op }) => op.todo_id);
 		return Object.values(this.#replayed())
 			.flatMap((todo) => {
 				const shownFor = (at: number | null) => (at ?? 0) > this.now - TICKED_OFF_SHOWN_FOR;
@@ -324,30 +328,40 @@ export class TodoList extends Synced<TodoOperation, TodoChanges> {
 				repeatWords: todo.repeat && todo.due ? describeRepeat(todo.repeat, todo.due) : null,
 				tickedOff: todo.tickedOff,
 				late: !todo.tickedOff && todo.due && todo.due < this.today ? lateBy(todo.due, this.today) : null,
-				waiting: unsent.has(todo.id)
+				waiting: unsent.includes(todo.id)
 			}));
 	}
 
 	#group(): TodoGroup[] {
 		const today = this.today;
-		const groups = new Map<string, TodoGroup>();
+		// By date, those with none first, then by their words.
 		const sorted = this.#todos.toSorted(
 			(a, b) => (a.due ?? '').localeCompare(b.due ?? '') || a.text.localeCompare(b.text, 'en-GB')
 		);
-		const into = (key: string, title: string, todo: ShownTodo, overdue = false) => {
-			if (!groups.has(key)) groups.set(key, { title, overdue, todos: [] });
-			groups.get(key)!.todos.push(todo);
-		};
-		for (const todo of sorted) {
-			if (todo.due === null) into('none', 'No date', todo);
-			else if (todo.due < today) into('overdue', 'Overdue', todo, true);
-			else if (todo.due === today) into('today', 'Today', todo);
-		}
-		for (const todo of sorted) {
-			if (todo.due !== null && todo.due > today) into(todo.due, dayTitle(todo.due), todo);
-		}
-		return ['overdue', 'today', 'none', ...[...groups.keys()].filter((key) => /^\d/.test(key))]
-			.map((key) => groups.get(key))
-			.filter((group): group is TodoGroup => !!group);
+		const group = (title: string, todos: ShownTodo[], overdue = false): TodoGroup[] =>
+			todos.length ? [{ title, overdue, todos }] : [];
+		const coming = sorted.filter((todo) => todo.due !== null && todo.due > today);
+		const dates = coming.map((todo) => todo.due!).filter((date, i, all) => all.indexOf(date) === i);
+		return [
+			...group(
+				'Overdue',
+				sorted.filter((todo) => todo.due !== null && todo.due < today),
+				true
+			),
+			...group(
+				'Today',
+				sorted.filter((todo) => todo.due === today)
+			),
+			...group(
+				'No date',
+				sorted.filter((todo) => todo.due === null)
+			),
+			...dates.flatMap((date) =>
+				group(
+					dayTitle(date),
+					coming.filter((todo) => todo.due === date)
+				)
+			)
+		];
 	}
 }

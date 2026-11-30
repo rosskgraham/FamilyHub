@@ -28,9 +28,10 @@ export function removes(dx: number, width: number, speed: number): boolean {
 /**
  * Makes a row swipeable: the element marked [data-slide] inside it follows the finger, and the row gets
  * data-swiping while it moves, for the band behind to show. A click straight after a swipe is swallowed, so it
- * doesn't tick or edit the item.
+ * doesn't tick or edit the item. onremove is given a way to slide the row back, for a swipe that asks first, as on a
+ * repeating To-do (AB#120).
  */
-export function swipeable(onremove: () => void) {
+export function swipeable(onremove: (back: () => void) => void) {
 	return (row: HTMLElement) => {
 		const slide = row.querySelector<HTMLElement>('[data-slide]') ?? row;
 		let start: { x: number; y: number; id: number } | null = null;
@@ -42,6 +43,11 @@ export function swipeable(onremove: () => void) {
 		const place = (dx: number, animate: boolean) => {
 			slide.style.transition = animate ? `transform ${SLIDE_MS}ms ease-out` : '';
 			slide.style.transform = dx ? `translateX(${dx}px)` : '';
+		};
+
+		const slideBack = () => {
+			place(0, true);
+			setTimeout(() => delete row.dataset.swiping, SLIDE_MS);
 		};
 
 		const down = (event: PointerEvent) => {
@@ -80,10 +86,9 @@ export function swipeable(onremove: () => void) {
 			const speed = elapsed > 0 ? (event.clientX - first.x) / elapsed : 0;
 			if (removes(dx, row.clientWidth, speed)) {
 				place(Math.sign(dx) * row.clientWidth, true);
-				setTimeout(onremove, SLIDE_MS);
+				setTimeout(() => onremove(slideBack), SLIDE_MS);
 			} else {
-				place(0, true);
-				setTimeout(() => delete row.dataset.swiping, SLIDE_MS);
+				slideBack();
 			}
 		};
 

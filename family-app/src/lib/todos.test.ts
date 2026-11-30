@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeTodos, ids } from './fakes.ts';
 import { Live, type LiveSocket } from './live.ts';
 import { SignedOut, TICKED_OFF_SHOWN_FOR, UNDO_FOR } from './synced.svelte.ts';
-import { TodoList, type TodoOperation } from './todos.svelte.ts';
+import { TodoList } from './todos.svelte.ts';
 
 // Friday 27 November 2026, mid-morning, on the phone's own clock.
 const NOW = new Date(2026, 10, 27, 10, 0);
@@ -24,9 +24,7 @@ type Seed = { text: string; due?: string; repeat?: string };
 
 async function setUp(...start: Seed[]) {
 	const backend = new FakeTodos();
-	start.forEach((seed, n) =>
-		backend.elsewhere({ type: 'add_todo', todo_id: `t${n + 1}`, ...seed } as Omit<TodoOperation, 'id'>)
-	);
+	start.forEach((seed, n) => backend.elsewhere({ type: 'add_todo', todo_id: `t${n + 1}`, ...seed }));
 	const onchange = vi.fn();
 	const list = new TodoList(backend, { onchange, newId: ids() });
 	await list.load();
@@ -168,6 +166,32 @@ describe('adding and editing', () => {
 
 		expect(backend.sent.flat()).toEqual([{ id: 'id-1', type: 'edit_todo', todo_id: 't1', repeat: null }]);
 		expect(shown(list)).toEqual([['Today', ['Put the bins out']]]);
+	});
+
+	it('shows an edit that would leave a repeat with no date changing nothing, as the backend does', async () => {
+		const backend = new FakeTodos();
+		const list = new TodoList(backend, { newId: ids() });
+		list.restore({
+			seq: 1,
+			known: {
+				t1: {
+					id: 't1',
+					text: 'Put the bins out',
+					due: '2026-11-27',
+					repeat: 'FREQ=WEEKLY;BYDAY=FR',
+					tickedOff: false,
+					tickedOffAt: null,
+					doneOccurrence: null,
+					doneAt: null,
+					seq: 1
+				}
+			},
+			queue: [{ op: { id: 'op-1', type: 'edit_todo', todo_id: 't1', due: null }, at: Date.now() }],
+			gone: []
+		});
+
+		expect(shown(list)).toEqual([['Today', ['Put the bins out · Every week on Friday']]]);
+		list.stop();
 	});
 });
 
@@ -380,11 +404,7 @@ describe('with no signal, and changes made elsewhere', () => {
 		live.start();
 		await settle();
 		sockets[0]!.onopen?.();
-
-		backend.elsewhere({ type: 'add_todo', todo_id: 'hub-1', text: 'Return library books' } as Omit<
-			TodoOperation,
-			'id'
-		>);
+		backend.elsewhere({ type: 'add_todo', todo_id: 'hub-1', text: 'Return library books' });
 		sockets[0]!.onmessage?.({ data: JSON.stringify({ list: 'todos', seq: backend.seq }) });
 		await settle();
 

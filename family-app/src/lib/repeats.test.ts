@@ -13,8 +13,8 @@ import {
 
 describe('dates', () => {
 	it("today is the phone's own date, not UTC's", () => {
-		expect(todayOf(new Date(2026, 10, 27, 0, 30))).toBe('2026-11-27');
-		expect(todayOf(new Date(2026, 10, 27, 23, 59))).toBe('2026-11-27');
+		expect(todayOf(new Date(2026, 10, 27, 0, 30).getTime())).toBe('2026-11-27');
+		expect(todayOf(new Date(2026, 10, 27, 23, 59).getTime())).toBe('2026-11-27');
 	});
 
 	it('adds days across months and years', () => {
