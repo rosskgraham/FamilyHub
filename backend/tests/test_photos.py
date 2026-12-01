@@ -72,7 +72,9 @@ class FakeBlobService:
         self.deleted: list[str] = []
         self.keys_asked: list[tuple[datetime, datetime]] = []
 
-    def get_user_delegation_key(self, key_start_time: datetime, key_expiry_time: datetime) -> UserDelegationKey:
+    def get_user_delegation_key(
+        self, key_start_time: datetime, key_expiry_time: datetime
+    ) -> UserDelegationKey:
         self.keys_asked.append((key_start_time, key_expiry_time))
         key = UserDelegationKey()
         key.signed_oid = "66666666-6666-6666-6666-666666666666"
@@ -119,9 +121,7 @@ def client(store: FakeStore, live: FakeLive, clock: Clock, blobs: AzurePhotoBlob
     checker = TokenChecker(SETTINGS, signing_key_for=lambda _token: TENANT_KEY.public_key())
     accounts = FakeAccounts({MEMBER_OID: "ross"})
     return TestClient(
-        create_app(
-            checker=checker, accounts=accounts, store=store, live=live, clock=clock, photo_blobs=blobs
-        )
+        create_app(checker=checker, accounts=accounts, store=store, live=live, clock=clock, photo_blobs=blobs)
     )
 
 
@@ -200,14 +200,18 @@ def added(client: TestClient, service: FakeBlobService, sha256: str | None = Non
 
 def sas(url: str) -> tuple[str, dict[str, str]]:
     parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}", {k: v[0] for k, v in parse_qs(parsed.query).items()}
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}", {
+        k: v[0] for k, v in parse_qs(parsed.query).items()
+    }
 
 
 def sas_time(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def test_an_upload_request_answers_a_create_only_sas_on_that_one_blob_for_15_minutes(client: TestClient) -> None:
+def test_an_upload_request_answers_a_create_only_sas_on_that_one_blob_for_15_minutes(
+    client: TestClient,
+) -> None:
     photo_id = str(uuid4())
 
     response = ask_upload(client, photo_id)
@@ -218,7 +222,7 @@ def test_an_upload_request_answers_a_create_only_sas_on_that_one_blob_for_15_min
     assert body["restored"] is False
     where, query = sas(body["url"])
     assert where == f"{ACCOUNT_URL}/photos/{photo_id}.jpg"
-    # Create only, on a blob (sr=b), over HTTPS, signed with a user delegation key (skoid), not an account key.
+    # Create only, on a blob (sr=b), over HTTPS, signed with a user delegation key (skoid).
     assert query["sp"] == "c"
     assert query["sr"] == "b"
     assert query["spr"] == "https"
@@ -236,7 +240,9 @@ def test_photos_need_sign_in(client: TestClient, bearer: str | None) -> None:
     assert client.get("/photos", headers=auth).status_code == 401
 
 
-def test_the_hub_can_ask_to_upload_add_delete_restore_and_read(client: TestClient, service: FakeBlobService) -> None:
+def test_the_hub_can_ask_to_upload_add_delete_restore_and_read(
+    client: TestClient, service: FakeBlobService
+) -> None:
     hub = hub_token()
     photo_id = str(uuid4())
     assert ask_upload(client, photo_id, bearer=hub).status_code == 200
@@ -323,7 +329,12 @@ def test_an_added_photo_is_kept_with_who_added_it_and_a_read_only_url_for_an_hou
     ],
 )
 def test_adding_a_blob_that_is_missing_too_big_or_not_a_jpeg_is_refused_and_the_blob_deleted(
-    client: TestClient, service: FakeBlobService, store: FakeStore, live: FakeLive, data: bytes | None, reason: str
+    client: TestClient,
+    service: FakeBlobService,
+    store: FakeStore,
+    live: FakeLive,
+    data: bytes | None,
+    reason: str,
 ) -> None:
     photo_id = str(uuid4())
     if data is not None:
@@ -419,7 +430,11 @@ def test_the_delegation_key_is_reused_and_renewed_before_it_runs_out(
 
 
 def test_with_5000_photos_not_purged_uploads_are_refused_until_one_is_purged(
-    client: TestClient, service: FakeBlobService, clock: Clock, live: FakeLive, store: FakeStore,
+    client: TestClient,
+    service: FakeBlobService,
+    clock: Clock,
+    live: FakeLive,
+    store: FakeStore,
     blobs: AzurePhotoBlobs,
 ) -> None:
     assert photos_module.MOST_PHOTOS == 5000
@@ -444,7 +459,11 @@ def test_with_5000_photos_not_purged_uploads_are_refused_until_one_is_purged(
 
 
 def test_the_timer_purges_photos_deleted_over_30_days_ago_and_the_catch_up_says_so(
-    client: TestClient, service: FakeBlobService, clock: Clock, store: FakeStore, live: FakeLive,
+    client: TestClient,
+    service: FakeBlobService,
+    clock: Clock,
+    store: FakeStore,
+    live: FakeLive,
     blobs: AzurePhotoBlobs,
 ) -> None:
     old = added(client, service)
