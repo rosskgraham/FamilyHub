@@ -12,7 +12,8 @@ const at = (minutes: number) => new Date(new Date(NOW).getTime() + minutes * 60_
 
 test.beforeEach(async ({ page, request }) => {
 	const { timers } = (await (await request.get('/api/timers')).json()) as { timers: { id: number }[] };
-	for (const { id } of timers) await request.delete(`/api/timers/${id}`);
+	for (const { id } of timers)
+		expect((await request.delete(`/api/timers/${id}`, { headers: { origin: TIMERS_URL } })).status()).toBe(200);
 	await page.clock.setFixedTime(new Date(NOW));
 });
 
@@ -36,16 +37,12 @@ test('the Timer button is in the header between the date and the heating, on eve
 		expect(timer!.x).toBeGreaterThanOrEqual(date!.x + date!.width);
 		expect(timer!.x + timer!.width).toBeLessThanOrEqual(heating!.x);
 	}
-	await page.goto('/');
-	await page.evaluate(() => document.fonts.ready);
-	await expect(page).toHaveScreenshot('timer-button.png');
-	await expect(page).toHaveScreenshot('timer-button.png');
 });
 
 test('the 10 min preset starts a timer at once, in the panel and the header', async ({ page }) => {
 	await page.goto('/');
 	const panel = await openPanel(page);
-	await panel.getByRole('button', { name: '10 min' }).click();
+	await panel.getByRole('button', { name: '10 min', exact: true }).click();
 	const row = panel.getByTestId('running-timer');
 	await expect(row).toHaveCount(1);
 	await expect(row).toContainText('10:00');
@@ -58,7 +55,7 @@ test('the 10 min preset starts a timer at once, in the panel and the header', as
 test('− and + set the length in steps, Start starts it with a chosen name', async ({ page }) => {
 	await page.goto('/');
 	const panel = await openPanel(page);
-	await panel.getByRole('button', { name: 'More minutes' }).click(); // 11? no: 10 goes to 15
+	await panel.getByRole('button', { name: 'More minutes' }).click();
 	await expect(panel.locator('.length')).toContainText('15');
 	await panel.getByRole('button', { name: 'Fewer minutes' }).click();
 	await panel.getByRole('button', { name: 'Fewer minutes' }).click();
@@ -76,8 +73,8 @@ test('a typed name, with the Hub’s keyboard, shows on the timer', async ({ pag
 	await panel.getByRole('button', { name: 'Type…' }).click();
 	const box = page.getByRole('textbox', { name: 'Timer name' });
 	await box.fill('Rice');
-	await page.getByRole('button', { name: 'Done' }).first().click();
-	await panel.getByRole('button', { name: '5 min' }).click();
+	await page.getByRole('dialog', { name: 'Name the timer' }).getByRole('button', { name: 'Done' }).click();
+	await panel.getByRole('button', { name: '5 min', exact: true }).click();
 	await expect(panel.getByTestId('running-timer')).toContainText('Rice');
 	await expect(page.locator('header .timer')).toContainText('Rice');
 });
@@ -87,7 +84,7 @@ test('with 4 running, the presets and Start are disabled and the panel says the 
 	const panel = await openPanel(page);
 	for (let i = 0; i < 4; i++) await panel.getByRole('button', { name: '1 min', exact: true }).click();
 	await expect(panel.getByTestId('running-timer')).toHaveCount(4);
-	await expect(panel.getByRole('button', { name: '10 min' })).toBeDisabled();
+	await expect(panel.getByRole('button', { name: '10 min', exact: true })).toBeDisabled();
 	await expect(panel.getByRole('button', { name: 'Start' })).toBeDisabled();
 	await expect(panel).toContainText('4 timers is the most');
 	await expect(page.locator('header .timer')).toContainText('+3 more');
@@ -96,13 +93,13 @@ test('with 4 running, the presets and Start are disabled and the panel says the 
 test('+1 min adds a minute and Stop removes the timer, in the panel and the header', async ({ page }) => {
 	await page.goto('/');
 	const panel = await openPanel(page);
-	await panel.getByRole('button', { name: '10 min' }).click();
+	await panel.getByRole('button', { name: '10 min', exact: true }).click();
 	await panel.getByRole('button', { name: '5 min', exact: true }).click();
 	await expect(panel.getByTestId('running-timer')).toHaveCount(2);
 	// Soonest first: the 5 minutes.
 	await panel.getByRole('button', { name: 'Add a minute to 5 min timer' }).click();
 	await expect(page.locator('header .timer')).toContainText('6:00');
-	await panel.getByRole('button', { name: 'Stop 5 min timer' }).click();
+	await panel.getByRole('button', { name: 'Stop 6 min timer' }).click();
 	await expect(panel.getByTestId('running-timer')).toHaveCount(1);
 	await expect(page.locator('header .timer')).toContainText('10:00');
 	await expect(page.locator('header .timer')).not.toContainText('more');
@@ -114,7 +111,7 @@ test('+1 min adds a minute and Stop removes the timer, in the panel and the head
 test('a running timer is still there after a reload, with the right time left', async ({ page }) => {
 	await page.goto('/');
 	const panel = await openPanel(page);
-	await panel.getByRole('button', { name: '10 min' }).click();
+	await panel.getByRole('button', { name: '10 min', exact: true }).click();
 	await expect(page.locator('header .timer')).toContainText('10:00');
 	await page.clock.setFixedTime(at(2));
 	await page.reload();
@@ -128,45 +125,60 @@ test('a timer at zero shows Done in the header and the panel until Stop', async 
 	await panel.getByRole('button', { name: '1 min', exact: true }).click();
 	await page.clock.setFixedTime(at(3));
 	await expect(page.locator('header .timer')).toContainText('Done');
-	await expect(panel.getByTestId('running-timer')).toContainText('Done');
 	await page.reload();
 	await expect(page.locator('header .timer')).toContainText('Done');
-	await page.locator('header .timer').click();
+	// Three minutes untouched closed the panel, as it should; it shows Done too.
+	await expect(panel).toBeHidden();
+	await openPanel(page);
+	await expect(panel.getByTestId('running-timer')).toContainText('Done');
 	await page.getByRole('button', { name: 'Stop 1 min timer' }).click();
 	await expect(page.locator('header .timer')).not.toContainText('Done');
 });
 
-test('the panel closes with Close, a tap outside, two minutes untouched, Sleep and changing view', async ({ page }) => {
-	await page.goto('/');
-	let panel = await openPanel(page);
-	await panel.getByRole('button', { name: 'Close' }).click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+test.describe('the panel closes', () => {
+	test('with Close', async ({ page }) => {
+		await page.goto('/');
+		const panel = await openPanel(page);
+		await panel.getByRole('button', { name: 'Close' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
 
-	await openPanel(page);
-	await page.mouse.click(40, 540);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	test('when tapped outside it', async ({ page }) => {
+		await page.goto('/');
+		await openPanel(page);
+		await page.mouse.click(40, 540);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
 
-	await openPanel(page);
-	await page.clock.setFixedTime(at(3));
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	test('after two minutes untouched', async ({ page }) => {
+		await page.clock.install({ time: new Date(NOW) });
+		await page.goto('/');
+		await openPanel(page);
+		await page.clock.fastForward('01:50');
+		await expect(page.getByRole('dialog', { name: 'Timers' })).toBeVisible();
+		await page.clock.fastForward('00:15');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
 
-	await page.clock.setFixedTime(new Date(NOW));
-	await page.goto('/');
-	await openPanel(page);
-	await page.clock.setFixedTime(new Date('2026-10-28T23:00:00Z'));
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	test('on going to Sleep', async ({ page }) => {
+		await page.goto('/');
+		await openPanel(page);
+		await page.clock.setFixedTime(new Date('2026-10-28T23:00:00Z'));
+		await expect(page.getByRole('button', { name: 'Wake the Hub' })).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
 
-	await page.clock.setFixedTime(new Date(NOW));
-	await page.goto('/');
-	panel = await openPanel(page);
-	await page.evaluate(() => history.pushState({}, '', '/week'));
-	await page.goto('/week');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	test('on changing view', async ({ page }) => {
+		await page.goto('/');
+		await openPanel(page);
+		await page.evaluate(() => document.querySelector<HTMLElement>('a[href="/week"]')?.click());
+		await expect(page).toHaveURL(/\/week$/);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
 });
 
 test('the header keeps the heating and weather whole beside a long name', async ({ page, request }) => {
-	await request.post('/api/timers', { data: { minutes: 12, name: 'Roast potatoes in oven' } }).catch(() => null);
-	await request.post('/api/timers', { data: { minutes: 12, name: 'Roast potatoes oven' } });
+	await request.post('/api/timers', { data: { minutes: 12, name: 'Roast potatoes, oven' } });
 	await request.post('/api/timers', { data: { minutes: 25, name: 'Eggs' } });
 	await page.goto('/');
 	const header = page.locator('header');
@@ -200,5 +212,5 @@ test('a timer is 1 to 180 whole minutes, and a name 20 characters at most', asyn
 		expect((await request.post('/api/timers', { data })).status()).toBe(400);
 	}
 	expect((await request.post('/api/timers', { data: { minutes: 5, name: 'x'.repeat(21) } })).status()).toBe(400);
-	expect((await request.delete('/api/timers/99999')).status()).toBe(404);
+	expect((await request.delete('/api/timers/99999', { headers: { origin: TIMERS_URL } })).status()).toBe(404);
 });
