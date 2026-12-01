@@ -15,6 +15,6 @@ app = func.AsgiFunctionApp(app=fastapi_app, http_auth_level=func.AuthLevel.ANONY
 
 # Every day at 03:30 UTC, when nobody's adding photos.
 @app.timer_trigger(schedule="0 30 3 * * *", arg_name="timer", run_on_startup=False, use_monitor=True)
-def purge_photos(timer: func.TimerRequest | None) -> None:
+def purge_photos(timer: func.TimerRequest) -> None:
     purged = purge_deleted_photos(live=WebPubSubLive.from_environment())
     logging.info("Purged %s photos deleted more than 30 days ago.", purged)
