@@ -29,7 +29,10 @@ describe('the share target (AB#144)', () => {
 		form.append('title', 'not a file');
 		const inbox = memoryInbox();
 
-		const response = await takeShare(new Request(`https://app.example${SHARE_ACTION}`, { method: 'POST', body: form }), inbox);
+		const response = await takeShare(
+			new Request(`https://app.example${SHARE_ACTION}`, { method: 'POST', body: form }),
+			inbox
+		);
 
 		expect(response.status).toBe(303);
 		expect(response.headers.get('Location')).toBe(`https://app.example${SHARED_PAGE}`);
@@ -38,7 +41,10 @@ describe('the share target (AB#144)', () => {
 
 	it('still opens the Photos page if the share brought nothing it could read', async () => {
 		const inbox = memoryInbox();
-		const response = await takeShare(new Request(`https://app.example${SHARE_ACTION}`, { method: 'POST', body: 'x' }), inbox);
+		const response = await takeShare(
+			new Request(`https://app.example${SHARE_ACTION}`, { method: 'POST', body: 'x' }),
+			inbox
+		);
 
 		expect(response.status).toBe(303);
 		expect(await inbox.take()).toEqual([]);

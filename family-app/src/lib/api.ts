@@ -100,7 +100,12 @@ async function refusal(response: Response): Promise<string> {
 }
 
 /** The backend's photos (#143, backend/README.md, Photos), for adding them from the phone (AB#144). */
-export function backendPhotos(apiUrl: string, token: Token, fetchFn: typeof fetch = fetch, put: Put = xhrPut): PhotoApi {
+export function backendPhotos(
+	apiUrl: string,
+	token: Token,
+	fetchFn: typeof fetch = fetch,
+	put: Put = xhrPut
+): PhotoApi {
 	const post = async (path: string, body: unknown): Promise<Response> => {
 		const bearer = await token();
 		if (!bearer) throw new SignedOut();

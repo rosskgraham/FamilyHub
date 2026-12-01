@@ -1,15 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import {
-	exifOf,
-	firstOf,
-	fileDate,
-	kindOf,
-	MOST_A_SHARE,
-	sha256Hex,
-	takenTitle,
-	typeLabel
-} from './photo-files.ts';
+import { exifOf, firstOf, fileDate, kindOf, MOST_A_SHARE, sha256Hex, takenTitle, typeLabel } from './photo-files.ts';
 
 // Made-up sample images only, drawn here: never a real photo.
 async function sampleJpeg(exif = true): Promise<Uint8Array> {

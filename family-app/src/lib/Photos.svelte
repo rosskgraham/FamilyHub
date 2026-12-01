@@ -87,8 +87,7 @@
 		{#if !uploads.rows.length}
 			<p class="lead">Add photos here, or share them to <b>FamilyHub</b> from your photo app.</p>
 			<p class="lead">
-				They're sent smaller, and <b>without where they were taken</b>. JPEG, PNG or WebP, up to {MOST_A_SHARE} at
-				a time.
+				They're sent smaller, and <b>without where they were taken</b>. JPEG, PNG or WebP, up to {MOST_A_SHARE} at a time.
 			</p>
 		{/if}
 

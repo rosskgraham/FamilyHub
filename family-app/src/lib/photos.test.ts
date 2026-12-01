@@ -194,7 +194,9 @@ describe('photos that are already there', () => {
 		expect(backend.uploads).toEqual([]);
 		expect(backend.adds).toEqual([]);
 		expect(states()).toEqual(['back']);
-		expect(uploads.summaries).toEqual([{ tone: 'info', title: '0 added', lines: ['1 had been deleted, and is back.'] }]);
+		expect(uploads.summaries).toEqual([
+			{ tone: 'info', title: '0 added', lines: ['1 had been deleted, and is back.'] }
+		]);
 	});
 
 	it('takes a duplicate found only at add as already there', async () => {

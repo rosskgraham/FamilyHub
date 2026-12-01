@@ -83,7 +83,10 @@ describe("the backend's photos (AB#144)", () => {
 	it('asks POST /photos/uploads for an upload URL, with the token', async () => {
 		const fetchFn = answer(200, { photo_id: 'p-1', url: 'https://blobs/p-1.jpg?sig', restored: false });
 
-		expect(await photosApi(fetchFn).requestUpload(request)).toEqual({ url: 'https://blobs/p-1.jpg?sig', restored: false });
+		expect(await photosApi(fetchFn).requestUpload(request)).toEqual({
+			url: 'https://blobs/p-1.jpg?sig',
+			restored: false
+		});
 		const [url, init] = fetchFn.mock.calls[0]!;
 		expect(url).toBe('https://api.example/photos/uploads');
 		expect(init?.method).toBe('POST');
@@ -110,7 +113,15 @@ describe("the backend's photos (AB#144)", () => {
 
 	it('sends the add to POST /photos/operations', async () => {
 		const fetchFn = answer(200, { results: [] });
-		const op = { id: 'op-1', type: 'add' as const, photo_id: 'p-1', sha256: 'a'.repeat(64), taken_at: null, width: 1920, height: 1440 };
+		const op = {
+			id: 'op-1',
+			type: 'add' as const,
+			photo_id: 'p-1',
+			sha256: 'a'.repeat(64),
+			taken_at: null,
+			width: 1920,
+			height: 1440
+		};
 
 		await photosApi(fetchFn).add(op);
 
@@ -125,7 +136,17 @@ describe("the backend's photos (AB#144)", () => {
 
 		await photosApi(answer(200), put).upload('https://blobs/p-1.jpg?sig', jpeg, progress);
 		expect(put).toHaveBeenCalledWith('https://blobs/p-1.jpg?sig', jpeg, progress);
-		await expect(photosApi(answer(200), vi.fn(async () => 409)).upload('u', jpeg, progress)).resolves.toBeUndefined();
-		await expect(photosApi(answer(200), vi.fn(async () => 403)).upload('u', jpeg, progress)).rejects.toThrow('403');
+		await expect(
+			photosApi(
+				answer(200),
+				vi.fn(async () => 409)
+			).upload('u', jpeg, progress)
+		).resolves.toBeUndefined();
+		await expect(
+			photosApi(
+				answer(200),
+				vi.fn(async () => 403)
+			).upload('u', jpeg, progress)
+		).rejects.toThrow('403');
 	});
 });

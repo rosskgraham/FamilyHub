@@ -9,16 +9,7 @@
 // - With no signal, or when the backend can't be reached, photos wait in the queue and are tried again after 1
 //   second, then twice as long each time up to a minute, and when the phone's back online or the app's opened.
 //   Each is sent once: the photo's id and its add's id are made once and kept.
-import {
-	exifOf,
-	fileDate,
-	firstOf,
-	kindOf,
-	MOST_A_SHARE,
-	sha256Hex,
-	shrink,
-	typeLabel
-} from './photo-files.ts';
+import { exifOf, fileDate, firstOf, kindOf, MOST_A_SHARE, sha256Hex, shrink, typeLabel } from './photo-files.ts';
 import type { PhotoQueue, Queued } from './photo-store.ts';
 import { SignedOut, type Reach } from './synced.svelte.ts';
 
@@ -78,16 +69,7 @@ export const prepareFile: Prepare = async (file) => {
 	return { kind: 'ready', sha256, takenAt, ...copy };
 };
 
-export type RowState =
-	| 'waiting'
-	| 'sending'
-	| 'added'
-	| 'already'
-	| 'back'
-	| 'heic'
-	| 'other'
-	| 'full'
-	| 'failed';
+export type RowState = 'waiting' | 'sending' | 'added' | 'already' | 'back' | 'heic' | 'other' | 'full' | 'failed';
 
 /** A photo on the page. */
 export interface Row {
@@ -172,7 +154,11 @@ export class PhotoUploads {
 		if (this.#full) warn.push({ tone: 'warn', title: 'The Hub is full', lines: [this.#full] });
 		const heic = this.#count('heic');
 		if (heic) {
-			const title = plural(heic, "1 couldn't be added: it's a HEIC photo", `${heic} couldn't be added: they're HEIC photos`);
+			const title = plural(
+				heic,
+				"1 couldn't be added: it's a HEIC photo",
+				`${heic} couldn't be added: they're HEIC photos`
+			);
 			warn.push({ tone: 'warn', title, lines: [], heicSteps: true });
 		}
 		if (this.over) {
@@ -212,11 +198,18 @@ export class PhotoUploads {
 	/** Shows what's waiting in the phone's queue, as when the app opens, and sends it. */
 	async restore(): Promise<void> {
 		const kept = await this.#queue.all().catch(() => []);
-		const known = new Set(this.#queued.map((q) => q.photoId));
+		const known = this.#queued.map((q) => q.photoId);
 		for (const queued of kept) {
-			if (known.has(queued.photoId)) continue;
+			if (known.includes(queued.photoId)) continue;
 			this.#queued.push(queued);
-			this.rows.push(this.#row({ state: 'waiting', takenAt: queued.takenAt, thumb: this.#thumb(queued.jpeg), photoId: queued.photoId }));
+			this.rows.push(
+				this.#row({
+					state: 'waiting',
+					takenAt: queued.takenAt,
+					thumb: this.#thumb(queued.jpeg),
+					photoId: queued.photoId
+				})
+			);
 		}
 		await this.#drain();
 	}
@@ -343,9 +336,7 @@ export class PhotoUploads {
 					this.#settle(queued, { state: 'back' });
 					return this.#reached();
 				}
-				await this.#api.upload(upload.url, queued.jpeg, (progress) =>
-					this.#updatePhoto(queued.photoId, { progress })
-				);
+				await this.#api.upload(upload.url, queued.jpeg, (progress) => this.#updatePhoto(queued.photoId, { progress }));
 				queued.uploaded = true;
 				await this.#queue.put({ ...queued }).catch(() => {});
 			}
