@@ -85,7 +85,19 @@ export const MIGRATIONS = [
 		at TEXT NOT NULL,
 		PRIMARY KEY (idea, member)
 	);
-	ALTER TABLE ideas ADD COLUMN votes_sent INTEGER NOT NULL DEFAULT 0;`
+	ALTER TABLE ideas ADD COLUMN votes_sent INTEGER NOT NULL DEFAULT 0;`,
+	// The photos the Hub keeps a copy of (AB#145, ADR 0019), each with its file in the data folder's photos folder. A
+	// deleted one stays, hidden, so Undo works offline, until the backend says it's purged. The catch-up's counter is
+	// the setting photosSeq.
+	`CREATE TABLE photos (
+		id TEXT PRIMARY KEY,
+		taken_at TEXT,
+		added_by TEXT NOT NULL,
+		added_at TEXT NOT NULL,
+		width INTEGER NOT NULL,
+		height INTEGER NOT NULL,
+		deleted INTEGER NOT NULL
+	);`
 ];
 
 /** Opens the database at `path`, creating and upgrading it as needed. `:memory:` keeps it in memory. */
