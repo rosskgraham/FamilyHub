@@ -37,7 +37,7 @@ The Household's own app on their phones, installed from Chrome rather than an ap
 _Avoid_: Phone app, mobile app, PWA
 
 **Backend**:
-The Hub's own service in Azure that holds the Shopping list, the To-dos and the meals for the Family app and the Hub ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
+The Hub's own service in Azure that holds the Shopping list, the To-dos, the meals and the photos for the Family app and the Hub ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
 _Avoid_: Server (the Hub's server on the Pi), cloud, API
 
 **Section**:
@@ -161,6 +161,12 @@ _Avoid_: Recipe, dish
 **Plan**:
 Which Meal is for dinner on each day, one per day, for today and the next 6 days. Planning a day again replaces its Meal.
 _Avoid_: Menu, schedule, rota
+
+### Photos
+
+**Photo**:
+A picture a Member shares to FamilyHub from their phone, kept as a JPEG copy 1920 px on its long side, and shown on the wall when someone asks. Anyone can delete one, and it can be restored for 30 days, after which it's gone for good ([ADR 0019](docs/adr/0019-photos-in-a-blob-storage-account-of-their-own.md)).
+_Avoid_: Picture, image, album
 
 ### Ideas
 
