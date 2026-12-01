@@ -62,7 +62,9 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 - **Add and change in a sheet** with Date and Repeat rows (P); the repeats are presets, worded from the date (Q). A repeat needs a date, so picking one fills in today.
 - **Swiping a repeating To-do asks Skip this one or Stop repeating** (R); a one-off is removed with Undo.
 
-## Proposed (1 December 2026, AB#144), waiting on Ross
+## Decided (1 December 2026, with Ross, AB#144)
+
+Approved as drawn: boards S to Z.
 
 - **Photos is a third tab** (S to Z), beside Shopping and To-dos. For now its page is Add photos; #147 would add the Hub's photos to it.
 - **One row per photo**, dated by when it was taken, saying how it's going: added, sending, waiting, already on the Hub, back on the Hub, or why it couldn't be added. A line above sums it up: green when all went, blue when some were already there, orange when some couldn't be added.
