@@ -184,6 +184,75 @@
 	.skip small { font-size: 13px; font-weight: 600; opacity: 0.8; }
 	.stop { height: 56px; border-radius: 16px; border: 2px solid var(--danger); color: var(--danger); padding: 0 18px; display: flex; align-items: center; font-size: 17px; font-weight: 700; box-sizing: border-box; }
 	.cancel { height: 48px; display: grid; place-items: center; font-size: 16px; font-weight: 600; color: var(--dim); }
+	/* Photos (#144). Drawn placeholders for photos, as in design/mockups/photos: a sky, a horizon and a sun. */
+	.light { --ok: #1F7A3A; --ok-bg: #DDF3E3; --info-bg: #E3ECFB; --info-fg: #1D3F86; }
+	.dark { --ok: #7FD69A; --ok-bg: #173523; --info-bg: #1B2740; --info-fg: #B9CDF5; }
+	.ph { position: relative; overflow: hidden; background: var(--sky); flex: none; }
+	.ph::before { content: ''; position: absolute; left: var(--sx, 65%); top: var(--sy, 22%); width: var(--ss, 18%); aspect-ratio: 1;
+		border-radius: 50%; background: var(--sun, #FFE7A3); opacity: 0.95; }
+	.ph::after { content: ''; position: absolute; left: -10%; right: -10%; bottom: 0; height: var(--gh, 42%); background: var(--ground);
+		border-radius: var(--gr, 50% 50% 0 0 / 30% 30% 0 0); }
+	.p1 { --sky: linear-gradient(#7FB3E8, #CFE6F7); --ground: linear-gradient(#3F8F5A, #2E6B43); }
+	.p2 { --sky: linear-gradient(#F59E62, #FBD38D); --ground: linear-gradient(#2B3A55, #1B2538); --sun: #FFF4D6; --sy: 48%; --gh: 34%; --gr: 0; }
+	.p3 { --sky: linear-gradient(#9AD0EC, #E3F4FB); --ground: linear-gradient(#E9D7A7, #D8BF84); --gh: 30%; --gr: 0; --sx: 20%; }
+	.p4 { --sky: linear-gradient(#5B6F95, #A7B6D1); --ground: linear-gradient(#5F7F4E, #42603A); --sun: #E8EEF8; --ss: 12%; --sx: 75%; --gh: 55%; }
+	.p5 { --sky: linear-gradient(#FFB4A2, #FFE5D9); --ground: linear-gradient(#B5838D, #6D6875); --sx: 40%; --sy: 30%; }
+	.p6 { --sky: linear-gradient(#88C9BF, #D4F1EC); --ground: linear-gradient(#2F6F73, #1E4D50); --gh: 25%; --gr: 0; --sx: 10%; --sy: 14%; }
+	.p7 { --sky: linear-gradient(#24305E, #4B5D99); --ground: linear-gradient(#141B33, #0B1022); --sun: #F5F1DA; --ss: 10%; --sx: 70%; --sy: 15%; }
+	.p8 { --sky: linear-gradient(#C8E7FF, #F0F8FF); --ground: linear-gradient(#FFFFFF, #DCE6F0); --gh: 45%; --sun: #FFF6C9; }
+	.p9 { --sky: linear-gradient(#E6A86E, #F7D9B0); --ground: linear-gradient(#8C5A3C, #5E3B27); --gh: 48%; --sx: 22%; --sy: 35%; }
+	.photos { flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 10px; }
+	.summary { padding: 12px 14px; border-radius: 14px; font-size: 15px; line-height: 1.4; background: var(--soft); }
+	.summary > b { display: block; font-size: 16px; }
+	.summary.ok { background: var(--ok-bg); color: var(--ok); }
+	.summary.info { background: var(--info-bg); color: var(--info-fg); }
+	.summary.warn { background: var(--warn-bg); color: var(--warn-fg); }
+	.summary ol { margin: 6px 0 0; padding-left: 20px; }
+	.summary ol li { margin: 2px 0; }
+	.prow { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+	.prow .ph { width: 56px; height: 56px; border-radius: 10px; }
+	.prow .ph.heic { background: var(--soft); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--dim); }
+	.prow .ph.heic::before, .prow .ph.heic::after { display: none; }
+	.prow .words { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+	.prow .words b { font-size: 17px; }
+	.prow .words span { font-size: 14px; color: var(--dim); }
+	.prow .words span.bad { color: var(--danger); font-weight: 600; }
+	.prow .words span.okay { color: var(--ok); font-weight: 600; }
+	.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 3px; }
+	.meter i { display: block; height: 100%; background: var(--ink); }
+	.tick { width: 30px; height: 30px; border-radius: 50%; background: var(--ok); color: var(--card); display: grid; place-items: center; font-weight: 700; flex: none; }
+	.state { flex: none; font-size: 13px; font-weight: 700; color: var(--dim); }
+	.lead { margin: 2px 4px 0; font-size: 16px; color: var(--dim); line-height: 1.45; }
+	.lead b { color: var(--ink); }
+	.addphotos { flex: none; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+	.btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+	.tabs span.on svg { stroke-width: 2.2; }
+	/* Android's share sheet and photo picker, roughly */
+	.gallery { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; align-content: start; padding: 56px 0 0; position: relative; }
+	.gallery .ph { aspect-ratio: 1; }
+	.gallery .bar { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; padding: 0 18px; font-size: 18px; font-weight: 700; }
+	.sel { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; z-index: 1;
+		background: rgb(0 0 0 / 0.2); }
+	.sel.on { background: #2456C9; color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+	.share { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 26px 26px 0 0; padding: 12px 18px 22px;
+		display: flex; flex-direction: column; gap: 14px; }
+	.share .thumbs { display: flex; gap: 8px; align-items: center; }
+	.share .thumbs .ph { width: 64px; height: 64px; border-radius: 12px; }
+	.share .thumbs span { font-size: 17px; font-weight: 700; margin-left: 6px; }
+	.apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 6px; }
+	.apps div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; text-align: center; }
+	.apps i { width: 54px; height: 54px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--dim); }
+	.apps .fh i { border-radius: 14px; background: var(--tile); box-shadow: 0 0 0 2px var(--tile-edge), 0 0 0 5px #2456C9; }
+	.apps .fh i svg { width: 44px; height: 44px; }
+	.apps .fh { font-weight: 700; }
+	.pick { position: absolute; left: 0; right: 0; bottom: 0; top: 300px; background: var(--card); border-radius: 26px 26px 0 0; padding: 12px 12px 16px;
+		display: flex; flex-direction: column; gap: 10px; }
+	.pick .head { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; }
+	.pick .head b { font-size: 19px; }
+	.pick .grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; align-content: start; overflow: hidden; }
+	.pick .grid div { position: relative; }
+	.pick .grid .ph { aspect-ratio: 1; width: 100%; }
+	.pick .grid .sel { left: auto; right: 6px; }
 </style>
 </head>
 <body>
@@ -451,6 +520,139 @@
 				todosScreen() +
 				'<div class="shade"></div><div class="sheet"><h3>Put the bins out</h3><span class="rule">' + repeatIcon + 'Every week on Friday</span>' +
 				'<div class="skip">Skip this one<small>Next: Fri 4 Dec</small></div><div class="stop">Stop repeating</div><div class="cancel">Cancel</div></div>'
+		}
+	);
+
+	// Photos (#144): a third tab, Photos, whose page is Add photos for now (#147 would add the photos themselves).
+	const photoIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>';
+	const plusIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+	const tabs3 = (on) =>
+		'<div class="tabs">' +
+		'<span class="' + (on === 'shopping' ? 'on' : '') + '"><i><svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h11.2L21 7H6.2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg></i>Shopping</span>' +
+		'<span class="' + (on === 'todos' ? 'on' : '') + '"><i><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg></i>To-dos</span>' +
+		'<span class="' + (on === 'photos' ? 'on' : '') + '"><i>' + photoIcon + '</i>Photos</span>' +
+		'</div>';
+	const photosTop = (count) =>
+		'<div class="top"><div><h1>Photos</h1><div class="count">' + count + '</div></div><div class="me" title="Signed in">R</div></div>';
+	const prow = (ph, title, line, right = '', cls = '') =>
+		'<div class="prow"><span class="ph ' + ph + '">' + (ph === 'heic' ? 'HEIC' : '') + '</span><span class="words"><b>' + title + '</b>' + line + '</span>' + right + '</div>';
+	const addPhotos = (label = 'Add photos') =>
+		'<div class="addphotos"><button class="btn primary wide">' + plusIcon + label + '</button></div>';
+	const photosPage = (count, inner, button) => photosTop(count) + '<div class="photos">' + inner + '</div>' + addPhotos(button) + tabs3('photos');
+	const tick = '<span class="tick">✓</span>';
+
+	screens.push(
+		{
+			id: 'S',
+			title: 'S · Sharing from the phone\'s photo app (#144)',
+			note: 'In the Gallery or Google Photos, pick one photo or several and tap Share. FamilyHub is in Android\'s share sheet once the app is installed (Chrome offers only installed apps as share targets). Tapping it opens the app on its Photos tab (T). Up to 30 a share: past 30, the first 30 are added and the page says the rest weren\'t, to share them again. The share sheet is Android\'s, drawn roughly; its apps and their order are the phone\'s.',
+			body: () =>
+				'<div class="gallery"><div class="bar">3 selected</div>' +
+				['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9']
+					.map((p, i) => '<div style="position:relative"><span class="sel ' + (i < 3 ? 'on' : '') + '">' + (i < 3 ? '✓' : '') + '</span><div class="ph ' + p + '"></div></div>')
+					.join('') +
+				'</div>' +
+				'<div class="shade"></div><div class="share"><div class="grip"></div>' +
+				'<div class="thumbs"><div class="ph p1"></div><div class="ph p2"></div><div class="ph p3"></div><span>Sharing 3 images</span></div>' +
+				'<div class="apps"><div><i>⇄</i>Quick Share</div><div><i>▲</i>Drive</div><div class="fh"><i>' + logo + '</i>FamilyHub</div><div><i>✉</i>Messages</div>' +
+				'<div><i>@</i>Gmail</div><div><i>⧉</i>Copy</div><div><i>⋯</i>More</div></div></div>'
+		},
+		{
+			id: 'T',
+			title: 'T · Adding, after a share (#144)',
+			note: 'The app opens on Photos and starts at once: each photo is made smaller on the phone (1920 px on the long side, JPEG, no EXIF or GPS), then sent. A row per photo, dated by when it was taken, with how it\'s going: added, sending, or waiting its turn. One photo looks the same, with one row. Signed out, it asks to sign in first and keeps the photos until then. Leaving the page doesn\'t stop it: photos wait in the phone\'s queue until they\'re sent.',
+			body: () =>
+				photosPage(
+					'Adding 3 photos',
+					prow('p1', 'Sat 28 Nov, 14:12', '<span class="okay">Added</span>', tick) +
+					prow('p2', 'Sat 28 Nov, 16:40', '<span>Sending</span><div class="meter"><i style="width:60%"></i></div>') +
+					prow('p3', 'Sun 29 Nov, 10:05', '<span>Waiting</span>', '<span class="state">◷</span>'),
+					'Add more photos'
+				)
+		},
+		{
+			id: 'U',
+			title: 'U · Added (#144)',
+			note: 'When they\'re all in, the count says so and a green line says when they\'ll be on the wall (#145 and #146 take them there). The rows stay until the app is closed or more photos are added, so it\'s clear what went. Nothing else to do: Back goes to wherever the share came from.',
+			body: () =>
+				photosPage(
+					'Added 3 photos',
+					'<div class="summary ok"><b>All 3 added</b>They\'ll be on the wall\'s Photos tab within a minute.</div>' +
+					prow('p1', 'Sat 28 Nov, 14:12', '<span class="okay">Added</span>', tick) +
+					prow('p2', 'Sat 28 Nov, 16:40', '<span class="okay">Added</span>', tick) +
+					prow('p3', 'Sun 29 Nov, 10:05', '<span class="okay">Added</span>', tick)
+				)
+		},
+		{
+			id: 'V',
+			title: 'V · Add photos, from the app (#144)',
+			note: 'The Photos tab with nothing on the way says what it\'s for. Add photos opens Android\'s photo picker (drawn roughly over it), where several can be picked at once; Add goes on as in T. The picker shows only images. Until #147, this page doesn\'t show the Hub\'s photos: they\'re on the wall.',
+			body: () =>
+				photosPage(
+					'On the wall, when someone asks',
+					'<p class="lead">Add photos here, or share them to <b>FamilyHub</b> from your photo app.</p>' +
+					'<p class="lead">They\'re sent smaller, and <b>without where they were taken</b>. JPEG, PNG or WebP, up to 30 at a time.</p>'
+				) +
+				'<div class="shade"></div><div class="pick"><div class="grip"></div><div class="head"><span class="quiet">✕</span><b>3 selected</b><button class="btn primary" style="height:44px">Add</button></div>' +
+				'<div class="grid">' +
+				['p4', 'p1', 'p7', 'p2', 'p9', 'p3', 'p5', 'p6', 'p8', 'p1', 'p4', 'p2', 'p6', 'p9', 'p3', 'p7']
+					.map((p, i) => '<div><span class="sel ' + ([1, 3, 5].includes(i) ? 'on' : '') + '">' + ({ 1: 1, 3: 2, 5: 3 }[i] ?? '') + '</span><div class="ph ' + p + '"></div></div>')
+					.join('') +
+				'</div></div>'
+		},
+		{
+			id: 'W',
+			title: 'W · Already on the Hub (#144)',
+			note: 'A photo whose original is already on the Hub isn\'t sent again (matched by the original\'s SHA-256, before it\'s made smaller, so nothing is uploaded). One that was deleted at the wall comes back instead, as the backend restores it (#143). Neither is an error, so the line is blue, not orange.',
+			body: () =>
+				photosPage(
+					'Added 1 of 3',
+					'<div class="summary info"><b>1 added</b>1 was already on the Hub. 1 had been deleted, and is back.</div>' +
+					prow('p1', 'Sat 28 Nov, 14:12', '<span class="okay">Added</span>', tick) +
+					prow('p2', 'Sat 28 Nov, 16:40', '<span>Already on the Hub</span>', '<span class="state">=</span>') +
+					prow('p5', 'Sun 22 Nov, 09:31', '<span>Back on the Hub: it had been deleted</span>', '<span class="state">↺</span>')
+				)
+		},
+		{
+			id: 'X',
+			title: 'X · A HEIC photo, refused (#144)',
+			note: 'Chrome can\'t read HEIC, so a HEIC photo isn\'t sent; the others carry on. The orange box says why and how to take JPEGs from now on (Ross chose this, 1 December 2026). The steps are Samsung\'s; other phones get the last line. Photos already taken stay HEIC. A GIF, a video or anything else that isn\'t JPEG, PNG or WebP gets one line: "Only JPEG, PNG and WebP photos can be added", with no box.',
+			body: () =>
+				photosPage(
+					'Added 2 of 3',
+					'<div class="summary warn"><b>1 couldn\'t be added: it\'s a HEIC photo</b>To take photos FamilyHub can add, on a Samsung:' +
+					'<ol><li>Open Camera, then Settings (the cog)</li><li>Advanced picture options, then Picture formats</li><li>Turn off <b>High efficiency pictures</b></li></ol>' +
+					'<span style="display:block;margin-top:6px">On another phone, look in the camera\'s settings for High efficiency or HEIF.</span></div>' +
+					prow('p1', 'Sat 28 Nov, 14:12', '<span class="okay">Added</span>', tick) +
+					prow('heic', 'Sat 28 Nov, 15:02', '<span class="bad">Can\'t be added: HEIC</span>') +
+					prow('p3', 'Sun 29 Nov, 10:05', '<span class="okay">Added</span>', tick)
+				)
+		},
+		{
+			id: 'Y',
+			title: 'Y · The Hub is full (#144)',
+			note: 'The backend refuses uploads once it keeps 5,000 photos (#143, ADR 0019). The page says so, in the backend\'s words, and the photos aren\'t kept on the phone to try again later: share them again once some are deleted. Deleting is at the wall until #147. Photos added before the cap was reached stay added.',
+			body: () =>
+				photosPage(
+					'Added 0 of 2',
+					'<div class="summary warn"><b>The Hub is full</b>FamilyHub already keeps 5,000 photos, the most it can. Delete some at the wall, then share these again.</div>' +
+					prow('p6', 'Mon 30 Nov, 18:20', '<span class="bad">Not added: the Hub is full</span>') +
+					prow('p9', 'Mon 30 Nov, 18:22', '<span class="bad">Not added: the Hub is full</span>')
+				)
+		},
+		{
+			id: 'Z',
+			title: 'Z · No signal (#144)',
+			note: 'With no signal, photos are still made smaller straight away and kept in the phone\'s queue, marked "waiting", with the same banner as Shopping (F). They send by themselves when the signal\'s back, or the next time the app opens, each once. Closing the app keeps them.',
+			body: () =>
+				'<div class="banner"><span>⚠</span><span><b>No signal</b>3 photos will send when you\'re back online.</span></div>' +
+				photosPage(
+					'3 photos waiting',
+					prow('p4', 'Sun 29 Nov, 12:48', '<span class="waiting">◷ waiting</span>') +
+					prow('p7', 'Sun 29 Nov, 21:15', '<span class="waiting">◷ waiting</span>') +
+					prow('p8', 'Mon 30 Nov, 08:02', '<span class="waiting">◷ waiting</span>')
+				),
+			offline: true
 		}
 	);
 
