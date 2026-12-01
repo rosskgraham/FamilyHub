@@ -67,6 +67,10 @@ class FakePartition:
         # Every To-do, so the API's own filtering is what's tested.
         return [copy.deepcopy(doc) for doc in self.docs.values() if doc["kind"] == "todo"]
 
+    def deleted_before(self, before: str) -> list[dict[str, Any]]:
+        # Every photo (#143), so the API's own filtering is what's tested.
+        return [copy.deepcopy(doc) for doc in self.docs.values() if doc["kind"] == "photo"]
+
     def log(self) -> list[dict[str, Any]]:
         return sorted((d for d in self.docs.values() if d["kind"] == "op"), key=lambda d: d["seq"])
 
@@ -76,10 +80,13 @@ class FakeStore:
         self.shopping = FakePartition()
         self.meals = FakePartition()
         self.todos = FakePartition()
+        self.photos = FakePartition()
 
     def partition(self, list_id: str) -> FakePartition:
-        assert list_id in ("shopping", "meals", "todos")
-        return {"shopping": self.shopping, "meals": self.meals, "todos": self.todos}[list_id]
+        assert list_id in ("shopping", "meals", "todos", "photos")
+        return {"shopping": self.shopping, "meals": self.meals, "todos": self.todos, "photos": self.photos}[
+            list_id
+        ]
 
 
 class Clock:
