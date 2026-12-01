@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timers and alarms mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  Timers and alarms on the Hub (AB#148). Each frame is 1920×1080, drawn over the screenshot test images
+  (app/e2e/__screenshots__/), so the new parts sit on the real screen, like the Heating and Weather panels
+  (design/mockups/heating/, design/mockups/weather/). Day and Evening colours from app/src/lib/theme.ts. Sample timers.
+  Open this file in a browser from the repo.
+-->
+<style>
+	.day {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --onInk: #FFFFFF; --dim: #4A5565; --line: #C3CBD7; --soft: #EDF0F5;
+		--flame: #B86200; --ring: #B86200; --shot: url('../../../app/e2e/__screenshots__/today.png');
+	}
+	.evening {
+		--bg: #0E1116; --card: #171C24; --ink: #F2F4F8; --onInk: #0E1116; --dim: #A6B0BF; --line: #3A4553; --soft: #212A36;
+		--flame: #FFB547; --ring: #FFB547; --shot: url('../../../app/e2e/__screenshots__/today-evening.png');
+	}
+	.sleepshot { --shot: url('../../../app/e2e/__screenshots__/sleep.png'); }
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1 { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	.tabular { font-variant-numeric: tabular-nums; }
+	svg { flex: none; }
+
+	/* The header's timer button sits in the gap between the date and the heating. */
+	.hdr { position: absolute; left: 650px; top: 40px; height: 112px; display: flex; align-items: center; gap: 14px; }
+	.tbtn {
+		height: 96px; box-sizing: border-box; padding: 0 26px 0 20px; border-radius: 28px; display: flex; align-items: center;
+		gap: 14px; border: 2px solid var(--line); color: var(--dim); background: none; font: 600 26px Figtree, sans-serif;
+	}
+	.tbtn svg { width: 44px; height: 44px; }
+	.chip {
+		height: 96px; box-sizing: border-box; padding: 0 26px 0 20px; border-radius: 28px; display: flex; align-items: center;
+		gap: 14px; background: var(--card); border: 2px solid var(--line);
+	}
+	.chip svg { width: 44px; height: 44px; color: var(--dim); }
+	.chip .left { font-size: 56px; font-weight: 600; line-height: 1; }
+	.chip .name { font-size: 24px; font-weight: 600; }
+	.chip .more { font-size: 22px; color: var(--dim); }
+	.chip.done { background: var(--ring); border-color: var(--ring); color: var(--onInk); }
+	.chip.done svg, .chip.done .more { color: var(--onInk); }
+
+	.backdrop {
+		position: absolute; inset: 0; background: rgb(0 0 0 / 0.45);
+		display: flex; align-items: center; justify-content: center;
+	}
+	.card {
+		width: 1500px; box-sizing: border-box; padding: 40px 48px 44px; border: 4px solid var(--ink);
+		border-radius: 36px; background: var(--card); display: flex; flex-direction: column; gap: 28px;
+		box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
+	}
+	.top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+	.top h2 { margin: 0; font-size: 60px; font-weight: 700; }
+	.tabs { display: flex; gap: 8px; background: var(--soft); padding: 8px; border-radius: 26px; margin-right: auto; margin-left: 24px; }
+	.tabs span { padding: 14px 30px; border-radius: 20px; font-size: 28px; font-weight: 600; color: var(--dim); }
+	.tabs span.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.15); }
+	.close, .btn { height: 72px; padding: 0 32px; border: 2px solid var(--ink); color: var(--ink); border-radius: 22px;
+		background: none; font: 700 26px Figtree, sans-serif; white-space: nowrap; }
+	.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+	h3 { margin: 0 0 16px; font-size: 30px; font-weight: 700; }
+	.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+	.presets button { height: 104px; border-radius: 26px; border: 3px solid var(--ink); background: var(--card); color: var(--ink);
+		font: 700 36px Figtree, sans-serif; }
+	.presets button small { display: block; font-size: 20px; font-weight: 600; color: var(--dim); }
+	.or { margin: 22px 0 14px; font-size: 24px; color: var(--dim); }
+	.set { display: flex; align-items: center; justify-content: space-between; gap: 24px; background: var(--soft);
+		border-radius: 28px; padding: 18px 24px; }
+	.stepper { display: flex; align-items: center; gap: 20px; }
+	.stepper button { width: 96px; height: 96px; border-radius: 28px; border: 3px solid var(--ink); background: var(--card);
+		color: var(--ink); font: 700 52px Figtree, sans-serif; line-height: 1; }
+	.stepper .v { font-size: 64px; font-weight: 700; min-width: 170px; text-align: center; }
+	.stepper .v small { font-size: 26px; color: var(--dim); }
+	.start { height: 96px; padding: 0 44px; border-radius: 28px; border: 0; background: var(--ink); color: var(--onInk);
+		font: 700 32px Figtree, sans-serif; }
+	.name { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+	.name span { padding: 14px 22px; border-radius: 20px; border: 2px solid var(--line); font-size: 24px; font-weight: 600; }
+	.name span.on { border-color: var(--ink); background: var(--soft); }
+	.list { display: flex; flex-direction: column; gap: 14px; }
+	.row { display: flex; align-items: center; gap: 20px; background: var(--soft); border-radius: 26px; padding: 18px 22px; }
+	.row .t { font-size: 60px; font-weight: 700; line-height: 1; min-width: 170px; }
+	.row .what { flex: 1; }
+	.row .what b { display: block; font-size: 30px; }
+	.row .what span { font-size: 22px; color: var(--dim); }
+	.row .btn { height: 72px; padding: 0 22px; background: var(--card); }
+	.row.off { opacity: 0.55; }
+	.empty { font-size: 26px; color: var(--dim); padding: 24px; border: 2px dashed var(--line); border-radius: 26px; }
+	.foot { font-size: 24px; color: var(--dim); }
+	.days { display: flex; gap: 10px; }
+	.days span { width: 64px; height: 64px; border-radius: 20px; border: 2px solid var(--line); display: flex; align-items: center;
+		justify-content: center; font-size: 24px; font-weight: 700; color: var(--dim); }
+	.days span.on { background: var(--ink); border-color: var(--ink); color: var(--onInk); }
+	.toggle { width: 96px; height: 56px; border-radius: 28px; background: var(--ink); position: relative; flex: none; }
+	.toggle::after { content: ''; position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; border-radius: 50%; background: var(--card); }
+	.toggle.off { background: var(--line); }
+	.toggle.off::after { right: auto; left: 6px; }
+
+	/* Ringing: the whole screen, over any view and over Sleep. */
+	.ring {
+		position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+		gap: 26px; background: var(--ring); color: var(--onInk); text-align: center;
+	}
+	.ring .icon { width: 200px; height: 200px; border-radius: 50%; border: 6px solid currentColor; display: flex; align-items: center;
+		justify-content: center; box-shadow: 0 0 0 26px rgb(255 255 255 / 0.18), 0 0 0 56px rgb(255 255 255 / 0.09); }
+	.ring .icon svg { width: 112px; height: 112px; }
+	.ring .what { font-size: 132px; font-weight: 700; line-height: 1; margin-top: 40px; }
+	.ring .sub { font-size: 40px; font-weight: 600; opacity: 0.9; }
+	.ring .acts { display: flex; gap: 28px; margin-top: 36px; }
+	.ring .stop { width: 520px; height: 160px; border-radius: 44px; border: 0; background: var(--onInk); color: var(--ring);
+		font: 700 64px Figtree, sans-serif; }
+	.ring .snooze { width: 280px; height: 160px; border-radius: 44px; border: 4px solid currentColor; background: none; color: inherit;
+		font: 700 44px Figtree, sans-serif; }
+	.ring .also { position: absolute; bottom: 44px; font-size: 28px; font-weight: 600; opacity: 0.85; }
+	.ring.night { background: #05070A; color: #FFB547; }
+	.ring.night .stop { background: #FFB547; color: #05070A; }
+	.ring.night .icon { box-shadow: 0 0 0 26px rgb(255 181 71 / 0.16), 0 0 0 56px rgb(255 181 71 / 0.07); }
+</style>
+</head>
+<body>
+
+<h1>A · The timer button in the header, with nothing running</h1>
+<p class="note">In the gap between the date and the heating, on every view. Tapping it opens the Timers panel (C).</p>
+<div class="frame day" id="a"></div>
+
+<h1>B · Timers running: the soonest in the header, counting down</h1>
+<p class="note">The soonest to finish shows, with its name, and how many more are running. Tapping it opens the panel. Under a minute it counts seconds.</p>
+<div class="frame day" id="b"></div>
+
+<h1>C · The Timers panel: start one with a tap, see and stop the ones running</h1>
+<p class="note">A preset starts a timer at once. Or set the minutes with − and +, choose a name if you like, and Start. Up to 4 at once. +1 min and Stop on each running timer. Closes like the Heating panel.</p>
+<div class="frame day" id="c"></div>
+
+<h1>D · A timer finished: the whole screen, with a sound, until someone taps Stop</h1>
+<p class="note">Over any view, any panel and Sleep. It chimes every few seconds for 2 minutes, then goes quiet but stays until Stop (recommended; Ross's call). +1 min starts it again.</p>
+<div class="frame day" id="d"></div>
+
+<h1>E · An alarm going off in Sleep hours</h1>
+<p class="note">The same screen, in the Sleep colours, so it isn't a glare at night. In Lights out the Hub lights the screen a minute before an alarm, and keeps it lit while a timer runs, so nothing rings in the dark.</p>
+<div class="frame day sleepshot" id="e"></div>
+
+<h1>F · Alarms (if Ross wants them): a time of day, once or on chosen days</h1>
+<p class="note">The second tab of the same panel. A name, a time and the days. Each can be switched off without losing it. Set at the wall only.</p>
+<div class="frame evening" id="f"></div>
+
+<h1>G · The header while a timer rings, in the Evening theme</h1>
+<p class="note">The header chip turns amber with a bell, for the moment before the ringing screen (D) covers it and after a +1 min. Evening theme, two timers.</p>
+<div class="frame evening" id="g"></div>
+
+<script>
+	const icons = {
+		timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3"/>',
+		bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'
+	};
+	const svg = (i) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[i]}</svg>`;
+
+	const idle = `<div class="hdr"><button class="tbtn">${svg('timer')}Timer</button></div>`;
+	const chip = (left, name, more, done) => `<div class="hdr"><div class="chip${done ? ' done' : ''}">${svg(done ? 'bell' : 'timer')}
+		<div class="left tabular">${left}</div><div><div class="name">${name}</div>${more ? `<div class="more">${more}</div>` : ''}</div></div></div>`;
+
+	document.getElementById('a').innerHTML = idle;
+	document.getElementById('b').innerHTML = chip('7:42', 'Pasta', '+1 more');
+	document.getElementById('g').innerHTML = chip('Done', 'Pizza', '+1 more', true);
+
+	const panel = (tab, body) => `<div class="backdrop"><div class="card" role="dialog">
+		<div class="top"><h2>${tab === 'timers' ? 'Timers' : 'Alarms'}</h2>
+			<div class="tabs"><span class="${tab === 'timers' ? 'on' : ''}">Timers</span><span class="${tab === 'alarms' ? 'on' : ''}">Alarms</span></div>
+			<button class="close">Close</button></div>
+		${body}</div></div>`;
+
+	const presets = [1, 2, 3, 5, 10, 15, 20, 30].map((m) => `<button>${m}<small>min</small></button>`).join('');
+	document.getElementById('c').innerHTML = idle.replace('Timer</button>', 'Timer</button>') + panel('timers', `
+		<div class="cols">
+			<div>
+				<h3>Start a timer</h3>
+				<div class="presets">${presets}</div>
+				<div class="or">Or set your own</div>
+				<div class="set">
+					<div class="stepper"><button>−</button><div class="v tabular">12<small> min</small></div><button>+</button></div>
+					<button class="start">Start</button>
+				</div>
+				<div class="name"><span class="on">No name</span><span>Pasta</span><span>Eggs</span><span>Oven</span><span>Type…</span></div>
+			</div>
+			<div>
+				<h3>Running</h3>
+				<div class="list">
+					<div class="row"><div class="t tabular">7:42</div><div class="what"><b>Pasta</b><span>10 min · done at 08:23</span></div>
+						<button class="btn">+1 min</button><button class="btn">Stop</button></div>
+					<div class="row"><div class="t tabular">24:05</div><div class="what"><b>Oven</b><span>30 min · done at 08:39</span></div>
+						<button class="btn">+1 min</button><button class="btn">Stop</button></div>
+				</div>
+			</div>
+		</div>
+		<div class="foot">A finished timer fills the screen and chimes until someone taps Stop. Set on the Hub only; the Kitchen Echo's timers don't show here.</div>`);
+
+	const ring = (what, sub, icon, night, also) => `<div class="ring${night ? ' night' : ''}">
+		<div class="icon">${svg(icon)}</div>
+		<div class="what">${what}</div><div class="sub">${sub}</div>
+		<div class="acts"><button class="snooze">${icon === 'bell' ? '+5 min' : '+1 min'}</button><button class="stop">Stop</button></div>
+		${also ? `<div class="also">${also}</div>` : ''}</div>`;
+
+	document.getElementById('d').innerHTML = ring('Pasta is done', '10 min timer · finished 0:12 ago', 'timer', false, 'Oven · 16:30 left');
+	document.getElementById('e').innerHTML = ring('Swimming bag', 'Alarm · 06:45', 'bell', true);
+
+	const alarm = (t, name, days, on) => `<div class="row${on ? '' : ' off'}"><div class="t tabular">${t}</div>
+		<div class="what"><b>${name}</b><span>${days}</span></div><div class="toggle${on ? '' : ' off'}"></div></div>`;
+	document.getElementById('f').innerHTML = panel('alarms', `
+		<div class="cols">
+			<div>
+				<h3>New alarm</h3>
+				<div class="set">
+					<div class="stepper"><button>−</button><div class="v tabular">08:15</div><button>+</button></div>
+					<div class="foot" style="max-width:180px">− and + move it 5 minutes</div>
+				</div>
+				<div class="or">Days</div>
+				<div class="days"><span class="on">M</span><span class="on">T</span><span class="on">W</span><span class="on">T</span><span class="on">F</span><span>S</span><span>S</span></div>
+				<div class="or">Name</div>
+				<div class="name" style="margin-top:0"><span class="on">Leave for school</span><span>Bins out</span><span>Type…</span></div>
+				<div style="margin-top:22px;display:flex;justify-content:flex-end"><button class="start">Save alarm</button></div>
+			</div>
+			<div>
+				<h3>Alarms</h3>
+				<div class="list">
+					${alarm('08:15', 'Leave for school', 'Mon–Fri · next tomorrow', true)}
+					${alarm('19:00', 'Bins out', 'Wednesdays', true)}
+					${alarm('06:45', 'Swimming bag', 'Once · Saturday', false)}
+				</div>
+			</div>
+		</div>
+		<div class="foot">An alarm fills the screen and chimes like a finished timer. In Lights out the screen lights a minute before.</div>`);
+</script>
+</body>
+</html>
