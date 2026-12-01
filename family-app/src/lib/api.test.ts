@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backendList, backendTodos } from './api.ts';
+import { backendList, backendPhotos, backendTodos } from './api.ts';
+import { Duplicate, HubFull, Refused } from './photos.svelte.ts';
 import { Rejected, SignedOut } from './shopping.svelte.ts';
 
 const API = 'https://api.example';
@@ -71,5 +72,81 @@ describe("the backend's To-dos (AB#120)", () => {
 		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/lists/todos/items?after=2');
 		await expect(backendTodos(API, async () => 't', answer(401)).changes(0)).rejects.toBeInstanceOf(SignedOut);
 		await expect(backendTodos(API, async () => 't', answer(422)).send([])).rejects.toBeInstanceOf(Rejected);
+	});
+});
+
+describe("the backend's photos (AB#144)", () => {
+	const request = { photo_id: 'p-1', sha256: 'a'.repeat(64), size: 1234, taken_at: '2026-11-28T14:12:00' };
+	const photosApi = (fetchFn: typeof fetch, put = vi.fn(async () => 201)) =>
+		backendPhotos(API, async () => 'token-1', fetchFn, put);
+
+	it('asks POST /photos/uploads for an upload URL, with the token', async () => {
+		const fetchFn = answer(200, { photo_id: 'p-1', url: 'https://blobs/p-1.jpg?sig', restored: false });
+
+		expect(await photosApi(fetchFn).requestUpload(request)).toEqual({
+			url: 'https://blobs/p-1.jpg?sig',
+			restored: false
+		});
+		const [url, init] = fetchFn.mock.calls[0]!;
+		expect(url).toBe('https://api.example/photos/uploads');
+		expect(init?.method).toBe('POST');
+		expect(init?.headers).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer token-1' });
+		expect(JSON.parse(init?.body as string)).toEqual(request);
+	});
+
+	it('takes a 409 as already there, a 507 as full in its words, and a 413 or 422 as refused', async () => {
+		const detail = { detail: { message: 'That photo is already in FamilyHub, as p-0.', photo_id: 'p-0' } };
+		await expect(photosApi(answer(409, detail)).requestUpload(request)).rejects.toBeInstanceOf(Duplicate);
+		const full = photosApi(answer(507, { detail: 'FamilyHub already keeps 5,000 photos, the most it can.' }));
+		await expect(full.requestUpload(request)).rejects.toEqual(
+			new HubFull('FamilyHub already keeps 5,000 photos, the most it can.')
+		);
+		const big = { detail: { message: "Photo p-1 can't be added: it's over 3 MB.", photo_id: 'p-1' } };
+		await expect(photosApi(answer(413, big)).requestUpload(request)).rejects.toEqual(
+			new Refused("Photo p-1 can't be added: it's over 3 MB.")
+		);
+		await expect(photosApi(answer(422, big)).add({} as never)).rejects.toBeInstanceOf(Refused);
+		await expect(photosApi(answer(401)).requestUpload(request)).rejects.toBeInstanceOf(SignedOut);
+		const down = photosApi(answer(503)).requestUpload(request);
+		await expect(down).rejects.toThrow('503');
+	});
+
+	it('sends the add to POST /photos/operations', async () => {
+		const fetchFn = answer(200, { results: [] });
+		const op = {
+			id: 'op-1',
+			type: 'add' as const,
+			photo_id: 'p-1',
+			sha256: 'a'.repeat(64),
+			taken_at: null,
+			width: 1920,
+			height: 1440
+		};
+
+		await photosApi(fetchFn).add(op);
+
+		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/photos/operations');
+		expect(JSON.parse(fetchFn.mock.calls[0]![1]?.body as string)).toEqual({ operations: [op] });
+	});
+
+	it('PUTs the copy to the upload URL, taking a blob already there as uploaded', async () => {
+		const jpeg = new Blob(['x'], { type: 'image/jpeg' });
+		const put = vi.fn(async () => 201);
+		const progress = () => {};
+
+		await photosApi(answer(200), put).upload('https://blobs/p-1.jpg?sig', jpeg, progress);
+		expect(put).toHaveBeenCalledWith('https://blobs/p-1.jpg?sig', jpeg, progress);
+		await expect(
+			photosApi(
+				answer(200),
+				vi.fn(async () => 409)
+			).upload('u', jpeg, progress)
+		).resolves.toBeUndefined();
+		await expect(
+			photosApi(
+				answer(200),
+				vi.fn(async () => 403)
+			).upload('u', jpeg, progress)
+		).rejects.toThrow('403');
 	});
 });

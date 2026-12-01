@@ -339,7 +339,7 @@ describe('the To-dos screens (AB#120)', () => {
 	it('the tabs, with the list showing marked', () => {
 		const body = render(Tabs, { props: { tab: 'todos' } }).body;
 
-		expect(text(body)).toBe('Shopping To-dos');
+		expect(text(body)).toBe('Shopping To-dos Photos');
 		expect(body).toMatch(/aria-current="page"[^>]*>.*To-dos/s);
 		expect(body.match(/aria-current/g)).toHaveLength(1);
 	});

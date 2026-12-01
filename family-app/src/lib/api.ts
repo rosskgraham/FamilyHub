@@ -1,5 +1,6 @@
 // The backend's lists (backend/README.md, The Shopping list and To-dos), called with the signed-in Member's token.
 import { Rejected, SignedOut, type Changes, type ListApi, type Operation } from './shopping.svelte.ts';
+import { Duplicate, HubFull, Refused, type PhotoApi } from './photos.svelte.ts';
 import type { TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 
 /** An access token for the API, or null when the person must sign in again. */
@@ -62,6 +63,80 @@ export function backendTodos(apiUrl: string, token: Token, fetchFn: typeof fetch
 		},
 		async changes(after: number): Promise<TodoChanges> {
 			return (await call(`/lists/todos/items?after=${after}`)).json();
+		}
+	};
+}
+
+/** PUTs a blob to a URL, saying how much has gone, and answers the status. Throws if it couldn't be sent. */
+export type Put = (url: string, blob: Blob, progress: (fraction: number) => void) => Promise<number>;
+
+/**
+ * A PUT to Blob storage's upload URL, with XMLHttpRequest, as fetch can't say how much of an upload has gone.
+ * x-ms-blob-type is what Blob storage needs to create a blob; the photos account's CORS allows it (infra).
+ */
+export const xhrPut: Put = (url, blob, progress) =>
+	new Promise((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open('PUT', url);
+		xhr.setRequestHeader('x-ms-blob-type', 'BlockBlob');
+		xhr.setRequestHeader('Content-Type', 'image/jpeg');
+		xhr.upload.onprogress = (event) => {
+			if (event.lengthComputable && event.total) progress(event.loaded / event.total);
+		};
+		xhr.onload = () => resolve(xhr.status);
+		xhr.onerror = () => reject(new TypeError('The upload could not be sent'));
+		xhr.ontimeout = xhr.onerror;
+		xhr.send(blob);
+	});
+
+/** The words of a refusal: FastAPI's detail, a string or { message }. */
+async function refusal(response: Response): Promise<string> {
+	try {
+		const { detail } = (await response.json()) as { detail?: string | { message?: string } };
+		return (typeof detail === 'string' ? detail : detail?.message) ?? `The backend answered ${response.status}`;
+	} catch {
+		return `The backend answered ${response.status}`;
+	}
+}
+
+/** The backend's photos (#143, backend/README.md, Photos), for adding them from the phone (AB#144). */
+export function backendPhotos(
+	apiUrl: string,
+	token: Token,
+	fetchFn: typeof fetch = fetch,
+	put: Put = xhrPut
+): PhotoApi {
+	const post = async (path: string, body: unknown): Promise<Response> => {
+		const bearer = await token();
+		if (!bearer) throw new SignedOut();
+		const response = await fetchFn(`${apiUrl}${path}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
+			body: JSON.stringify(body)
+		});
+		if (response.status === 401 || response.status === 403) throw new SignedOut();
+		if (response.status === 409) throw new Duplicate(await refusal(response));
+		if (response.status === 507) throw new HubFull(await refusal(response));
+		if (response.status === 413 || response.status === 422) throw new Refused(await refusal(response));
+		if (!response.ok) throw new Error(`The backend answered ${response.status}`);
+		return response;
+	};
+	return {
+		async requestUpload(request) {
+			const { url, restored } = (await (await post('/photos/uploads', request)).json()) as {
+				url: string | null;
+				restored: boolean;
+			};
+			return { url, restored };
+		},
+		async upload(url, jpeg, progress) {
+			const status = await put(url, jpeg, progress);
+			// 409: the blob is there already, as when the answer to an earlier PUT was lost on the way back.
+			if (status === 409 || (status >= 200 && status < 300)) return;
+			throw new Error(`Blob storage answered ${status}`);
+		},
+		async add(operation) {
+			await post('/photos/operations', { operations: [operation] });
 		}
 	};
 }

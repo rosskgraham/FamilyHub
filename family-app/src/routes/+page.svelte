@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { backendList, backendTodos, type BackendList } from '#lib/api.ts';
+	import { backendList, backendPhotos, backendTodos, type BackendList } from '#lib/api.ts';
 	import { backendAuth, type Auth } from '#lib/auth.ts';
 	import { readConfig } from '#lib/config.ts';
 	import { indexedDbCopy } from '#lib/copy.ts';
 	import { Live } from '#lib/live.ts';
+	import { indexedDbInbox, indexedDbQueue } from '#lib/photo-store.ts';
+	import Photos from '#lib/Photos.svelte';
+	import { PhotoUploads } from '#lib/photos.svelte.ts';
 	import Problem from '#lib/Problem.svelte';
 	import Refused from '#lib/Refused.svelte';
 	import { CANT_REACH, open, SIGN_IN_FAILED, type Screen } from '#lib/session.ts';
@@ -18,11 +21,15 @@
 
 	const config = readConfig();
 	const copy = indexedDbCopy();
+	// Photos on their way to the Hub, and what a share brought (AB#144).
+	const photoQueue = indexedDbQueue();
+	const inbox = indexedDbInbox();
+	let photos: PhotoUploads | null = $state(null);
 	let screen: Screen = $state({ kind: 'loading' });
 	let list: ShoppingList | null = $state(null);
 	let todos: TodoList | null = $state(null);
-	// Which list shows: Shopping when the app opens (AB#120).
-	let tab: Tab = $state('shopping');
+	// Which list shows: Shopping when the app opens (AB#120), or Photos after a share (AB#144).
+	let tab: Tab = $state(new URL(location.href).searchParams.has('share') ? 'photos' : 'shopping');
 	let auth: Auth | null = null;
 	// Live updates for the list showing, while the app's in front (AB#59).
 	let live: Live | null = null;
@@ -68,6 +75,7 @@
 		const signIn = (auth ??= backendAuth(config, location.origin, fetch, browser));
 		const api = backendList(config.apiUrl, () => signIn.token());
 		const todoApi = backendTodos(config.apiUrl, () => signIn.token());
+		const photoApi = backendPhotos(config.apiUrl, () => signIn.token());
 		showList(null, null, api);
 		try {
 			await open({
@@ -79,6 +87,7 @@
 				show: (shown, shownList, shownTodos = null) => {
 					showList(shownList, shownTodos, api);
 					screen = shown;
+					if (shown.kind === 'member') void startPhotos(new PhotoUploads(photoApi, photoQueue));
 				}
 			});
 		} catch {
@@ -86,12 +95,33 @@
 		}
 	}
 
+	/**
+	 * Photos for the Member, once: what's waiting in the phone's queue carries on, and photos a share brought are
+	 * added, on the Photos tab. A share's photos wait in the inbox until someone signed in takes them.
+	 */
+	async function startPhotos(uploads: PhotoUploads) {
+		if (photos) return;
+		photos = uploads;
+		const restoring = uploads.restore();
+		const shared = await inbox.take().catch(() => []);
+		if (new URL(location.href).searchParams.has('share')) void goto('/', { shallow: true, replace: true });
+		if (shared.length) {
+			tab = 'photos';
+			await uploads.add(shared);
+		}
+		await restoring;
+	}
+
 	// Sign out clears the list from the phone, so the next person to use it doesn't see it (AB#58).
 	async function signOut() {
 		live?.stop();
 		list?.stop();
 		todos?.stop();
+		photos?.stop();
 		await copy.clear().catch(() => {});
+		// The photos waiting and what a share brought go too: the next person to use the phone doesn't send them.
+		await photoQueue.clear().catch(() => {});
+		await inbox.clear().catch(() => {});
 		await auth?.signOut();
 	}
 
@@ -105,12 +135,14 @@
 			} else {
 				void list?.visible();
 				void todos?.visible();
+				void photos?.online();
 				live?.start();
 			}
 		};
 		const online = () => {
 			void list?.visible();
 			void todos?.visible();
+			void photos?.online();
 		};
 		document.addEventListener('visibilitychange', changed);
 		addEventListener('online', online);
@@ -120,6 +152,7 @@
 			live?.stop();
 			list?.stop();
 			todos?.stop();
+			photos?.stop();
 		};
 	});
 </script>
@@ -127,9 +160,19 @@
 {#if screen.kind === 'sign-in'}
 	<SignIn onsignin={() => auth?.signIn()} />
 {:else if screen.kind === 'member' && list}
-	{@const unsent = list.waiting + (todos?.waiting ?? 0)}
+	{@const unsent = list.waiting + (todos?.waiting ?? 0) + (photos?.waiting ?? 0)}
 	<div class="lists">
-		{#if tab === 'todos' && todos}
+		{#if tab === 'photos' && photos}
+			<Photos
+				uploads={photos}
+				firstName={screen.firstName}
+				initial={screen.initial}
+				{unsent}
+				onsignout={signOut}
+				onsignin={() => auth?.signIn()}
+				onpick={(files) => void photos?.add(files)}
+			/>
+		{:else if tab === 'todos' && todos}
 			<Todos
 				list={todos}
 				firstName={screen.firstName}
