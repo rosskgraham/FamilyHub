@@ -170,7 +170,7 @@ test('when the Hub is full, the page says so in the backend’s words, and the p
 	await pick(page, await plain('jpeg', '#88c9bf', 'a.jpg'), await plain('jpeg', '#24305e', 'b.jpg'));
 
 	await expect(page.getByText('Added 0 of 2')).toBeVisible();
-	await expect(page.getByText('The Hub is full')).toBeVisible();
+	await expect(page.getByText('The Hub is full', { exact: true })).toBeVisible();
 	await expect(page.getByText(TOO_MANY)).toBeVisible();
 	await expect(rows(page)).toHaveText([/Not added: the Hub is full/, /Not added: the Hub is full/]);
 

@@ -153,6 +153,14 @@ describe('adding photos', () => {
 		expect(uploads.busy).toBe(false);
 	});
 
+	it('sends photos added after opening with an empty queue', async () => {
+		await uploads.restore();
+
+		await uploads.add([file('a.jpg')]);
+
+		expect(states()).toEqual(['added']);
+	});
+
 	it(`adds the first 30 of 31 and says one wasn't`, async () => {
 		await uploads.add(Array.from({ length: 31 }, (_, i) => file(`p${i}.jpg`)));
 

@@ -28,6 +28,7 @@ test('a share is kept by the service worker, which opens the Photos page, where 
 			form.method = 'POST';
 			form.action = action;
 			form.enctype = 'multipart/form-data';
+			form.id = 'share';
 			const input = document.createElement('input');
 			input.type = 'file';
 			input.name = field;
@@ -41,7 +42,7 @@ test('a share is kept by the service worker, which opens the Photos page, where 
 	await page
 		.locator('#shared')
 		.setInputFiles([await plain('jpeg', '#7fb3e8', 'sky.jpg'), await plain('png', '#f59e62', 'sunset.png')]);
-	await page.evaluate(() => document.querySelector('form')!.submit());
+	await page.evaluate(() => (document.getElementById('share') as HTMLFormElement).submit());
 
 	await expect(page.getByRole('heading', { name: 'Photos', level: 1 })).toBeVisible();
 	await expect(page.getByText('Added 2 photos')).toBeVisible();

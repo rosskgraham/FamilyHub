@@ -309,16 +309,20 @@ export class PhotoUploads {
 
 	/** Sends what's queued, one at a time, until it's all sent or the backend can't be reached. */
 	#drain(): Promise<void> {
-		this.#draining ??= (async () => {
+		if (this.#draining) return this.#draining;
+		const sending = (async () => {
+			// Never synchronously, so the line below has set #draining before the finally clears it.
+			await Promise.resolve();
 			try {
 				while (!this.#stopped && this.reach !== 'signed-out' && this.#queued.length) {
 					if (!(await this.#send(this.#queued[0]!))) return;
 				}
 			} finally {
-				this.#draining = null;
+				if (this.#draining === sending) this.#draining = null;
 			}
 		})();
-		return this.#draining;
+		this.#draining = sending;
+		return sending;
 	}
 
 	/** Sends one photo. False if it has to wait. */
