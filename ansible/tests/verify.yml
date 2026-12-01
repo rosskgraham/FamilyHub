@@ -209,6 +209,18 @@
           - screen_units.results[0].status.ProtectHome == 'no'
           - default_target.stdout == 'graphical.target'
 
+    - name: Read the kiosk's launcher
+      ansible.builtin.slurp:
+        src: /usr/local/lib/familyhub/kiosk.sh
+      register: kiosk_launcher
+
+    # Without it, Chromium keeps the Hub silent until someone taps the page, and a timer can finish after the Hub
+    # has reloaded itself for a release, with no tap since.
+    - name: Check Chromium is started so it can play sound without a tap
+      ansible.builtin.assert:
+        that:
+          - (kiosk_launcher.content | b64decode) is search('^ +--autoplay-policy=no-user-gesture-required( |$)', multiline=True)
+
     - name: Look for wlr-randr
       ansible.builtin.stat:
         path: /usr/bin/wlr-randr

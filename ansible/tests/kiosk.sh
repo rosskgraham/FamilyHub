@@ -40,7 +40,8 @@ echo "The launcher opens the Hub full-screen once it answers"
 launch http://localhost:3000 || fail "the launcher didn't open Chromium"
 args=$(cat "$work/args")
 for expected in --kiosk --ozone-platform=wayland "--user-data-dir=$work/runtime/chromium" \
-  --overscroll-history-navigation=0 --disable-pinch http://localhost:3000; do
+  --overscroll-history-navigation=0 --disable-pinch --autoplay-policy=no-user-gesture-required \
+  http://localhost:3000; do
   grep -qxF -- "$expected" <<<"$args" || fail "Chromium wasn't given $expected"
 done
 [[ $(tail -n 1 <<<"$args") == http://localhost:3000 ]] || fail "the Hub's address isn't what Chromium opens"

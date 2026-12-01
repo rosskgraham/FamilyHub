@@ -13,6 +13,10 @@ done
 # "restore pages?" prompt, and the browser never writes to the SD card. The Hub keeps nothing in the browser.
 #   --overscroll-history-navigation=0  a swipe (Remove on a Shopping item) never means Back
 #   --disable-pinch                    the Hub scales itself to the screen; pinching would break that
+#   --autoplay-policy=no-user-gesture-required
+#                                      the Hub may play sound before anyone has tapped it: a timer can finish after
+#                                      the Hub has reloaded itself for a release, and Chromium would otherwise keep
+#                                      it silent until a tap (ADR 0009)
 exec chromium \
   --kiosk \
   --ozone-platform=wayland \
@@ -25,4 +29,5 @@ exec chromium \
   --check-for-update-interval=31536000 \
   --overscroll-history-navigation=0 \
   --disable-pinch \
+  --autoplay-policy=no-user-gesture-required \
   "$FAMILYHUB_URL"

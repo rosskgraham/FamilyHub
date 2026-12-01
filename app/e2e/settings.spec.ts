@@ -91,3 +91,24 @@ test('Settings says what version is running', async ({ page }) => {
 	await expect(about).toContainText('Running since');
 	await expect(about).toContainText(/Node\.js\s*v\d+/);
 });
+
+test('Test sound in About this Hub plays the ring sound once', async ({ page }) => {
+	// Counts the sounds: each one makes an AudioContext.
+	await page.addInitScript(() => {
+		const w = window as unknown as { sounds: number; AudioContext: typeof AudioContext };
+		w.sounds = 0;
+		const Real = w.AudioContext;
+		w.AudioContext = class extends Real {
+			constructor() {
+				super();
+				w.sounds++;
+			}
+		};
+	});
+	await page.goto('/settings');
+	const about = page.getByRole('region', { name: 'About this Hub' });
+	const sounds = () => page.evaluate(() => (window as unknown as { sounds: number }).sounds);
+	expect(await sounds()).toBe(0);
+	await about.getByRole('button', { name: 'Test sound' }).click();
+	expect(await sounds()).toBe(1);
+});
