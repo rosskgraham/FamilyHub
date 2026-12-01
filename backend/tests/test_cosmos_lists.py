@@ -161,3 +161,15 @@ def test_todos_are_read_as_items_are_from_nothing_only_those_not_done_or_ticked_
     assert from_nothing["parameters"] == [{"name": "@tickedOffSince", "value": "2026-11-22T08:50:00.000000Z"}]
     assert after["query"] == "SELECT * FROM c WHERE c.kind = 'todo' AND c.seq > @after"
     assert after["parameters"] == [{"name": "@after", "value": 7}]
+
+
+def test_photos_deleted_before_a_time_and_not_purged_are_read_for_the_timer(container: FakeContainer) -> None:
+    CosmosLists(lambda: container).partition("photos").deleted_before("2026-11-01T00:00:00.000000Z")  # type: ignore[arg-type]
+
+    [query] = container.queries
+    assert query["query"] == (
+        "SELECT * FROM c WHERE c.kind = 'photo' AND c.purged = false"
+        " AND IS_STRING(c.deletedAt) AND c.deletedAt < @before"
+    )
+    assert query["parameters"] == [{"name": "@before", "value": "2026-11-01T00:00:00.000000Z"}]
+    assert query["partition_key"] == "photos"

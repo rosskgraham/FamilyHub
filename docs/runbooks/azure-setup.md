@@ -13,12 +13,13 @@ Do this signed in as Ross, with the Azure CLI on the PC (`az login`). It takes a
 | Application Insights | Workspace-based, so it's billed through the workspace | £0 |
 | Function app (the family app's backend) | Flex Consumption, 512 MB, at most 1 instance. 250,000 executions and 100,000 GB-seconds a month are free | £0. About 5% of the free grant is expected |
 | Storage account (the function app's) | General-purpose v2, Standard LRS, Hot. No free tier | Pennies a month. Approved by Ross on 17 November 2026 ([ADR 0011](../adr/0011-backend-runs-on-functions-flex-consumption.md)) |
+| Storage account (photos) | General-purpose v2, Standard LRS, Hot. No free tier: about £0.0146 a GB a month, writes £0.045 per 10,000, reads £0.0036 per 10,000 | Under 1p a month per 1,000 photos. The API refuses uploads past 5,000 photos, about 4p a month. Approved by Ross on 1 December 2026 ([ADR 0019](../adr/0019-photos-in-a-blob-storage-account-of-their-own.md)) |
 | Cosmos DB (the lists) | Free tier: 1000 RU/s and 25 GB for the account's lifetime, one account per subscription. Its throughput is capped at 1000 RU/s, so it can't go past the free tier | £0 |
 | Web PubSub (live updates) | Free: 20 connections at once and 20,000 messages a day | £0 |
 | Cost Management budget | £5 a month, emailing when it's passed | £0 |
 | Azure DevOps | 1 free Microsoft-hosted parallel job (1,800 minutes a month) | £0 |
 
-Nothing else is added without Ross's approval. Alert rules have no free tier, so they come later, with their own approval. The budget isn't an alert rule, and is free. Spending is expected never to go past the storage account's pennies, so its email means something is wrong.
+Nothing else is added without Ross's approval. Alert rules have no free tier, so they come later, with their own approval. The budget isn't an alert rule, and is free. Spending is expected never to go past the storage accounts' pennies, so its email means something is wrong.
 
 ## 1. Create FamilyHub's subscription
 
@@ -40,7 +41,7 @@ In the Azure DevOps project:
 
    This gives the connection **Contributor** on the `FamilyHub` subscription, with no secret to rotate. It can create the resource group, and can't reach any other subscription.
 
-2. Let the connection give out five roles, and only those: **Key Vault Secrets Officer** and **Key Vault Certificates Officer**, which the deployment gives Ross on the vault, and **Storage Blob Data Owner**, **Web PubSub Service Owner** and **Key Vault Secrets User**, which it gives the function app on its storage account, Web PubSub, and the one secret it signs Members in with. (Cosmos DB's data role is Cosmos DB's own, not an Azure role, so Contributor already covers it.) Find the connection's app ID under **Manage App registration**, then, in Git Bash:
+2. Let the connection give out six roles, and only those: **Key Vault Secrets Officer** and **Key Vault Certificates Officer**, which the deployment gives Ross on the vault, and **Storage Blob Data Owner**, **Web PubSub Service Owner**, **Key Vault Secrets User** and **Storage Blob Data Contributor**, which it gives the function app on its storage account, Web PubSub, the secrets it reads, and the photos account ([ADR 0019](../adr/0019-photos-in-a-blob-storage-account-of-their-own.md)). (Cosmos DB's data role is Cosmos DB's own, not an Azure role, so Contributor already covers it.) Find the connection's app ID under **Manage App registration**, then, in Git Bash:
 
    ```
    sub=$(az account show --subscription FamilyHub --query id --output tsv)
@@ -49,7 +50,7 @@ In the Azure DevOps project:
      --role "Role Based Access Control Administrator" \
      --scope "/subscriptions/$sub" \
      --condition-version 2.0 \
-     --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6}))"
+     --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6, ba92f5b4-2d11-453d-a403-e96b0029c9fe})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6, ba92f5b4-2d11-453d-a403-e96b0029c9fe}))"
    ```
 
    Or in PowerShell:
@@ -57,7 +58,7 @@ In the Azure DevOps project:
    ```powershell
    $sub = az account show --subscription FamilyHub --query id --output tsv
    $condition = @'
-   ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6}))
+   ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6, ba92f5b4-2d11-453d-a403-e96b0029c9fe})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b86a8fe4-44ce-4948-aee5-eccb2c155cd7, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 12cf5a90-567b-43ae-8102-96cf46c7d9b4, a4417e6f-fecd-4de8-b567-7b0420556985, 4633458b-17de-408a-b874-0445c86b69e6, ba92f5b4-2d11-453d-a403-e96b0029c9fe}))
    '@
    az role assignment create `
      --assignee <the connection's app ID> `
@@ -67,7 +68,7 @@ In the Azure DevOps project:
      --condition $condition.Trim()
    ```
 
-   If the connection already has this role from an earlier setup, which allowed fewer roles, edit its condition instead: **Subscriptions → FamilyHub → Access control (IAM) → Role assignments**, then the connection's **Role Based Access Control Administrator**, and add the missing roles to the condition for both adding and removing role assignments. Web PubSub Service Owner was added on 17 November 2026, and Key Vault Certificates Officer (`a4417e6f-fecd-4de8-b567-7b0420556985`) on 22 November 2026, for the Hub's certificate ([the sign-in runbook](sign-in-setup.md), step 6). Key Vault Secrets User (`4633458b-17de-408a-b874-0445c86b69e6`) was added on 26 November 2026, so the function app can read `family-app-client-secret` (ADR 0016). Without it, the deploy fails with "does not have permission to perform action 'Microsoft.Authorization/roleAssignments/write'".
+   If the connection already has this role from an earlier setup, which allowed fewer roles, edit its condition instead: **Subscriptions → FamilyHub → Access control (IAM) → Role assignments**, then the connection's **Role Based Access Control Administrator**, and add the missing roles to the condition for both adding and removing role assignments. Web PubSub Service Owner was added on 17 November 2026, and Key Vault Certificates Officer (`a4417e6f-fecd-4de8-b567-7b0420556985`) on 22 November 2026, for the Hub's certificate ([the sign-in runbook](sign-in-setup.md), step 6). Key Vault Secrets User (`4633458b-17de-408a-b874-0445c86b69e6`) was added on 26 November 2026, so the function app can read `family-app-client-secret` (ADR 0016), and Storage Blob Data Contributor (`ba92f5b4-2d11-453d-a403-e96b0029c9fe`) is needed from #143 on, for the photos account (ADR 0019): add it before that change deploys. Without them, the deploy fails with "does not have permission to perform action 'Microsoft.Authorization/roleAssignments/write'".
 
 3. **Pipelines → Library → + Variable group.** Name it `familyhub`, and add two variables. Neither is secret, but the repo is public, so they're kept here:
    - `FAMILYHUB_ADMIN_OBJECT_ID`: the output of `az ad signed-in-user show --query id --output tsv`.

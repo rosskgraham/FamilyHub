@@ -165,5 +165,6 @@ output keyVaultUri string = vault.properties.vaultUri
 output appInsightsName string = insights.name
 output functionAppName string = backend.outputs.functionAppName
 output apiUrl string = backend.outputs.apiUrl
+output photosAccountName string = backend.outputs.photosAccountName
 output familyAppName string = familyApp.name
 output familyAppUrl string = 'https://${familyApp.properties.defaultHostname}'

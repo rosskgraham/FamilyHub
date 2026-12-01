@@ -134,3 +134,14 @@ class CosmosPartition:
         return list(
             self._container.query_items(query=query, parameters=parameters, partition_key=self._list_id)
         )
+
+    def deleted_before(self, before: str) -> list[dict[str, Any]]:
+        # The photos the daily timer purges (#143): deleted before the time, and not purged yet.
+        query = (
+            "SELECT * FROM c WHERE c.kind = 'photo' AND c.purged = false"
+            " AND IS_STRING(c.deletedAt) AND c.deletedAt < @before"
+        )
+        parameters: list[dict[str, Any]] = [{"name": "@before", "value": before}]
+        return list(
+            self._container.query_items(query=query, parameters=parameters, partition_key=self._list_id)
+        )

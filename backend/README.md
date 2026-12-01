@@ -105,6 +105,27 @@ Any other rule is a 422, so every repeat can be shown in words. The server keeps
 
 `scripts/todos.py` signs in as `whoami.py` does and lists the To-dos, or runs through test To-dos (`check`) due on 31 December 2099: a one-off it adds, edits, ticks and removes, then one repeating every year, which it checks a non-preset rule is refused for, ticks (to 2100), skips (to 2101) and stops repeating.
 
+## Photos
+
+The Household's photos (#143, [ADR 0019](../docs/adr/0019-photos-in-a-blob-storage-account-of-their-own.md)), shared from phones and shown on the wall. Each is a JPEG display copy, made on the phone, in a Blob storage account of its own as `<photo id>.jpg` in the `photos` container, and a record in the lists container's `photos` partition, kept like the Meals. The Hub and Members can both use them. Nothing ever holds a key to the account: phones upload and the Hub reads with short-lived user-delegation SAS URLs the API signs, with a user delegation key it gets with the function app's managed identity (Storage Blob Data Contributor on that account alone).
+
+- `POST /photos/uploads` takes `{"photo_id": "<uuid made on the phone>", "sha256": "<64 lowercase hex characters, of the original>", "size": 412345, "taken_at": "2026-11-28T14:03:00"}` (`taken_at` is optional, ISO 8601, kept as written) and answers `{"photo_id": "…", "url": "https://…/photos/<photo id>.jpg?…", "expires_at": "…", "restored": false}`. The URL can create that one blob and nothing else (`sp=c`) for 15 minutes: PUT the JPEG to it with `x-ms-blob-type: BlockBlob`. It can't overwrite the blob once it's there, read it, or reach any other blob.
+  - A photo whose original (by its SHA-256) is already there and not deleted, or whose id is taken, is a 409 with `{"detail": {"message": "…", "photo_id": "<that photo>"}}`.
+  - One whose original matches a deleted photo restores that photo instead, and answers `{"photo_id": "<that photo>", "url": null, "expires_at": null, "restored": true}`.
+  - A size over 3 MB is a 413. Once there are 5,000 photos not purged (deleted ones count until they're purged), it's a 507 saying so, until one is purged.
+- `POST /photos/operations` takes `{"operations": [...]}`, at most 100, each one of:
+  - `{"id": "<uuid>", "type": "add", "photo_id": "<uuid>", "sha256": "…", "taken_at": "…", "width": 1920, "height": 1440}`: once the upload is done. It checks the blob is there, at most 3 MB and starts with JPEG's magic bytes (`FF D8 FF`), so PNG and WebP are refused too: the phone converts them. If not, or if its original is already there, or it would go past 5,000 photos, the blob is deleted, so the phone can upload again, and it's a 422 (409 for the original, 507 for the cap) with the photo's id, and nothing in the batch is applied. Adding a photo already added changes nothing.
+  - `{"id": "<uuid>", "type": "delete", "photo_id": "<uuid>"}`: it can be restored for 30 days.
+  - `{"id": "<uuid>", "type": "restore", "photo_id": "<uuid>"}`: undoes a delete, until it's purged.
+
+  Each answers as Shopping operations do, with its `seq` and whether it `changed` anything, and sending it again gets the same answer.
+- `GET /photos?after=N` answers `{"photos": [...], "seq": 14}`: every photo changed after N, in order, each with its `id`, `sha256`, `taken_at`, `width`, `height`, `added_by`, `added_at`, `deleted`, `deleted_at`, `purged`, `seq` and `url`. A photo that isn't deleted has a `url` that can read it, and nothing else (`sp=r`), for an hour; a deleted or purged one has none. With `after=0` it's the photos not deleted.
+- After a change, live updates send `{"list": "photos", "seq": 12}`.
+- Every day at 03:30 UTC, a timer (`purge_photos` in `function_app.py`) removes the blob of each photo deleted more than 30 days ago and marks it `purged`, which the catch-up then reports. A purged photo is gone for good.
+- Without `PHOTOS_BLOB_URL`, as on the PC, these say 503, "Photos aren't set up yet".
+
+`scripts/photos.py` signs in as `whoami.py` does and lists the photos without their URLs, or runs through a test photo (`check`): it uploads a tiny JPEG with its upload URL, checks that a second PUT, a GET and a PUT to another blob with that URL are refused, adds it, reads it with its read URL, and deletes it, leaving a deleted record that the timer purges 30 days later.
+
 ## Ideas
 
 The Household's ideas and bug reports from the wall, on the private Azure DevOps board (#115, [ADR 0018](../docs/adr/0018-the-backend-talks-to-azure-devops-with-a-key-vault-token.md)). Only the Hub can call these: a Member's token or session gets a 403. The backend only ever creates cards in Idea, and only ever changes or reads cards tagged `from-kids`.
@@ -131,8 +152,8 @@ Web PubSub's keys are off, so the API makes each token through Web PubSub's own 
 
 ## What's here
 
-- `familyhub_api/`: the FastAPI app, with no Azure Functions in sight, so it runs and is tested as a plain FastAPI service. `main.py` has the routes, `auth.py` checks tokens, `sessions.py` signs Members in and keeps their sessions, `accounts.py` reads the Household's accounts from Cosmos DB, `lists.py` has the lists' operations and rules, `meals.py` and `todos.py` the Meals' and the To-dos', `cosmos_lists.py` keeps them in Cosmos DB, and `live.py` sends live updates through Web PubSub.
-- `function_app.py`: the Azure Functions entry point. `AsgiFunctionApp` hands every HTTP request to the FastAPI app.
+- `familyhub_api/`: the FastAPI app, with no Azure Functions in sight, so it runs and is tested as a plain FastAPI service. `main.py` has the routes, `auth.py` checks tokens, `sessions.py` signs Members in and keeps their sessions, `accounts.py` reads the Household's accounts from Cosmos DB, `lists.py` has the lists' operations and rules, `meals.py`, `todos.py` and `photos.py` the Meals', the To-dos' and the photos', `cosmos_lists.py` keeps them in Cosmos DB, `photo_blobs.py` signs the photos' SAS URLs and checks their blobs, and `live.py` sends live updates through Web PubSub.
+- `function_app.py`: the Azure Functions entry point. `AsgiFunctionApp` hands every HTTP request to the FastAPI app, and a timer purges the photos deleted more than 30 days ago, every day.
 - `host.json`: the Functions host's settings. Routes have no `/api` prefix, so it's `/health`, not `/api/health`.
 - `tests/`: pytest tests, run with FastAPI's test client. Sign-in's tests sign their own tokens with a key made for the test. The tests use stand-ins for Cosmos DB, the lists' one refusing clashing writes as a transactional batch would.
 - `scripts/`: tools for checking and running the backend by hand, not deployed.

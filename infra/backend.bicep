@@ -1,8 +1,10 @@
 // The family app's backend (ADR 0010): a function app on Azure Functions Flex Consumption that runs the
 // FastAPI app in backend/ (ADR 0011), the storage account Flex needs for its deployment package and the
-// host's own state, Cosmos DB for the lists, and Web PubSub to tell clients something changed. The function app
-// is inside Flex's free grant, and Cosmos DB and Web PubSub are on free tiers; the storage account is billed at
-// standard rates, pennies a month, which Ross approved on 17 November 2026 (ADR 0008). resources.bicep deploys
+// host's own state, Cosmos DB for the lists, Web PubSub to tell clients something changed, and a storage account
+// of its own for the Household's photos (ADR 0019). The function app is inside Flex's free grant, and Cosmos DB
+// and Web PubSub are on free tiers; the host's storage account is billed at standard rates, pennies a month, which
+// Ross approved on 17 November 2026 (ADR 0008), and the photos account at under 1p a month per 1,000 photos,
+// capped by the API at 5,000 photos, which he approved on 1 December 2026 (ADR 0019). resources.bicep deploys
 // this.
 
 targetScope = 'resourceGroup'
@@ -50,6 +52,13 @@ var deploymentContainer = 'deployments'
 // Built-in role: full access to blobs, which the Functions host needs for its own state, and for reading the
 // deployment package.
 var storageBlobDataOwner = 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+
+// Built-in role: read, write and delete blobs, and get a user delegation key to sign SAS URLs with. Given to the
+// function app on the photos account alone (ADR 0019).
+var storageBlobDataContributor = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+
+// The container the Household's photos are in, one blob per photo (ADR 0019).
+var photosContainer = 'photos'
 
 // Built-in role: send messages and hand out client access tokens through Web PubSub.
 var webPubSubServiceOwner = '12cf5a90-567b-43ae-8102-96cf46c7d9b4'
@@ -109,6 +118,54 @@ resource storage 'Microsoft.Storage/storageAccounts@2025-06-01' = {
 
     resource deployments 'containers' = {
       name: deploymentContainer
+    }
+  }
+}
+
+// The Household's photos (ADR 0019), apart from the host's state so their CORS and costs stay separate. Phones
+// upload straight to it, and the Hub reads from it, with short-lived user-delegation SAS URLs the API signs. No
+// keys, no public access: a user delegation SAS is the one kind of SAS that works with shared key off. Billed at
+// standard rates (Hot LRS, about £0.0146 a GB a month), and the API refuses uploads past 5,000 photos, about 2.5
+// GB, about 4p a month (Ross, 1 December 2026).
+resource photos 'Microsoft.Storage/storageAccounts@2025-06-01' = {
+  name: 'stfhphotos${suffix}'
+  location: location
+  tags: tags
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    accessTier: 'Hot'
+    allowSharedKeyAccess: false
+    allowBlobPublicAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    defaultToOAuthAuthentication: true
+  }
+
+  resource blobs 'blobServices' = {
+    name: 'default'
+    properties: {
+      // Phones upload from the family app with a PUT. The Hub reads server side, and needs no CORS.
+      cors: {
+        corsRules: [
+          {
+            allowedOrigins: familyAppOrigins
+            allowedMethods: ['PUT']
+            allowedHeaders: ['content-type', 'x-ms-blob-type', 'x-ms-blob-content-type', 'x-ms-version', 'x-ms-date', 'x-ms-client-request-id']
+            exposedHeaders: ['x-ms-request-id', 'x-ms-version']
+            maxAgeInSeconds: 3600
+          }
+        ]
+      }
+    }
+
+    resource photosBlobs 'containers' = {
+      name: photosContainer
+      properties: {
+        publicAccess: 'None'
+      }
     }
   }
 }
@@ -334,6 +391,11 @@ resource api 'Microsoft.Web/sites@2025-03-01' = {
           name: 'FAMILY_APP_ORIGINS'
           value: join(familyAppOrigins, ',')
         }
+        // The photos account (ADR 0019), reached with the managed identity.
+        {
+          name: 'PHOTOS_BLOB_URL'
+          value: photos.properties.primaryEndpoints.blob
+        }
       ]
     }
     functionAppConfig: {
@@ -375,6 +437,17 @@ resource apiCanUseBlobs 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     principalId: api.identity.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataOwner)
+  }
+}
+
+// On the photos account alone: the API checks, deletes and signs SAS URLs for its blobs (ADR 0019).
+resource apiCanUsePhotos 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(photos.id, api.id, storageBlobDataContributor)
+  scope: photos
+  properties: {
+    principalId: api.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributor)
   }
 }
 
@@ -445,4 +518,5 @@ resource adminCanUseCosmos 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignm
 }
 
 output functionAppName string = api.name
+output photosAccountName string = photos.name
 output apiUrl string = 'https://${api.properties.defaultHostName}'

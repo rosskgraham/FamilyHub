@@ -42,6 +42,19 @@ from familyhub_api.ideas import (
 from familyhub_api.lists import MOST_REGULARS, Applied, Busy, Item, Lists, Operations, ShopShown, Store
 from familyhub_api.live import Live, WebPubSubLive
 from familyhub_api.meals import MEALS, Meal, MealOperations, Meals, PlanDay, UnknownMeal
+from familyhub_api.photo_blobs import AzurePhotoBlobs, PhotoBlobs
+from familyhub_api.photos import (
+    PHOTOS,
+    BadPhoto,
+    Duplicate,
+    Photo,
+    PhotoOperations,
+    Photos,
+    TooBig,
+    TooMany,
+    Upload,
+    UploadRequest,
+)
 from familyhub_api.sessions import Sessions, SignInRefused, sessions_from_environment
 from familyhub_api.todos import TODOS, Todo, TodoOperations, Todos
 
@@ -100,6 +113,14 @@ class ChangedMeals(BaseModel):
     seq: int
 
 
+class ChangedPhotos(BaseModel):
+    """The photos changed after the number asked for (#143)."""
+
+    photos: list[Photo]
+    # Ask for everything after this next time.
+    seq: int
+
+
 class ChangedTodos(BaseModel):
     """The To-dos changed after the number asked for (#118)."""
 
@@ -148,9 +169,10 @@ def create_app(
     app_origins: list[str] | None = None,
     public_url: str | None = None,
     board: Board | None = None,
+    photo_blobs: PhotoBlobs | None = None,
 ) -> FastAPI:
-    """The app. Without a checker, accounts, store, live updates or sessions, it makes them from the app
-    settings, as in Azure."""
+    """The app. Without a checker, accounts, store, live updates, sessions or the photos account, it makes
+    them from the app settings, as in Azure."""
     if checker is None and (settings := EntraSettings.from_environment()) is not None:
         checker = TokenChecker(settings)
     if accounts is None:
@@ -167,11 +189,14 @@ def create_app(
         public_url = _public_url_from_environment()
     if board is None:
         board = board_from_environment()
+    if photo_blobs is None:
+        photo_blobs = AzurePhotoBlobs.from_environment()
     signed_in = SignIn(checker, accounts, sessions)
     lists = Lists(store, clock) if store is not None else None
     meals = Meals(store, clock) if store is not None else None
     todos = Todos(store, clock) if store is not None else None
     ideas = Ideas(board) if board is not None else None
+    photos = Photos(store, photo_blobs, clock) if store is not None and photo_blobs is not None else None
 
     def signing_in() -> Sessions:
         if sessions is None:
@@ -192,6 +217,11 @@ def create_app(
         if todos is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The lists aren't set up yet.")
         return todos
+
+    def shared_photos() -> Photos:
+        if photos is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Photos aren't set up yet.")
+        return photos
 
     def the_hubs_ideas(caller: Annotated[Caller, Depends(signed_in)]) -> Ideas:
         # Only the Hub sends ideas, as it knows who's who at the wall and limits how many each sends.
@@ -403,6 +433,53 @@ def create_app(
             caught_up = meals.changed_since(after)
         return ChangedMeals(meals=caught_up.meals, plan=caught_up.plan, seq=caught_up.seq)
 
+    @app.post("/photos/uploads")
+    def upload_photo(
+        body: UploadRequest,
+        caller: Annotated[Caller, Depends(signed_in)],
+        photos: Annotated[Photos, Depends(shared_photos)],
+    ) -> Upload:
+        """A URL that can create the photo's blob, and nothing else, for 15 minutes; send add once it's
+        uploaded. A photo already there (the same original, by its SHA-256) is a 409 with its id, but a
+        deleted one is restored instead, and answers its id with no URL."""
+        changes: list[int] = []
+        try:
+            with _unavailable_if_cosmos_fails(), _photo_refusals():
+                return photos.request_upload(body, _by(caller), changes)
+        finally:
+            if changes:
+                _tell(live, PHOTOS, max(changes))
+
+    @app.post("/photos/operations")
+    def change_photos(
+        body: PhotoOperations,
+        caller: Annotated[Caller, Depends(signed_in)],
+        photos: Annotated[Photos, Depends(shared_photos)],
+    ) -> AppliedOperations:
+        """Applies a batch of add, delete and restore operations to the photos, in order. Sending one again
+        does no harm. A new add whose blob is missing, over 3 MB or not a JPEG, whose original is already
+        there, or that would go past 5,000 photos is refused, its blob deleted, and nothing in the batch is
+        applied."""
+        changes: list[int] = []
+        try:
+            with _unavailable_if_cosmos_fails(), _photo_refusals():
+                return AppliedOperations(results=photos.apply(body.operations, _by(caller), changes))
+        finally:
+            if changes:
+                _tell(live, PHOTOS, max(changes))
+
+    @app.get("/photos")
+    def photos_changed(
+        caller: Annotated[Caller, Depends(signed_in)],
+        photos: Annotated[Photos, Depends(shared_photos)],
+        after: Annotated[int, Query(ge=0)] = 0,
+    ) -> ChangedPhotos:
+        """The photos changed after sequence number after, deleted and purged ones as markers with no URL,
+        the rest each with a URL that reads it for an hour. From 0, the photos not deleted."""
+        with _unavailable_if_cosmos_fails():
+            caught_up = photos.changed_since(after)
+        return ChangedPhotos(photos=caught_up.photos, seq=caught_up.seq)
+
     @app.post("/ideas", status_code=status.HTTP_201_CREATED)
     def send_idea(body: NewIdea, ideas: Annotated[Ideas, Depends(the_hubs_ideas)]) -> SentIdea:
         """Puts an idea or a bug report from the wall on the board, in Idea, tagged from-kids, and gives the
@@ -431,6 +508,56 @@ def create_app(
             return IdeasShown(ideas=ideas.list())
 
     return app
+
+
+def purge_deleted_photos(
+    store: Store | None = None,
+    blobs: PhotoBlobs | None = None,
+    live: Live | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> int:
+    """The daily timer's work (function_app.py): purges the photos deleted more than 30 days ago, tells the
+    devices, and says how many. Without a store or the photos account, it makes them from the app settings,
+    and if they aren't set up, does nothing."""
+    if store is None:
+        store = CosmosLists.from_environment()
+    if blobs is None:
+        blobs = AzurePhotoBlobs.from_environment()
+    if store is None or blobs is None:
+        logger.info("Photos aren't set up, so there's nothing to purge.")
+        return 0
+    changes: list[int] = []
+    try:
+        return Photos(store, blobs, clock).purge(changes)
+    finally:
+        if changes:
+            _tell(live, PHOTOS, max(changes))
+
+
+def _by(caller: Caller) -> str:
+    """Who sent a change: a Member's id, or hub."""
+    return caller.member_id if caller.kind == "member" and caller.member_id else "hub"
+
+
+@contextmanager
+def _photo_refusals() -> Iterator[None]:
+    """A photo already there is a 409 with its id; one that's missing, too big or not a JPEG a 422, or a 413
+    when asking to upload one too big; and one past the cap a 507."""
+    try:
+        yield
+    except Duplicate as error:
+        detail = {"message": str(error), "photo_id": str(error.photo_id)}
+        raise HTTPException(status.HTTP_409_CONFLICT, detail) from error
+    except BadPhoto as error:
+        detail = {"message": str(error), "photo_id": str(error.photo_id)}
+        code = (
+            status.HTTP_413_CONTENT_TOO_LARGE
+            if isinstance(error, TooBig)
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(code, detail) from error
+    except TooMany as error:
+        raise HTTPException(status.HTTP_507_INSUFFICIENT_STORAGE, str(error)) from error
 
 
 def _origins_from_environment() -> list[str]:
