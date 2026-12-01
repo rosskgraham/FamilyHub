@@ -33,7 +33,7 @@ The wall-mounted touchscreen in the kitchen, and the product as a whole.
 _Avoid_: Screen, display, dashboard, tablet
 
 **Family app**:
-The Household's own app on their phones, installed from Chrome rather than an app store, where each Member signs in as themselves to use the Shopping list and the To-dos. In use for the Shopping list and To-dos, which are the Backend's, as the Hub's are ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
+The Household's own app on their phones, installed from Chrome rather than an app store, where each Member signs in as themselves to use the Shopping list and the To-dos, and to add Photos. In use for the Shopping list and To-dos, which are the Backend's, as the Hub's are, and for adding Photos, shared to it from the phone's photo app or picked with Add photos ([ADR 0010](docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)).
 _Avoid_: Phone app, mobile app, PWA
 
 **Backend**:
@@ -165,7 +165,7 @@ _Avoid_: Menu, schedule, rota
 ### Photos
 
 **Photo**:
-A picture a Member shares to FamilyHub from their phone, kept as a JPEG copy 1920 px on its long side, and shown on the wall when someone asks. Anyone can delete one, and it can be restored for 30 days, after which it's gone for good ([ADR 0019](docs/adr/0019-photos-in-a-blob-storage-account-of-their-own.md)).
+A picture a Member shares to FamilyHub from their phone, kept as a JPEG copy 1920 px on its long side, made on the phone with no EXIF, so no GPS (AB#144), and shown on the wall when someone asks. Anyone can delete one, and it can be restored for 30 days, after which it's gone for good ([ADR 0019](docs/adr/0019-photos-in-a-blob-storage-account-of-their-own.md)).
 _Avoid_: Picture, image, album
 
 ### Ideas

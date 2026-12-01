@@ -32,6 +32,8 @@ export class Backend {
 	photoAdds: { photo_id: string; sha256: string; width: number; height: number }[] = [];
 	/** The Hub keeps 5,000 photos. */
 	full = false;
+	/** For screenshots: uploads after this many never finish, so a photo shows sending. */
+	stallPutsAfter = Infinity;
 	/** No signal: every call to the backend or Blob storage fails. */
 	down = false;
 	/** The time the backend takes as now, for a tick's 10 minutes and the Household's today. */
@@ -120,6 +122,7 @@ export class Backend {
 		if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
 		const name = new URL(request.url()).pathname;
 		this.puts.push(name);
+		if (this.puts.length > this.stallPutsAfter) return;
 		if (request.headers()['x-ms-blob-type'] !== 'BlockBlob') return route.fulfill({ status: 400, headers });
 		if (this.blobs.has(name)) return route.fulfill({ status: 409, headers });
 		this.blobs.set(name, request.postDataBuffer()!);

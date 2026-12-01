@@ -2,7 +2,7 @@
 
 The Household's app for phones ([ADR 0010](../docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)): an installable web app, built with SvelteKit like the Hub, served by Azure Static Web Apps' free plan. Open its address in Chrome on an Android phone and tap **Install**. The plan and its slices are in the [design notes](../design/family-app/notes.md).
 
-It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), with tabs at the bottom to move between them.
+It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), and Photos, to add photos for the wall (AB#144), with tabs at the bottom to move between them.
 
 ## Signing in
 
@@ -42,6 +42,20 @@ The backend's To-dos (AB#120, screens O to R in `design/mockups/family-app/`), t
 - **Swipe a one-off either way to remove it,** with Undo for 5 seconds, as on the Shopping list. **Swipe a repeating one** and it slides back, with a sheet asking **Skip this one** (with the next date) or **Stop repeating** (`src/lib/RepeatChoice.svelte`, screen R). A To-do shown done can't be swiped or changed until its 10 minutes are up.
 - **Like the Shopping list,** every change shows straight away and is queued, sent and tried again, kept in the phone's copy with no signal, marked "waiting", with the same banners; and a change made elsewhere shows when a live update says `todos` changed. How changes are queued and sent is shared by both lists, in `src/lib/synced.svelte.ts`. The phone works out a repeat's next date the way the backend does only to show a change it hasn't sent yet; the backend's answer replaces it.
 
+## Photos
+
+Adding photos for the wall (AB#144, Feature #16, screens S to Z in `design/mockups/family-app/`), through the backend's photos API ([backend README](../backend/README.md#photos)). **Photos** is the third tab (`src/lib/Photos.svelte`); for now its page is for adding them, as the wall will show them (AB#145, AB#146). `src/lib/photos.svelte.ts` sends them; `src/lib/photo-files.ts` reads and shrinks them.
+
+- **Share photos to FamilyHub** from the Gallery or Google Photos: the installed app is in Android's share sheet, as the manifest's `share_target` says (Chrome offers only installed apps). The share is a POST to `/share`, which the service worker answers (`src/lib/share.ts`): it keeps the files on the phone and opens the app on Photos, which takes them from there. Signed out, they wait until someone signs in.
+- **Add photos** opens the phone's photo picker, for several at once.
+- **Up to 30 at a time.** Past 30, the first 30 are added and the page says the rest weren't, to share again.
+- **Each photo is made smaller on the phone, and never sent as it is.** The SHA-256 of the original is the backend's duplicate check; the date taken is its EXIF date (JPEG), else the file's date. It's drawn upright (`createImageBitmap` applies the EXIF orientation) on a canvas at most 1920 px on the long side, and encoded as a JPEG at about 0.85. A canvas knows nothing of the original's EXIF, so the copy has none: no date, camera or GPS. An e2e test checks that the bytes uploaded have no EXIF block. Then it asks `POST /photos/uploads` for a URL, PUTs the copy to Blob storage with it, and sends the `add`.
+- **JPEG, PNG and WebP only,** known by their first bytes, not their names. A HEIC isn't sent, as Chrome can't read it: the page says how to switch a Samsung's camera off High efficiency pictures. Anything else gets one line.
+- **A photo already on the Hub isn't sent again,** and one deleted at the wall comes back, as the backend restores it.
+- **When the Hub is full** (the backend's 5,000), the page says so in the backend's words, and those photos are dropped from the phone, not tried again.
+- **Photos wait on the phone** (`src/lib/photo-store.ts`, in IndexedDB, as display copies only) and are sent one at a time, carrying on when the signal's back or the app's opened again, after 1 second, then twice as long each time up to a minute. Each is sent once: a copy already uploaded only needs its `add`, which is safe to send again. With no signal, the banner says how many will send.
+- **The rows stay** until the app is closed or more photos are added. **Sign out** clears the photos waiting, as it clears the lists.
+
 ## With no signal
 
 Shops often have no signal, so the phone keeps its own copy of the list (AB#58, screens F and G).
@@ -67,8 +81,8 @@ The backend lets the app call it from `http://localhost:5173` as well as its own
 ## What's here
 
 - `src/`: the app. `src/routes/+page.svelte` decides which screen to show; the screens and the sign-in code are in `src/lib/`. It's a single-page app with no server (`ssr = false`): Static Web Apps serves the same `index.html` for every path that isn't a file, as `static/staticwebapp.config.json` says.
-- `src/service-worker/`: keeps the app's own files on the phone, so it opens in a shop with no signal. Each release gets a new cache, which reaches a phone the next time the app opens. Calls to the backend aren't touched.
-- `static/manifest.webmanifest`: what Chrome needs to install it: the name, the icons and full-screen display.
+- `src/service-worker/`: keeps the app's own files on the phone, so it opens in a shop with no signal. Each release gets a new cache, which reaches a phone the next time the app opens. Calls to the backend aren't touched. It also takes photos shared to FamilyHub (AB#144).
+- `static/manifest.webmanifest`: what Chrome needs to install it: the name, the icons and full-screen display, and the share target for photos.
 - `static/icons/`: the home-screen icons, made from `static/logo.svg` (a copy of `site/logo.svg`) by `npm run icons`. Run it again after changing the logo, and commit the results. The sign-in screens show `static/logo.svg` itself. The wall app keeps a copy as well, at `app/static/logo.svg`, for its browser-tab icon; a test in each app fails if its copy differs from `site/logo.svg`.
 - The colours are the Hub's (`app/src/lib/theme.ts`): its Day theme when the phone is set to light, its Evening theme when dark. They're copied rather than shared, until there's enough in common to share (decided 22 November 2026).
 
@@ -86,7 +100,7 @@ Then open <http://localhost:5173>. The service worker only runs in a build: `npm
 
 ## Checks
 
-`npm run check` (types), `npm run lint` (Prettier and ESLint), `npm test` (Vitest), `npm run build`, and the e2e tests, `npx playwright test` (Playwright, once `npx playwright install chromium` has fetched its browser). The e2e tests build the app with sample settings and play the backend themselves (`e2e/backend.ts`), so they never reach the real one. GitHub Actions CI runs them all in its `family-app` job. `SCREENSHOTS_DIR=<folder> npx playwright test screens` saves the To-dos screens in each theme, with sample To-dos.
+`npm run check` (types), `npm run lint` (Prettier and ESLint), `npm test` (Vitest), `npm run build`, and the e2e tests, `npx playwright test` (Playwright, once `npx playwright install chromium` has fetched its browser). The e2e tests build the app with sample settings and play the backend themselves (`e2e/backend.ts`), Blob storage included, so they never reach the real one. The photos tests use made-up images drawn by `e2e/samples.ts`, and `e2e/share.spec.ts` runs the service worker, to share to it. GitHub Actions CI runs them all in its `family-app` job. `SCREENSHOTS_DIR=<folder> npx playwright test screens` saves the To-dos and Photos screens in each theme, with sample To-dos and made-up photos.
 
 ## Deploying
 

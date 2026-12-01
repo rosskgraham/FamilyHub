@@ -112,7 +112,7 @@
 		{/if}
 
 		{#if uploads.rows.length}
-			<ul aria-label="Photos">
+			<ul class="rows" aria-label="Photos">
 				{#each uploads.rows as row (row.key)}
 					{@const said = line(row)}
 					<li>
@@ -268,7 +268,7 @@
 		color: var(--danger);
 	}
 
-	ul {
+	ul.rows {
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -277,7 +277,7 @@
 		gap: 10px;
 	}
 
-	li {
+	.rows > li {
 		display: flex;
 		align-items: center;
 		gap: 12px;
