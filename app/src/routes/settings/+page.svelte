@@ -9,6 +9,7 @@
 	import { clock } from '#lib/clock.svelte.ts';
 	import { clockFormat } from '#lib/show-time.svelte.ts';
 	import { networkDetails, networkKind } from '#lib/network.ts';
+	import { ring } from '#lib/ring.ts';
 	import { warmth, warmthNote } from '#lib/pi-temperature.ts';
 	import { DEFAULT_THEME_CHOICE, type ThemeChoice } from '#lib/theme.ts';
 	import { dayKey, formatDayMonth, formatDuration, formatTime, type ClockFormat } from '#lib/time.ts';
@@ -190,6 +191,12 @@
 					{updateLine.text}{#if !updateLine.busy && updateStatus}{` · ${when(updateStatus.at)}`}{/if}
 				</p>
 			{/if}
+		</div>
+		<!-- Test sound (AB#150): the ring timers and reminders make, once, to set the screen's own volume by and check its
+		     speaker. -->
+		<div class="updates">
+			<button class="quiet" type="button" onclick={() => ring()}>Test sound</button>
+			<p class="note">Plays the timer sound once. The screen's own buttons set how loud it is.</p>
 		</div>
 		{#if updated.current}
 			<div class="updates">

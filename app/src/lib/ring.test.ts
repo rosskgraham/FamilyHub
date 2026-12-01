@@ -3,7 +3,7 @@ import { ring, RING_LENGTH } from './ring.ts';
 
 // A stand-in for the browser's AudioContext: it records each tone's pitch, start, stop and loudest volume.
 function fakeContext() {
-	const tones: { frequency: number; start: number; stop: number; peak: number }[] = [];
+	const tones: { frequency: number; start: number; stop: number; volume: { peak: number } }[] = [];
 	let closed = false;
 	let resumed = false;
 	const context = {
@@ -19,7 +19,7 @@ function fakeContext() {
 			return Promise.resolve();
 		},
 		createOscillator() {
-			const tone = { frequency: 0, start: 0, stop: 0, peak: 0 };
+			const tone = { frequency: 0, start: 0, stop: 0, volume: { peak: 0 } };
 			tones.push(tone);
 			return {
 				type: '',
@@ -28,8 +28,8 @@ function fakeContext() {
 						tone.frequency = v;
 					}
 				},
-				connect: (gain: { node: { tone?: typeof tone } }) => {
-					gain.node.tone = tone;
+				connect: (gain: { node: { peak: number } }) => {
+					tone.volume = gain.node;
 					return gain;
 				},
 				start: (t: number) => (tone.start = t),
@@ -37,10 +37,8 @@ function fakeContext() {
 			};
 		},
 		createGain() {
-			const node: { tone?: (typeof tones)[number] } = {};
-			const level = (v: number) => {
-				if (node.tone) node.tone.peak = Math.max(node.tone.peak, v);
-			};
+			const node = { peak: 0 };
+			const level = (v: number) => (node.peak = Math.max(node.peak, v));
 			return {
 				node,
 				gain: {
@@ -58,13 +56,16 @@ function fakeContext() {
 describe('ring', () => {
 	it('plays a phrase of beeps, louder than the Routine chime, all within its length', () => {
 		const fake = fakeContext();
-		ring(() => fake.context, () => {});
+		ring(
+			() => fake.context,
+			() => {}
+		);
 		expect(fake.tones.length).toBeGreaterThanOrEqual(6);
 		for (const tone of fake.tones) {
 			expect(tone.start).toBeGreaterThanOrEqual(10);
 			expect(tone.stop).toBeLessThanOrEqual(10 + RING_LENGTH);
 			// The chime peaks at 0.25.
-			expect(tone.peak).toBeGreaterThan(0.25);
+			expect(tone.volume.peak).toBeGreaterThan(0.25);
 		}
 		// Two pitches, back and forth, so it can't be mistaken for the chime.
 		expect(new Set(fake.tones.map((t) => t.frequency)).size).toBe(2);
