@@ -85,7 +85,14 @@ export const MIGRATIONS = [
 		at TEXT NOT NULL,
 		PRIMARY KEY (idea, member)
 	);
-	ALTER TABLE ideas ADD COLUMN votes_sent INTEGER NOT NULL DEFAULT 0;`
+	ALTER TABLE ideas ADD COLUMN votes_sent INTEGER NOT NULL DEFAULT 0;`,
+	// Kitchen timers (AB#151): each one's length, name and end time. A finished timer stays until it's stopped.
+	`CREATE TABLE timers (
+		id INTEGER PRIMARY KEY,
+		minutes INTEGER NOT NULL,
+		name TEXT,
+		ends_at TEXT NOT NULL
+	);`
 ];
 
 /** Opens the database at `path`, creating and upgrading it as needed. `:memory:` keeps it in memory. */

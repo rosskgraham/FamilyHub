@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { clock } from '#lib/clock.svelte.ts';
 	import FlameIcon from './FlameIcon.svelte';
+	import TimerIcon from './TimerIcon.svelte';
 	import WeatherIcon from './WeatherIcon.svelte';
 	import { formatDegrees, heatingSummary, type Heating } from '#lib/heating.ts';
 	import { RAIN_HOURS, type Weather } from '#lib/weather.ts';
@@ -8,10 +9,14 @@
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { heatingPanel } from '#lib/heating-panel.svelte.ts';
 	import { weatherPanel } from '#lib/weather-panel.svelte.ts';
+	import { timerPanel } from '#lib/timer-panel.svelte.ts';
+	import { headerTimer, type Timer } from '#lib/timers.ts';
 
-	let { weather, heating }: { weather: Weather | null; heating: Heating | null } = $props();
+	let { weather, heating, timers }: { weather: Weather | null; heating: Heating | null; timers: Timer[] } = $props();
 
 	const today = $derived(dayKey(clock.now));
+	// The soonest timer, counting down from its end time with the clock.
+	const timer = $derived(headerTimer(timers, clock.now));
 </script>
 
 <header>
@@ -22,6 +27,28 @@
 			<div class="date">{formatDayMonth(today)}</div>
 		</div>
 	</div>
+
+	<!-- The Timer button, or while timers run, the soonest counting down (mockups A and B in design/mockups/timers/).
+		Either opens the Timers panel. -->
+	<button
+		class="timer"
+		class:running={timer}
+		class:done={timer?.done}
+		aria-haspopup="dialog"
+		aria-label={timer ? `Timers, ${timers.length} running` : 'Timer'}
+		onclick={() => timerPanel.show()}
+	>
+		<TimerIcon />
+		{#if timer}
+			<span class="left tabular">{timer.left}</span>
+			<span class="about">
+				<span class="name">{timer.name}</span>
+				{#if timer.more > 0}<span class="more">+{timer.more} more</span>{/if}
+			</span>
+		{:else}
+			<span class="label">Timer</span>
+		{/if}
+	</button>
 
 	<div class="readings">
 		<!-- Inside, from the Nest (ADR 0013). Nothing until it's connected, as with no weather. Tapping it opens the
@@ -94,8 +121,59 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: 32px;
+	}
+	.readings {
+		margin-left: auto;
+	}
+	.timer {
+		flex: none;
+		height: 96px;
+		max-width: 440px;
+		box-sizing: border-box;
+		padding: 0 28px;
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		border: 2px solid var(--line);
+		border-radius: 48px;
+		background: none;
+		color: var(--dim);
+		font-family: inherit;
+	}
+	.timer .label {
+		font-size: 28px;
+		font-weight: 600;
+	}
+	.timer.running {
+		color: var(--ink);
+	}
+	.timer.done {
+		border-color: var(--problem);
+		color: var(--problem);
+	}
+	.timer .left {
+		font-size: 56px;
+		font-weight: 600;
+		line-height: 1;
+	}
+	.timer .about {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		text-align: left;
+	}
+	.timer .name {
+		font-size: 24px;
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.timer .more {
+		font-size: 22px;
+		color: var(--dim);
+		white-space: nowrap;
 	}
 	.when,
 	.readings,
