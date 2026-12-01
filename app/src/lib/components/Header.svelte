@@ -38,7 +38,7 @@
 		aria-label={timer ? `Timers, ${timers.length} running` : 'Timer'}
 		onclick={() => timerPanel.show()}
 	>
-		<TimerIcon />
+		<TimerIcon size={timer ? 40 : 48} />
 		{#if timer}
 			<span class="left tabular">{timer.left}</span>
 			<span class="about">
@@ -123,13 +123,20 @@
 		align-items: center;
 		gap: 32px;
 	}
+	/* The heating and weather are never squeezed: a long timer name gives way first. */
 	.readings {
 		margin-left: auto;
+		flex: none;
+	}
+	.weather .summary,
+	.weather .range {
+		white-space: nowrap;
 	}
 	.timer {
-		flex: none;
+		flex: 0 1 auto;
+		min-width: 0;
 		height: 96px;
-		max-width: 440px;
+		max-width: 372px;
 		box-sizing: border-box;
 		padding: 0 28px;
 		display: flex;
@@ -147,13 +154,16 @@
 	}
 	.timer.running {
 		color: var(--ink);
+		padding: 0 22px;
+		gap: 14px;
 	}
 	.timer.done {
 		border-color: var(--problem);
 		color: var(--problem);
 	}
 	.timer .left {
-		font-size: 56px;
+		flex: none;
+		font-size: 52px;
 		font-weight: 600;
 		line-height: 1;
 	}
