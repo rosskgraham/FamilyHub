@@ -14,6 +14,7 @@
 		onclose,
 		showFor = 6000,
 		buttonOnly = false,
+		dashed = false,
 		aside,
 		children
 	}: {
@@ -33,6 +34,8 @@
 		 * tapping the keyboard mustn't close it before it's read (AB#133). Chores' celebration closes on any tap.
 		 */
 		buttonOnly?: boolean;
+		/** The dashed badge of a guest (AB#114). */
+		dashed?: boolean;
 		/** Something to read beside it, such as Number of the day's steps (AB#92). */
 		aside?: Snippet;
 		children?: Snippet;
@@ -54,7 +57,7 @@
 				<span class="spark" style:--angle="{(360 / BURST) * i}deg"><Star size={44} /></span>
 			{/each}
 		{/if}
-		<Badge {owner} size={140} />
+		<Badge {owner} size={140} {dashed} />
 	</div>
 	<h2 id="celebration-title">{title}</h2>
 	{#if stars !== undefined}

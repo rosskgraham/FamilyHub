@@ -14,6 +14,8 @@ Games at the wall: Word of the day, a five-letter word to find in six goes (boar
 | `NumbersPlay.dc.html` | F · Number of the day: Leo two steps in |
 | `NumbersGot.dc.html` | G · Number of the day: got it |
 | `NumbersClose.dc.html` | H · Number of the day: finished 5 away |
+| `Guest.dc.html` | J · Who’s playing, with a Guest card (AB#114) |
+| `GuestPlay.dc.html` | K · A guest playing a practice word (AB#114) |
 | `canvas.json` | Board layout and titles for the design canvas |
 | `notes.md` | How it works, what was decided, and what is still open |
 

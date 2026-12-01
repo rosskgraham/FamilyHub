@@ -1,5 +1,6 @@
 <script lang="ts">
 	import GameSide from '#lib/components/GameSide.svelte';
+	import GuestCard from '#lib/components/GuestCard.svelte';
 	import PlayerCard from '#lib/components/PlayerCard.svelte';
 	import WhosPlaying from '#lib/components/WhosPlaying.svelte';
 	import { numberResult, numberStatus } from '#lib/number-game.ts';
@@ -32,6 +33,7 @@
 				</PlayerCard>
 			</li>
 		{/each}
+		<li><GuestCard href="/games/numbers/guest" about="Practice numbers from an earlier day. Not kept." /></li>
 	</WhosPlaying>
 </div>
 

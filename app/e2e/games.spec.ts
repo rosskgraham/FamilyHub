@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { HEATING_URL, NOW } from '../playwright.config.ts';
+import { drawFor, solutionFor } from '../src/lib/server/games/numbers.ts';
 import { wordFor } from '../src/lib/server/games/today.ts';
 import { dayKey } from '../src/lib/time.ts';
 
@@ -115,7 +116,7 @@ test('a game card opens its Who’s playing, and All games goes back', async ({ 
 test('Word of the day’s Who’s playing has a card for each Member', async ({ page }) => {
 	await page.goto('/games/word');
 	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
-	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/]);
+	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/, /Guest/]);
 	await expect(card(page, 'Ross')).toContainText('Got it in 3');
 	await expect(card(page, 'Sam')).toContainText('Not played yet');
 	await expect(card(page, 'Leo')).toContainText('2 of 6 goes so far');
@@ -341,7 +342,7 @@ test('Number of the day: its Who’s playing shows its cards', async ({ page }) 
 	await page.goto('/games/numbers');
 	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
 
-	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/]);
+	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/, /Guest/]);
 	await expect(card(page, 'Maya')).toContainText('Got it');
 	await expect(card(page, 'Ross')).toContainText('316 away');
 	await expect(card(page, 'Leo')).toContainText('2 steps so far');
@@ -546,4 +547,271 @@ test('Number of the day: the celebration in the Evening theme', async ({ page })
 	await page.addStyleTag({ content: '.heating { visibility: hidden; }' });
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-numbers-celebration-evening.png');
+});
+
+// A guest's practice game (AB#114). With the time pinned, a guest always gets the same earlier day, and nothing a guest
+// does is kept, so these leave the sample's games as they were.
+const SIGNS: Record<string, string> = { '+': 'Add', '−': 'Take away', '×': 'Times', '÷': 'Divide' };
+
+/** The practice day on a guest's page, from "The word from Tuesday 17 November" (this year, so no year shown). */
+async function practiceDay(page: Page, game: 'word' | 'numbers') {
+	const text = (await page.getByText(new RegExp(`^The ${game} from `)).textContent())!;
+	const [, date] = /from (\w+ \d+ \w+)/.exec(text)!;
+	return new Date(`${date} 2026 12:00 UTC`).toISOString().slice(0, 10);
+}
+
+async function guestStep(page: Page, a: number, op: string, b: number) {
+	await tapNumber(page, a);
+	await tapSign(page, SIGNS[op]!);
+	await tapNumber(page, b, a === b ? 1 : 0);
+}
+
+/** What the three pages say about who has played, as text, without the header's clock. */
+async function playedSnapshot(page: Page) {
+	const seen: string[] = [];
+	for (const path of ['/games', '/games/word', '/games/numbers']) {
+		await page.goto(path);
+		seen.push(await page.locator('main').innerText());
+	}
+	return seen;
+}
+
+test('each game’s Who’s playing has a Guest card after the Members’', async ({ page }) => {
+	for (const [path, line] of [
+		['/games/word', 'A practice word from an earlier day. Not kept.'],
+		['/games/numbers', 'Practice numbers from an earlier day. Not kept.']
+	] as const) {
+		await page.goto(path);
+		const guest = page.getByRole('listitem').last();
+		await expect(guest).toContainText('G');
+		await expect(guest).toContainText('Guest');
+		await expect(guest).toContainText(line);
+		await expect(guest.getByRole('link')).toHaveAttribute('href', `${path}/guest`);
+		await expect(guest).toContainText('Play');
+	}
+});
+
+test('a guest’s page shows the practice day and its puzzle, and sends no answer', async ({ page, request }) => {
+	await page.goto('/games/word/guest');
+	await expect(page.getByRole('heading', { name: 'Guest’s practice word' })).toBeVisible();
+	await expect(page.getByText(/^The word from \w+day \d+ \w+ · go 1 of 6 · not kept$/)).toBeVisible();
+	const day = await practiceDay(page, 'word');
+	expect(day >= '2026-01-01' && day < '2026-10-28').toBe(true);
+	const word = wordFor(day, answers);
+	for (const path of ['/games/word/guest', '/games/word/guest/__data.json']) {
+		expect(has(await (await request.get(path)).text(), word), path).toBe(false);
+	}
+
+	await page.goto('/games/numbers/guest');
+	await expect(page.getByRole('heading', { name: 'Guest’s practice numbers' })).toBeVisible();
+	await expect(page.getByText(/^The numbers from \w+day \d+ \w+ · not kept$/)).toBeVisible();
+	const numbersDay = await practiceDay(page, 'numbers');
+	const { numbers: drawn, target } = drawFor(numbersDay);
+	await expect(page.getByText('Target', { exact: true }).locator('xpath=following-sibling::*[1]')).toHaveText(
+		String(target)
+	);
+	await expect(numbers(page).getByRole('button')).toHaveText(drawn.map(String));
+	const body = JSON.stringify(pageData(await (await request.get('/games/numbers/guest/__data.json')).json()));
+	expect(body).not.toMatch(/"(solution|way)"/i);
+});
+
+test('the practice API refuses today, a later day and a day before the games began', async ({ request }) => {
+	const today = '2026-10-28';
+	for (const day of [today, '2026-10-29', '2027-03-01', '2025-12-31', 'today', null]) {
+		const go = await request.post('/api/games/word/guest', { data: { day, goes: [], word: 'plant' } });
+		expect(go.status(), String(day)).toBe(400);
+		expect(has(await go.text(), wordFor(today, answers))).toBe(false);
+		const move = await request.post('/api/games/numbers/guest', { data: { day, steps: [], kind: 'undo' } });
+		expect(move.status(), String(day)).toBe(400);
+		expect(await move.text()).not.toMatch(/solution/);
+	}
+	// A practice day is fine, and sends the word only once the game is over.
+	const day = '2026-10-27';
+	const word = wordFor(day, answers);
+	const miss = MISSES.find((w) => w !== word)!;
+	const going = await request.post('/api/games/word/guest', { data: { day, goes: [], word: miss } });
+	expect(going.status()).toBe(200);
+	expect(has(await going.text(), word)).toBe(false);
+	const over = await request.post('/api/games/word/guest', { data: { day, goes: [], word } });
+	expect((await over.json()).end).toEqual({ answer: word });
+	const move = await request.post('/api/games/numbers/guest', { data: { day, steps: [], kind: 'undo' } });
+	expect(await move.text()).not.toMatch(/solution/);
+	const finished = await request.post('/api/games/numbers/guest', {
+		data: { day, steps: [], kind: 'finish', value: drawFor(day).numbers[0] }
+	});
+	expect((await finished.json()).end.solution).toEqual(solutionFor(day));
+});
+
+test('a guest solves the word: the celebration has no name, streak or Members’ results', async ({ page }) => {
+	await page.goto('/games/word/guest');
+	const day = await practiceDay(page, 'word');
+	const word = wordFor(day, answers);
+	const misses = MISSES.filter((w) => w !== word);
+	await typeWord(page, misses[0]!);
+	await check(page);
+	await expect(page.getByText(/go 2 of 6 · not kept/)).toBeVisible();
+	await typeWord(page, misses[1]!);
+	await check(page);
+	await expect(page.getByText(/go 3 of 6 · not kept/)).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-guest-play.png');
+
+	await typeWord(page, word);
+	await check(page);
+	const end = page.getByRole('alertdialog', { name: 'You got it!' });
+	await expect(end).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(1);
+	await expect(end).toContainText('In 3 goes.');
+	await expect(end).not.toContainText('in a row');
+	await expect(end.getByRole('list', { name: 'Everyone today' })).toHaveCount(0);
+	await end.getByRole('button', { name: 'Nice one!' }).click();
+	await expect(page).toHaveURL(/\/games\/word$/);
+});
+
+test('a guest misses the word: the word, quietly, closing only by OK or after 15 seconds', async ({ page }) => {
+	await page.goto('/games/word/guest');
+	const day = await practiceDay(page, 'word');
+	const word = wordFor(day, answers);
+	for (const w of MISSES.filter((m) => m !== word).slice(0, 6)) {
+		await typeWord(page, w);
+		await check(page);
+	}
+	const end = page.getByRole('alertdialog', { name: `The word was ${word.toUpperCase()}` });
+	await expect(end).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(0);
+	await expect(end).toContainText('Good try!');
+	await expect(end).not.toContainText('streak');
+	await expect(end.getByRole('list', { name: 'Everyone today' })).toHaveCount(0);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-guest-missed.png');
+
+	// Stray taps, on the title and the dimmed screen around it, leave it open, and so does a long wait.
+	await end.getByRole('heading', { level: 2 }).click();
+	await page.mouse.click(20, 1060);
+	await expect(end).toBeVisible();
+	await page.clock.fastForward('00:12');
+	await expect(end).toBeVisible();
+	await page.clock.fastForward('00:04');
+	await expect(page).toHaveURL(/\/games\/word$/);
+});
+
+test('a guest makes the target in Number of the day: their steps beside one way, nothing of the Members’', async ({
+	page
+}) => {
+	await page.goto('/games/numbers/guest');
+	const day = await practiceDay(page, 'numbers');
+	const way = solutionFor(day);
+	for (const s of way) await guestStep(page, s.a, s.op, s.b);
+
+	const end = page.getByRole('alertdialog', { name: 'You got it!' });
+	await expect(end).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(1);
+	await expect(end).toContainText(`${drawFor(day).target} in ${way.length} ${way.length === 1 ? 'step' : 'steps'}.`);
+	await expect(end).not.toContainText('in a row');
+	await expect(end).not.toContainText('Only');
+	await expect(end.getByRole('list', { name: 'Everyone today' })).toHaveCount(0);
+	const text = way.map((s) => `${s.a} ${s.op} ${s.b} = ${s.answer}`);
+	await expect(end.getByRole('list', { name: 'Your steps' }).getByRole('listitem')).toHaveText(text);
+	await expect(end.getByRole('list', { name: 'One way to do it' }).getByRole('listitem')).toHaveText(text);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-guest-numbers-celebration.png');
+	await end.getByRole('button', { name: 'Nice one!' }).click();
+	await expect(page).toHaveURL(/\/games\/numbers$/);
+});
+
+test('a guest finishes Number of the day away; refused steps, Undo and Start again work', async ({ page }) => {
+	await page.goto('/games/numbers/guest');
+	const day = await practiceDay(page, 'numbers');
+	const { numbers: drawn, target } = drawFor(day);
+	// A smaller number taken from a bigger isn't allowed when it's the other way round.
+	const [small, big] = [Math.min(...drawn), Math.max(...drawn)];
+	if (small !== big) {
+		await guestStep(page, small, '−', big);
+		await expect(page.getByRole('alert')).toHaveText('That would be less than nothing');
+	}
+	await guestStep(page, drawn[0]!, '+', drawn[1]!);
+	await expect(steps(page)).toHaveCount(1);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(steps(page)).toHaveCount(0);
+	await guestStep(page, drawn[0]!, '+', drawn[1]!);
+	await page.getByRole('button', { name: 'Start again' }).click();
+	await expect(steps(page)).toHaveCount(0);
+	await expect(numbers(page).getByRole('button')).toHaveText(drawn.map(String));
+
+	await page.getByRole('button', { name: 'Finish with…' }).click();
+	await tapNumber(page, drawn[0]!);
+	const end = page.getByRole('alertdialog', { name: 'So close!' });
+	await expect(end).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { chimes: number }).chimes)).toBe(0);
+	await expect(end).toContainText(`Finished with ${drawn[0]}, ${Math.abs(drawn[0]! - target)} away.`);
+	await expect(end).not.toContainText('in a row');
+	await expect(end).not.toContainText('Only');
+	await expect(end.getByRole('list', { name: 'Everyone today' })).toHaveCount(0);
+	await expect(end.getByRole('list', { name: 'Your steps' }).getByRole('listitem')).toHaveText([
+		`Finished with ${drawn[0]}`
+	]);
+	await expect(end.getByRole('list', { name: 'One way to do it' }).getByRole('listitem')).toHaveCount(
+		solutionFor(day).length
+	);
+	await end.getByRole('button', { name: 'Next time!' }).click();
+	await expect(page).toHaveURL(/\/games\/numbers$/);
+});
+
+test('guests write nothing: the pages say the same before and after, for any number of guests', async ({ page }) => {
+	const before = await playedSnapshot(page);
+
+	for (let guest = 0; guest < 2; guest++) {
+		await page.goto('/games/word');
+		await page.getByRole('link', { name: /Guest/ }).click();
+		await expect(page).toHaveURL(/\/games\/word\/guest$/);
+		const day = await practiceDay(page, 'word');
+		await expect(page.getByText(/go 1 of 6/)).toBeVisible();
+		await typeWord(page, wordFor(day, answers));
+		await check(page);
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Nice one!' }).click();
+
+		await page.goto('/games/numbers');
+		await page.getByRole('link', { name: /Guest/ }).click();
+		await expect(page).toHaveURL(/\/games\/numbers\/guest$/);
+		const numbersDay = await practiceDay(page, 'numbers');
+		await page.getByRole('button', { name: 'Finish with…' }).click();
+		await tapNumber(page, drawFor(numbersDay).numbers[0]!);
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Next time!' }).click();
+	}
+
+	expect(await playedSnapshot(page)).toEqual(before);
+});
+
+test('Stop drops a guest’s game, as does a reload or the Hub going back to Today; each guest starts fresh', async ({
+	page
+}) => {
+	await page.goto('/games/word/guest');
+	await typeWord(page, MISSES[0]!);
+	await check(page);
+	await expect(page.getByText(/go 2 of 6/)).toBeVisible();
+	// The Hub checks for changes each minute, which mustn't change the puzzle or lose the goes.
+	const label = await page.getByText(/^The word from/).textContent();
+	await page.clock.fastForward('01:05');
+	await expect(page.getByText(/^The word from/)).toHaveText(label!);
+	await expect(page.getByText(/go 2 of 6/)).toBeVisible();
+
+	await page.getByRole('link', { name: 'Stop', exact: true }).click();
+	await expect(page).toHaveURL(/\/games\/word$/);
+	await page.getByRole('link', { name: /Guest/ }).click();
+	await expect(page.getByText(/go 1 of 6/)).toBeVisible();
+
+	await typeWord(page, MISSES[0]!);
+	await check(page);
+	await expect(page.getByText(/go 2 of 6/)).toBeVisible();
+	await page.reload();
+	await expect(page.getByText(/go 1 of 6/)).toBeVisible();
+
+	await typeWord(page, MISSES[0]!);
+	await check(page);
+	await expect(page.getByText(/go 2 of 6/)).toBeVisible();
+	await page.clock.fastForward('01:50');
+	await page.clock.fastForward('00:15');
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto('/games/word/guest');
+	await expect(page.getByText(/go 1 of 6/)).toBeVisible();
 });

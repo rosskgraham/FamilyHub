@@ -1,6 +1,7 @@
 import {
 	applyStep,
 	isNumberGameFinished,
+	OPERATORS,
 	type NumberCard,
 	type NumberEnd,
 	type NumberGame,
@@ -116,4 +117,23 @@ export function makeNumberMove(setup: GamesSetup, member: string, move: NumberMo
 		cards: numberCards(setup, day)
 	};
 	return { ok: true, game: after, end };
+}
+
+const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0;
+
+/** The move in a request, if it's one. */
+export function parseNumberMove(body: Record<string, unknown>): NumberMove | null {
+	switch (body.kind) {
+		case 'step':
+			return whole(body.a) && whole(body.b) && OPERATORS.includes(body.op as Operator)
+				? { kind: 'step', a: body.a, op: body.op as Operator, b: body.b }
+				: null;
+		case 'finish':
+			return whole(body.value) ? { kind: 'finish', value: body.value } : null;
+		case 'undo':
+		case 'restart':
+			return { kind: body.kind };
+		default:
+			return null;
+	}
 }
