@@ -4,6 +4,8 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
+import { indexedDbInbox } from '../lib/photo-store.ts';
+import { SHARE_ACTION, takeShare } from '../lib/share.ts';
 
 const CACHE = `family-app-${version}`;
 // The single page every path is served (the build's fallback isn't in the manifest), the app's code and the static
@@ -27,8 +29,13 @@ sw.addEventListener('activate', (event) => {
 
 sw.addEventListener('fetch', (event) => {
 	const request = event.request;
-	if (request.method !== 'GET') return;
 	const url = new URL(request.url);
+	// Photos shared to FamilyHub from the phone's photo app (AB#144): kept on the phone, then the Photos page.
+	if (request.method === 'POST' && url.origin === sw.location.origin && url.pathname === SHARE_ACTION) {
+		event.respondWith(takeShare(request, indexedDbInbox()));
+		return;
+	}
+	if (request.method !== 'GET') return;
 	// Only the app's own files. Calls to the API go to the network, untouched.
 	if (url.origin !== sw.location.origin) return;
 

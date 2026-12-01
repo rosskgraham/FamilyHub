@@ -8,7 +8,9 @@
 		waiting,
 		lastSeen,
 		upToDate,
-		onsignin
+		onsignin,
+		things = changes,
+		kept = 'Changes are kept until you do.'
 	}: {
 		reach: Reach;
 		/** How many of the list's changes haven't sent. */
@@ -18,9 +20,15 @@
 		/** Signed out with nothing waiting: "To keep the list up to date." */
 		upToDate: string;
 		onsignin: () => void;
+		/** "3 changes": what's waiting, counted. The Photos page says "3 photos" (AB#144). */
+		things?: (n: number) => string;
+		/** Signed out with something waiting. */
+		kept?: string;
 	} = $props();
 
-	const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
+	function changes(n: number): string {
+		return n === 1 ? '1 change' : `${n} changes`;
+	}
 </script>
 
 {#if reach === 'signed-out'}
@@ -28,7 +36,7 @@
 		<span aria-hidden="true">⚠</span>
 		<span>
 			<b>Sign in again</b>
-			{waiting ? 'Changes are kept until you do.' : upToDate}
+			{waiting ? kept : upToDate}
 		</span>
 		<button onclick={onsignin}>Sign in</button>
 	</div>
@@ -37,7 +45,7 @@
 		<span aria-hidden="true">⚠</span>
 		<span>
 			<b>No signal</b>
-			{waiting ? `${changes(waiting)} will send when you're back online.` : lastSeen}
+			{waiting ? `${things(waiting)} will send when you're back online.` : lastSeen}
 		</span>
 	</div>
 {/if}
