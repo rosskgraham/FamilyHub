@@ -114,7 +114,7 @@ function fakeBackend() {
 			});
 			return new Response(body, { status: 200 });
 		}
-		return new Response(bytes, { status: 200 });
+		return new Response(bytes.slice(), { status: 200 });
 	}) as typeof fetch;
 
 	return { backend: state, request, download };
