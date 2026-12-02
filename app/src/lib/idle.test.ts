@@ -35,4 +35,9 @@ describe('reloadsForRelease', () => {
 		expect(reloadsForRelease(false, '/', after(600), touched)).toBe(false);
 		expect(reloadsForRelease(true, '/auth/google/callback', after(600), touched)).toBe(false);
 	});
+
+	it("doesn't reload while a timer rings, so it isn't cut off (AB#152)", () => {
+		expect(reloadsForRelease(true, '/', after(600), touched, true)).toBe(false);
+		expect(reloadsForRelease(true, '/', after(600), touched, false)).toBe(true);
+	});
 });

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { NOW, TIMERS_URL } from '../playwright.config.ts';
 
 // The kitchen timers (AB#151): the Timer button and the soonest timer in the header, and the Timers panel. They run
@@ -119,7 +119,7 @@ test('a running timer is still there after a reload, with the right time left', 
 	await expect(page.locator('header .timer')).toContainText('10 min timer');
 });
 
-test('a timer at zero shows Done in the header and the panel until Stop', async ({ page }) => {
+test('a timer at zero shows Done in the header, under the ringing screen, until Stop', async ({ page }) => {
 	await page.goto('/');
 	const panel = await openPanel(page);
 	await panel.getByRole('button', { name: '1 min', exact: true }).click();
@@ -127,11 +127,8 @@ test('a timer at zero shows Done in the header and the panel until Stop', async 
 	await expect(page.locator('header .timer')).toContainText('Done');
 	await page.reload();
 	await expect(page.locator('header .timer')).toContainText('Done');
-	// Three minutes untouched closed the panel, as it should; it shows Done too.
-	await expect(panel).toBeHidden();
-	await openPanel(page);
-	await expect(panel.getByTestId('running-timer')).toContainText('Done');
-	await page.getByRole('button', { name: 'Stop 1 min timer' }).click();
+	// The ringing screen covers everything until Stop (AB#152); it's tested below.
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Stop' }).click();
 	await expect(page.locator('header .timer')).not.toContainText('Done');
 });
 
@@ -213,4 +210,187 @@ test('a timer is 1 to 180 whole minutes, and a name 20 characters at most', asyn
 	}
 	expect((await request.post('/api/timers', { data: { minutes: 5, name: 'x'.repeat(21) } })).status()).toBe(400);
 	expect((await request.delete('/api/timers/99999', { headers: { origin: TIMERS_URL } })).status()).toBe(404);
+});
+
+// A finished timer rings (AB#152). The Hub's server keeps NOW as its time, so a timer's end is NOW plus its length; the
+// page's clock is moved on to after that. The sound is counted by the AudioContexts it makes, as in the Settings test.
+test.describe('a finished timer rings', () => {
+	const seconds = (s: number) => new Date(new Date(NOW).getTime() + s * 1000);
+	const start = async (request: APIRequestContext, minutes: number, name: string) =>
+		expect((await request.post('/api/timers', { data: { minutes, name } })).status()).toBe(201);
+	const count = (page: Page) => page.evaluate(() => (window as unknown as { sounds: number }).sounds);
+	const ringingScreen = (page: Page) => page.getByRole('alertdialog');
+
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript(() => {
+			const w = window as unknown as { sounds: number; AudioContext: typeof AudioContext };
+			w.sounds = 0;
+			const Real = w.AudioContext;
+			w.AudioContext = class extends Real {
+				constructor() {
+					super();
+					w.sounds++;
+				}
+			};
+		});
+	});
+
+	test('fills the screen over a panel and the keyboard, with its name, length and how long ago, Stop and +1 min', async ({
+		page,
+		request
+	}) => {
+		await start(request, 10, 'Pasta');
+		await page.goto('/');
+		await expect(ringingScreen(page)).toBeHidden();
+		// The Timers panel, and the keyboard for a name, are open when it finishes.
+		await openPanel(page);
+		await page.getByRole('button', { name: 'Type…' }).click();
+		await expect(page.getByRole('textbox', { name: 'Timer name' })).toBeFocused();
+		await page.clock.setFixedTime(seconds(10 * 60 + 12));
+		const ringing = ringingScreen(page);
+		await expect(ringing).toContainText('Pasta is done');
+		await expect(ringing).toContainText('10 min timer · finished 0:12 ago');
+		await expect(ringing.getByRole('button', { name: '+1 min' })).toBeVisible();
+		// Covers the whole 1920×1080 screen, and what is under it can't be tapped.
+		expect(await ringing.boundingBox()).toMatchObject({ x: 0, y: 0, width: 1920, height: 1080 });
+		const covered = await page.evaluate(
+			() => document.elementFromPoint(960, 40)?.closest('[role="alertdialog"]')?.id === 'ringing'
+		);
+		expect(covered).toBe(true);
+		await ringing.getByRole('button', { name: 'Stop' }).click();
+		await expect(ringing).toBeHidden();
+	});
+
+	test('plays the ring when it starts and every few seconds for 2 minutes, then stays silent until Stop', async ({
+		page,
+		request
+	}) => {
+		await start(request, 1, 'Eggs');
+		await page.goto('/');
+		expect(await count(page)).toBe(0);
+		await page.clock.setFixedTime(seconds(60));
+		await expect.poll(() => count(page)).toBe(1);
+		// Under 5 seconds on: no more.
+		await page.clock.setFixedTime(seconds(62));
+		await page.waitForTimeout(1500);
+		expect(await count(page)).toBe(1);
+		await page.clock.setFixedTime(seconds(66));
+		await expect.poll(() => count(page)).toBe(2);
+		// Just under 2 minutes after it finished: still ringing.
+		await page.clock.setFixedTime(seconds(60 + 119));
+		await expect.poll(() => count(page)).toBe(3);
+		// Past 2 minutes: quiet, but still on screen.
+		await page.clock.setFixedTime(seconds(60 + 200));
+		await page.waitForTimeout(1500);
+		expect(await count(page)).toBe(3);
+		await expect(ringingScreen(page)).toContainText('Eggs is done');
+		// And it clears itself 30 minutes after it finished.
+		await page.clock.setFixedTime(seconds(60 + 30 * 60));
+		await expect(ringingScreen(page)).toBeHidden();
+		await expect(page.locator('header .timer')).not.toContainText('Done');
+	});
+
+	test('rings again when the page comes back after a reload', async ({ page, request }) => {
+		await start(request, 1, 'Eggs');
+		await page.clock.setFixedTime(seconds(70));
+		await page.goto('/');
+		await expect(ringingScreen(page)).toContainText('Eggs is done');
+		await expect.poll(() => count(page)).toBe(1);
+		await page.reload();
+		await expect(ringingScreen(page)).toContainText('Eggs is done');
+		await expect.poll(() => count(page)).toBe(1);
+	});
+
+	test('Stop removes the timer; +1 min restarts it for a minute', async ({ page, request }) => {
+		await start(request, 1, 'Eggs');
+		await page.clock.setFixedTime(seconds(75));
+		await page.goto('/');
+		await ringingScreen(page).getByRole('button', { name: '+1 min' }).click();
+		await expect(ringingScreen(page)).toBeHidden();
+		// The Hub's server counts a minute from its own time, NOW, so 1 minute later than the timer's end.
+		const { timers } = (await (await request.get('/api/timers')).json()) as { timers: { endsAt: string }[] };
+		expect(timers).toHaveLength(1);
+		expect(timers[0]!.endsAt).toBe(at(2).toISOString());
+		await page.clock.setFixedTime(seconds(130));
+		await expect(ringingScreen(page)).toContainText('Eggs is done');
+		await ringingScreen(page).getByRole('button', { name: 'Stop' }).click();
+		await expect(ringingScreen(page)).toBeHidden();
+		await expect(page.locator('header .timer')).not.toContainText('Eggs');
+		expect(((await (await request.get('/api/timers')).json()) as { timers: unknown[] }).timers).toHaveLength(0);
+	});
+
+	test('two timers finishing together ring one after the other, earliest first, with the others along the bottom', async ({
+		page,
+		request
+	}) => {
+		await start(request, 2, 'Second');
+		await start(request, 1, 'First');
+		await start(request, 30, 'Oven');
+		await page.clock.setFixedTime(seconds(130));
+		await page.goto('/');
+		const ringing = ringingScreen(page);
+		await expect(ringing).toContainText('First is done');
+		await expect(ringing).toContainText('1 more finished');
+		await expect(ringing).toContainText('Oven · 27:50 left');
+		await ringing.getByRole('button', { name: 'Stop' }).click();
+		await expect(ringing).toContainText('Second is done');
+		await ringing.getByRole('button', { name: 'Stop' }).click();
+		await expect(ringing).toBeHidden();
+		await expect(page.locator('header .timer')).toContainText('Oven');
+	});
+
+	test('the header chip is amber with a bell while it rings', async ({ page, request }) => {
+		await start(request, 1, 'Pizza');
+		await page.clock.setFixedTime(seconds(70));
+		await page.goto('/');
+		const chip = page.locator('header .timer.done');
+		await expect(chip).toContainText('Done');
+		await expect(chip).toHaveCSS('background-color', 'rgb(184, 98, 0)');
+	});
+
+	test('in Sleep hours it shows over Sleep in the Sleep colours, and Stop returns to Sleep', async ({
+		page,
+		request
+	}) => {
+		// Sleep until 08:30 instead of 06:30, so the Hub's own time (08:15) is asleep; put back afterwards.
+		const step = async (delta: number) => {
+			for (let i = 0; i < 4; i++) {
+				const response = await request.post('/settings?/sleepHours', {
+					form: { step: `sleepUntil:${delta}` },
+					headers: { origin: TIMERS_URL }
+				});
+				expect(response.status()).toBeLessThan(400);
+			}
+		};
+		await step(30);
+		try {
+			await start(request, 1, 'Swimming bag');
+			await page.clock.setFixedTime(seconds(70));
+			await page.goto('/');
+			const ringing = ringingScreen(page);
+			await expect(ringing).toContainText('Swimming bag is done');
+			await expect(ringing).toHaveCSS('background-color', 'rgb(5, 7, 10)');
+			await page.evaluate(() => document.fonts.ready);
+			await expect(page).toHaveScreenshot('timer-ringing-sleep.png');
+			await ringing.getByRole('button', { name: 'Stop' }).click();
+			await expect(ringing).toBeHidden();
+			await expect(page.getByRole('button', { name: 'Wake the Hub' })).toBeVisible();
+		} finally {
+			await step(-30);
+		}
+	});
+
+	test('the ringing screen, in the Day and Evening themes, as in mockup D', async ({ page, request }) => {
+		await start(request, 10, 'Pasta');
+		await start(request, 30, 'Oven');
+		await page.clock.setFixedTime(seconds(10 * 60 + 12));
+		await page.goto('/');
+		await expect(ringingScreen(page)).toContainText('Pasta is done');
+		await page.evaluate(() => document.fonts.ready);
+		await expect(page).toHaveScreenshot('timer-ringing.png');
+		await page.goto('/?theme=evening');
+		await expect(ringingScreen(page)).toContainText('Pasta is done');
+		await page.evaluate(() => document.fonts.ready);
+		await expect(page).toHaveScreenshot('timer-ringing-evening.png');
+	});
 });

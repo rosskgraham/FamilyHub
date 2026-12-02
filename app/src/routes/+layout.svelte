@@ -13,6 +13,7 @@
 	import TimerPanel from '#lib/components/TimerPanel.svelte';
 	import Keyboard from '#lib/components/Keyboard.svelte';
 	import Sleep from '#lib/components/Sleep.svelte';
+	import Ringing from '#lib/components/Ringing.svelte';
 	import { clock } from '#lib/clock.svelte.ts';
 	import { eventDetail } from '#lib/event-detail.svelte.ts';
 	import { heatingPanel } from '#lib/heating-panel.svelte.ts';
@@ -22,6 +23,7 @@
 	import { IDLE_MS } from '#lib/idle.ts';
 	import { reloadsForRelease, returnsToToday } from '#lib/idle.ts';
 	import { isAsleep, sleepPalette } from '#lib/sleep.ts';
+	import { isCleared, ringing as ringingTimers } from '#lib/timers.ts';
 	import { cssVariables, palettes } from '#lib/theme.ts';
 	import { browser } from '$app/env';
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
@@ -30,6 +32,11 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	// A finished timer rings until Stop, and clears itself after 30 minutes (AB#152): the page drops it when the clock
+	// says so, without waiting for the server to be asked again.
+	const timers = $derived(data.timers.filter((t) => !isCleared(t, clock.now)));
+	const ringing = $derived(ringingTimers(timers, clock.now));
 
 	// The Hub is designed at 1920×1080 and scaled to fit whatever window it's in.
 	const WIDTH = 1920;
@@ -111,7 +118,10 @@
 
 	// The Pi installs a new release by itself (ADR 0004). Once the Hub's been left alone, load its code too.
 	$effect(() => {
-		if (browser && reloadsForRelease(updated.current, page.url.pathname, clock.now, lastTouch ?? loadedAt))
+		if (
+			browser &&
+			reloadsForRelease(updated.current, page.url.pathname, clock.now, lastTouch ?? loadedAt, ringing.length > 0)
+		)
 			location.reload();
 	});
 
@@ -155,17 +165,19 @@
 		style:--lift="-{lift}px"
 		style:transform="translate({left}px, {top}px) scale({scale})"
 	>
-		<Header weather={data.weather} heating={data.heating} timers={data.timers} />
+		<Header weather={data.weather} heating={data.heating} {timers} />
 		<main>{@render children()}</main>
 		<NavBar />
 		{#if eventDetail.shown}<EventDetail shown={eventDetail.shown} />{/if}
 		{#if heatingPanel.open && data.heating}<HeatingPanel heating={data.heating} />{/if}
 		{#if weatherPanel.open && data.weather}<WeatherPanel weather={data.weather} />{/if}
-		{#if timerPanel.open}<TimerPanel timers={data.timers} />{/if}
+		{#if timerPanel.open}<TimerPanel {timers} />{/if}
 		<Keyboard bind:lift />
 		{#if asleep}
 			<Sleep events={data.sleep.events} owners={data.sleep.owners} onwake={() => (lastTouch = new Date())} />
 		{/if}
+		<!-- Over everything, Sleep and the keyboard too; in Sleep it's drawn in the Sleep colours. -->
+		<Ringing {ringing} {timers} night={asleep} />
 	</div>
 </div>
 

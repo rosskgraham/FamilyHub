@@ -11,9 +11,15 @@ export function returnsToToday(path: string, now: Date, lastTouch: Date): boolea
 /**
  * Whether to reload for a new release. The screen's browser runs for days, so without this it keeps the code it
  * opened with, and new data reaches old components. It waits until the Hub's been left alone, so a reload never
- * interrupts someone, and never reloads partway through signing in.
+ * interrupts someone, never reloads partway through signing in, and never while a timer rings (AB#152).
  */
-export function reloadsForRelease(updated: boolean, path: string, now: Date, lastTouch: Date): boolean {
-	if (!updated || path.startsWith('/auth')) return false;
+export function reloadsForRelease(
+	updated: boolean,
+	path: string,
+	now: Date,
+	lastTouch: Date,
+	ringing = false
+): boolean {
+	if (!updated || ringing || path.startsWith('/auth')) return false;
 	return now.getTime() - lastTouch.getTime() >= IDLE_MS;
 }

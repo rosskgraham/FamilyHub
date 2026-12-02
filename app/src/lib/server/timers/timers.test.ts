@@ -90,3 +90,14 @@ describe('a restart', () => {
 		second.close();
 	});
 });
+
+describe('finished timers (AB#152)', () => {
+	it('are cleared from the list 30 minutes after they finish', () => {
+		const store = timers();
+		store.start(1, 'Eggs'); // finishes 08:16
+		now = new Date('2026-10-28T08:45:59Z');
+		expect(store.list()).toHaveLength(1);
+		now = new Date('2026-10-28T08:46:00Z');
+		expect(store.list()).toHaveLength(0);
+	});
+});

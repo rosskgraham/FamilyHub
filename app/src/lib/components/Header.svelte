@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { clock } from '#lib/clock.svelte.ts';
 	import FlameIcon from './FlameIcon.svelte';
+	import BellIcon from './BellIcon.svelte';
 	import TimerIcon from './TimerIcon.svelte';
 	import WeatherIcon from './WeatherIcon.svelte';
 	import { formatDegrees, heatingSummary, type Heating } from '#lib/heating.ts';
@@ -38,7 +39,7 @@
 		aria-label={timer ? `Timers, ${timers.length} running` : 'Timer'}
 		onclick={() => timerPanel.show()}
 	>
-		<TimerIcon size={timer ? 40 : 48} />
+		{#if timer?.done}<BellIcon size={40} />{:else}<TimerIcon size={timer ? 40 : 48} />{/if}
 		{#if timer}
 			<span class="left tabular">{timer.left}</span>
 			<span class="about">
@@ -157,9 +158,14 @@
 		padding: 0 22px;
 		gap: 14px;
 	}
+	/* A timer rings (mockup G): amber with a bell. */
 	.timer.done {
-		border-color: var(--problem);
-		color: var(--problem);
+		border-color: var(--flame);
+		background: var(--flame);
+		color: var(--on-ink);
+	}
+	.timer.done .more {
+		color: inherit;
 	}
 	.timer .left {
 		flex: none;

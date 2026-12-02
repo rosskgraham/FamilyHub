@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_TIMERS, soonestFirst, type Timer } from '#lib/timers.ts';
+import { MAX_TIMERS, RING_CLEAR_MS, soonestFirst, type Timer } from '#lib/timers.ts';
 import { transaction } from '../sqlite.ts';
 
 // Kitchen timers (AB#151), kept in the Hub's database (ADR 0006) as each one's length, name and end time, so a reload,
@@ -27,7 +27,11 @@ export interface Timers {
 
 export function createTimers({ db, clock }: { db: DatabaseSync; clock: () => Date }): Timers {
 	const get = (id: number) => db.prepare('SELECT * FROM timers WHERE id = ?').get(id) as Row | undefined;
-	const list = () => soonestFirst((db.prepare('SELECT * FROM timers').all() as unknown as Row[]).map(toTimer));
+	// A finished timer nobody stopped clears itself 30 minutes after it finished (AB#152).
+	const list = () => {
+		db.prepare('DELETE FROM timers WHERE ends_at <= ?').run(new Date(clock().getTime() - RING_CLEAR_MS).toISOString());
+		return soonestFirst((db.prepare('SELECT * FROM timers').all() as unknown as Row[]).map(toTimer));
+	};
 	return {
 		list,
 		start(minutes, name) {
