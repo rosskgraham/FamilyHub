@@ -283,3 +283,18 @@ test('when the Hub is full, the page says so in the backend’s words, and the p
 	await expect(page.getByText('Add photos here, or share them to FamilyHub from your photo app.')).toBeVisible();
 	expect(backend.uploadRequests.length).toBe(asked);
 });
+
+test('a photo whose blob was swept before its add is uploaded again from the queue, and ends as added', async ({
+	page
+}) => {
+	backend.sweepBeforeNextAdd = true;
+	await open(page);
+
+	await pick(page, await plain('jpeg', '#3366cc', 'sample.jpg'));
+
+	await expect(page.getByText('Added 1 photo')).toBeVisible();
+	expect(backend.uploadRequests).toHaveLength(2);
+	expect(backend.photoAdds).toHaveLength(2);
+	expect(backend.photos.size).toBe(1);
+	expect(backend.blobs.size).toBe(1);
+});

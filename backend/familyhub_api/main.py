@@ -534,6 +534,23 @@ def purge_deleted_photos(
             _tell(live, PHOTOS, max(changes))
 
 
+def sweep_orphan_uploads(
+    store: Store | None = None,
+    blobs: PhotoBlobs | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> int:
+    """The daily timer's second job (function_app.py): deletes uploads over 7 days old that never reached
+    the photos log, and says how many. Does nothing if photos aren't set up."""
+    if store is None:
+        store = CosmosLists.from_environment()
+    if blobs is None:
+        blobs = AzurePhotoBlobs.from_environment()
+    if store is None or blobs is None:
+        logger.info("Photos aren't set up, so there's nothing to sweep.")
+        return 0
+    return Photos(store, blobs, clock).sweep_orphans()
+
+
 def _by(caller: Caller) -> str:
     """Who sent a change: a Member's id, or hub."""
     return caller.member_id if caller.kind == "member" and caller.member_id else "hub"
@@ -549,7 +566,7 @@ def _photo_refusals() -> Iterator[None]:
         detail = {"message": str(error), "photo_id": str(error.photo_id)}
         raise HTTPException(status.HTTP_409_CONFLICT, detail) from error
     except BadPhoto as error:
-        detail = {"message": str(error), "photo_id": str(error.photo_id)}
+        detail = {"message": str(error), "photo_id": str(error.photo_id), "reason": error.code}
         code = (
             status.HTTP_413_CONTENT_TOO_LARGE
             if isinstance(error, TooBig)

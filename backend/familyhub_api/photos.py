@@ -13,6 +13,7 @@ The SHA-256 is of the original, before the phone made its display copy, so the s
 caught even though no two display copies are the same. The server can't check it, only compare it.
 """
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,8 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from familyhub_api.lists import ATTEMPTS, MOST_OPERATIONS, Applied, Busy, Clash, Write
 from familyhub_api.photo_blobs import UPLOAD_MINUTES, PhotoBlobs
+
+logger = logging.getLogger(__name__)
 
 PHOTOS = "photos"
 
@@ -35,6 +38,12 @@ MOST_BYTES = 3 * 1024 * 1024
 
 # How long a deleted photo can be restored before it's gone for good.
 KEPT_AFTER_DELETING = timedelta(days=30)
+
+# An upload with no photo in the log is swept after a week (the family app only sends when it's open, so a
+# queued add can wait days), and a sweep that would delete more than MOST_SWEPT blobs deletes none: that many
+# orphans means a bug, and the photos account has no soft delete.
+ORPHAN_GRACE = timedelta(days=7)
+MOST_SWEPT = 50
 
 # Every JPEG starts with these: the start-of-image marker and the next marker's first byte.
 JPEG_START = b"\xff\xd8\xff"
@@ -154,11 +163,13 @@ class TooMany(Exception):
 
 
 class BadPhoto(Exception):
-    """The uploaded blob can't be added: it's missing, too big, or not a JPEG."""
+    """The uploaded blob can't be added: it's missing, too big, or not a JPEG. code is the reason for the
+    phone: "missing" (upload it again), "too_big" or "not_a_jpeg"."""
 
-    def __init__(self, photo_id: UUID, reason: str) -> None:
+    def __init__(self, photo_id: UUID, reason: str, code: str = "not_a_jpeg") -> None:
         super().__init__(f"Photo {photo_id} can't be added: {reason}.")
         self.photo_id = photo_id
+        self.code = code
 
 
 class TooBig(BadPhoto):
@@ -208,7 +219,7 @@ class Photos:
         same original is restored instead. Raises TooMany once MOST_PHOTOS aren't purged, and BadPhoto for
         one over MOST_BYTES."""
         if request.size > MOST_BYTES:
-            raise TooBig(request.photo_id, "it's over 3 MB")
+            raise TooBig(request.photo_id, "it's over 3 MB", "too_big")
         partition = self._store.partition(PHOTOS)
         same = self._same_original(partition, request.sha256)
         if same is not None:
@@ -273,9 +284,9 @@ class Photos:
                     raise TooMany
                 size = self._blobs.size(name)
                 if size is None:
-                    raise BadPhoto(op.photo_id, "it's missing: upload it first")
+                    raise BadPhoto(op.photo_id, "it's missing: upload it first", "missing")
                 if size > MOST_BYTES:
-                    raise BadPhoto(op.photo_id, "it's too big, over 3 MB")
+                    raise BadPhoto(op.photo_id, "it's too big, over 3 MB", "too_big")
                 if self._blobs.head(name, len(JPEG_START)) != JPEG_START:
                     raise BadPhoto(op.photo_id, "it's not a JPEG")
             except (Duplicate, TooMany, BadPhoto):
@@ -390,6 +401,54 @@ class Photos:
                 if changes is not None:
                     changes.append(applied.seq)
         return purged
+
+    def sweep_orphans(self) -> int:
+        """Deletes each <uuid>.jpg blob older than ORPHAN_GRACE with no photo document in any state (shown,
+        deleted, or purged). How many were deleted. If the container or the log can't be read, or more than
+        MOST_SWEPT would go, none are."""
+        partition = self._store.partition(PHOTOS)
+        cutoff = self._clock() - ORPHAN_GRACE
+        try:
+            # The log is read after the listing, so a photo added during the listing is seen.
+            candidates = [
+                name
+                for name in self._blobs.created_before(cutoff)
+                if (photo_id := _photo_id_of(name)) is not None
+                and partition.read(_photo_key(photo_id)) is None
+            ]
+        except Exception:
+            logger.exception(
+                "The photos sweep couldn't read the container or the log, so it deleted nothing."
+            )
+            return 0
+        if len(candidates) > MOST_SWEPT:
+            logger.error(
+                "The photos sweep found %s uploads with no photo, more than %s, so it deleted none.",
+                len(candidates),
+                MOST_SWEPT,
+            )
+            return 0
+        swept = 0
+        for name in candidates:
+            try:
+                # Again, just before deleting: the photo may have been added since.
+                if partition.read(_photo_key(UUID(name.removesuffix(".jpg")))) is not None:
+                    continue
+                self._blobs.delete(name)
+            except Exception:
+                logger.exception("The photos sweep stopped at %s.", name)
+                break
+            swept += 1
+        return swept
+
+
+def _photo_id_of(name: str) -> UUID | None:
+    """The photo id of a blob named <uuid>.jpg, or None for any other name."""
+    try:
+        photo_id = UUID(name.removesuffix(".jpg"))
+    except ValueError:
+        return None
+    return photo_id if name == blob_name(photo_id) else None
 
 
 # Documents in the photos partition: one counter (with how many photos aren't purged), a photo per photo, a

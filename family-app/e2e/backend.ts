@@ -26,6 +26,8 @@ export class Backend {
 	/** The photos, by the original's SHA-256, and the blobs uploaded, by name, as their bytes. */
 	photos = new Map<string, { id: string; deleted: boolean; added: boolean }>();
 	blobs = new Map<string, Buffer>();
+	/** The next add finds its blob gone, as if the backend's sweep had deleted it first. */
+	sweepBeforeNextAdd = false;
 	/** Every POST /photos/uploads, PUT to Blob storage and add, in order. */
 	uploadRequests: { photo_id: string; sha256: string; size: number; taken_at: string | null }[] = [];
 	puts: string[] = [];
@@ -179,8 +181,16 @@ export class Backend {
 				const { operations } = request.postDataJSON() as { operations: Backend['photoAdds'] };
 				for (const op of operations) {
 					this.photoAdds.push(op);
+					if (this.sweepBeforeNextAdd) {
+						this.sweepBeforeNextAdd = false;
+						this.blobs.delete(`/photos/${op.photo_id}.jpg`);
+					}
 					const blob = this.blobs.get(`/photos/${op.photo_id}.jpg`);
-					if (!blob || blob[0] !== 0xff || blob[1] !== 0xd8) {
+					if (!blob) {
+						const message = "It's missing: upload it first.";
+						return json({ detail: { message, photo_id: op.photo_id, reason: 'missing' } }, 422);
+					}
+					if (blob[0] !== 0xff || blob[1] !== 0xd8) {
 						return json({ detail: { message: "It's not a JPEG.", photo_id: op.photo_id } }, 422);
 					}
 					if (!this.photos.has(op.sha256)) this.photos.set(op.sha256, { id: op.photo_id, deleted: false, added: true });

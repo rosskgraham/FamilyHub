@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { backendList, backendPhotos, backendTodos } from './api.ts';
-import { Duplicate, HubFull, Refused } from './photos.svelte.ts';
+import { Duplicate, HubFull, Missing, Refused } from './photos.svelte.ts';
 import { Rejected, SignedOut } from './shopping.svelte.ts';
 
 const API = 'https://api.example';
@@ -106,6 +106,10 @@ describe("the backend's photos (AB#144)", () => {
 			new Refused("Photo p-1 can't be added: it's over 3 MB.")
 		);
 		await expect(photosApi(answer(422, big)).add({} as never)).rejects.toBeInstanceOf(Refused);
+		const missing = {
+			detail: { message: "Photo p-1 can't be added: it's missing.", photo_id: 'p-1', reason: 'missing' }
+		};
+		await expect(photosApi(answer(422, missing)).add({} as never)).rejects.toBeInstanceOf(Missing);
 		await expect(photosApi(answer(401)).requestUpload(request)).rejects.toBeInstanceOf(SignedOut);
 		const down = photosApi(answer(503)).requestUpload(request);
 		await expect(down).rejects.toThrow('503');

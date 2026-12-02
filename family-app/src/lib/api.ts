@@ -1,6 +1,6 @@
 // The backend's lists (backend/README.md, The Shopping list and To-dos), called with the signed-in Member's token.
 import { Rejected, SignedOut, type Changes, type ListApi, type Operation } from './shopping.svelte.ts';
-import { Duplicate, HubFull, Refused, type PhotoApi } from './photos.svelte.ts';
+import { Duplicate, HubFull, Missing, Refused, type PhotoApi } from './photos.svelte.ts';
 import type { TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 
 /** An access token for the API, or null when the person must sign in again. */
@@ -89,13 +89,17 @@ export const xhrPut: Put = (url, blob, progress) =>
 		xhr.send(blob);
 	});
 
-/** The words of a refusal: FastAPI's detail, a string or { message }. */
-async function refusal(response: Response): Promise<string> {
+/** A refusal's words (FastAPI's detail, a string or { message }) and its reason code, if it has one. */
+async function refusal(response: Response): Promise<{ message: string; reason?: string }> {
 	try {
-		const { detail } = (await response.json()) as { detail?: string | { message?: string } };
-		return (typeof detail === 'string' ? detail : detail?.message) ?? `The backend answered ${response.status}`;
+		const { detail } = (await response.json()) as {
+			detail?: string | { message?: string; reason?: string };
+		};
+		const message =
+			(typeof detail === 'string' ? detail : detail?.message) ?? `The backend answered ${response.status}`;
+		return { message, reason: typeof detail === 'object' ? detail?.reason : undefined };
 	} catch {
-		return `The backend answered ${response.status}`;
+		return { message: `The backend answered ${response.status}` };
 	}
 }
 
@@ -115,9 +119,12 @@ export function backendPhotos(
 			body: JSON.stringify(body)
 		});
 		if (response.status === 401 || response.status === 403) throw new SignedOut();
-		if (response.status === 409) throw new Duplicate(await refusal(response));
-		if (response.status === 507) throw new HubFull(await refusal(response));
-		if (response.status === 413 || response.status === 422) throw new Refused(await refusal(response));
+		if (response.status === 409) throw new Duplicate((await refusal(response)).message);
+		if (response.status === 507) throw new HubFull((await refusal(response)).message);
+		if (response.status === 413 || response.status === 422) {
+			const { message, reason } = await refusal(response);
+			throw reason === 'missing' ? new Missing(message) : new Refused(message);
+		}
 		if (!response.ok) throw new Error(`The backend answered ${response.status}`);
 		return response;
 	};

@@ -19,7 +19,7 @@ from test_sign_in import MEMBER_OID, SETTINGS, TENANT_KEY, FakeAccounts, hub_tok
 
 from familyhub_api import photos as photos_module
 from familyhub_api.auth import TokenChecker
-from familyhub_api.main import create_app, purge_deleted_photos
+from familyhub_api.main import create_app, purge_deleted_photos, sweep_orphan_uploads
 from familyhub_api.photo_blobs import AzurePhotoBlobs
 
 ACCOUNT_URL = "https://stphotostest.blob.core.windows.net"
@@ -62,6 +62,25 @@ class FakeBlobClient:
             raise ResourceNotFoundError("The specified blob does not exist.")
         del self._service.blobs[self._name]
         self._service.deleted.append(self._name)
+        if self._service.on_delete is not None:
+            self._service.on_delete(self._name)
+
+
+class FakeListed:
+    def __init__(self, name: str, created: datetime) -> None:
+        self.name = name
+        self.creation_time = created
+
+
+class FakeContainer:
+    def __init__(self, service: "FakeBlobService") -> None:
+        self._service = service
+
+    def list_blobs(self) -> Any:
+        if self._service.listing_fails:
+            raise RuntimeError("the container can't be listed")
+        for name in list(self._service.blobs):
+            yield FakeListed(name, self._service.created.get(name, START))
 
 
 class FakeBlobService:
@@ -69,6 +88,9 @@ class FakeBlobService:
 
     def __init__(self) -> None:
         self.blobs: dict[str, bytes] = {}
+        self.created: dict[str, datetime] = {}
+        self.listing_fails = False
+        self.on_delete: Any = None
         self.deleted: list[str] = []
         self.keys_asked: list[tuple[datetime, datetime]] = []
 
@@ -85,6 +107,10 @@ class FakeBlobService:
         key.signed_version = "2025-11-05"
         key.value = base64.b64encode(b"not a real key, only for the tests").decode()
         return key
+
+    def get_container_client(self, container: str) -> FakeContainer:
+        assert container == "photos"
+        return FakeContainer(self)
 
     def get_blob_client(self, container: str, blob: str) -> FakeBlobClient:
         assert container == "photos"
@@ -254,7 +280,9 @@ def test_the_hub_can_ask_to_upload_add_delete_restore_and_read(
 
 
 def test_an_upload_request_for_a_photo_over_3_mb_is_refused(client: TestClient) -> None:
-    assert ask_upload(client, size=3 * 1024 * 1024 + 1).status_code == 413
+    refused = ask_upload(client, size=3 * 1024 * 1024 + 1)
+    assert refused.status_code == 413
+    assert refused.json()["detail"]["reason"] == "too_big"
 
 
 def test_an_upload_request_matching_a_live_photo_answers_409_with_its_id(
@@ -319,13 +347,13 @@ def test_an_added_photo_is_kept_with_who_added_it_and_a_read_only_url_for_an_hou
 
 
 @pytest.mark.parametrize(
-    ("data", "reason"),
+    ("data", "reason", "code"),
     [
-        (None, "missing"),
-        (b"\xff\xd8\xff" + b"\x00" * (3 * 1024 * 1024), "too big"),
-        (PNG, "not a JPEG"),
-        (WEBP, "not a JPEG"),
-        (b"\xff\xd8", "not a JPEG"),
+        (None, "missing", "missing"),
+        (b"\xff\xd8\xff" + b"\x00" * (3 * 1024 * 1024), "too big", "too_big"),
+        (PNG, "not a JPEG", "not_a_jpeg"),
+        (WEBP, "not a JPEG", "not_a_jpeg"),
+        (b"\xff\xd8", "not a JPEG", "not_a_jpeg"),
     ],
 )
 def test_adding_a_blob_that_is_missing_too_big_or_not_a_jpeg_is_refused_and_the_blob_deleted(
@@ -335,6 +363,7 @@ def test_adding_a_blob_that_is_missing_too_big_or_not_a_jpeg_is_refused_and_the_
     live: FakeLive,
     data: bytes | None,
     reason: str,
+    code: str,
 ) -> None:
     photo_id = str(uuid4())
     if data is not None:
@@ -345,6 +374,7 @@ def test_adding_a_blob_that_is_missing_too_big_or_not_a_jpeg_is_refused_and_the_
     assert response.status_code == 422
     assert response.json()["detail"]["photo_id"] == photo_id
     assert reason in response.json()["detail"]["message"]
+    assert response.json()["detail"]["reason"] == code
     assert f"{photo_id}.jpg" not in service.blobs
     assert store.photos.log() == []
     assert live.messages == []
@@ -541,3 +571,158 @@ def test_without_the_photos_account_photos_are_unavailable(store: FakeStore) -> 
 )
 def test_a_bad_upload_request_is_a_422(client: TestClient, body: dict[str, Any]) -> None:
     assert client.post("/photos/uploads", json=body, headers=headers()).status_code == 422
+
+
+# The sweep of uploads that never reached the photos log (#154).
+LONG_AGO = START - timedelta(days=30)
+
+
+def orphan(service: FakeBlobService, created: datetime = LONG_AGO, name: str | None = None) -> str:
+    name = name or f"{uuid4()}.jpg"
+    service.blobs[name] = JPEG
+    service.created[name] = created
+    return name
+
+
+def sweep(store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock) -> int:
+    return sweep_orphan_uploads(store=store, blobs=blobs, clock=clock)
+
+
+def test_the_sweep_deletes_a_blob_with_no_photo_over_7_days_old_and_keeps_newer_ones(
+    service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    clock.now = START + timedelta(days=8)
+    old = orphan(service, START)
+    exactly_7 = orphan(service, START + timedelta(days=1))
+    recent = orphan(service, START + timedelta(days=5))
+
+    assert sweep(store, blobs, clock) == 1
+
+    assert old not in service.blobs
+    assert exactly_7 in service.blobs and recent in service.blobs
+
+
+def test_the_sweep_never_deletes_the_blob_of_a_photo_in_any_state(
+    client: TestClient, service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    shown = added(client, service)
+    deleted_1 = added(client, service)
+    deleted_29 = added(client, service)
+    purged = added(client, service)
+    sent(client, delete(purged))
+    clock.now = START + timedelta(days=2)
+    sent(client, delete(deleted_29))
+    clock.now = START + timedelta(days=30)
+    sent(client, delete(deleted_1))
+    clock.now = START + timedelta(days=31)
+    assert purge_deleted_photos(store=store, blobs=blobs, live=None, clock=clock) == 1
+    # The purged photo's blob is back, as if the purge had not removed it: the document alone protects it.
+    service.blobs[f"{purged}.jpg"] = JPEG
+    for photo in (shown, deleted_1, deleted_29, purged):
+        service.created[f"{photo}.jpg"] = LONG_AGO
+    gone = orphan(service)
+
+    assert sweep(store, blobs, clock) == 1
+
+    assert gone not in service.blobs
+    for photo in (shown, deleted_1, deleted_29, purged):
+        assert f"{photo}.jpg" in service.blobs
+
+
+def test_a_photo_added_after_the_listing_but_before_its_blobs_turn_is_not_deleted(
+    client: TestClient, service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    first = orphan(service)
+    late = str(uuid4())
+    orphan(service, name=f"{late}.jpg")
+
+    def add_the_second(_name: str) -> None:
+        service.on_delete = None
+        sent(client, add(late))
+
+    service.on_delete = add_the_second
+
+    assert sweep(store, blobs, clock) == 1
+
+    assert first not in service.blobs
+    assert f"{late}.jpg" in service.blobs
+
+
+def test_the_sweep_leaves_blobs_not_named_uuid_jpg_alone(
+    service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    names = ("notes.txt", "x.jpg", f"{uuid4()}.png", f"a/{uuid4()}.jpg")
+    others = [orphan(service, name=name) for name in names]
+    gone = orphan(service)
+
+    assert sweep(store, blobs, clock) == 1
+
+    assert gone not in service.blobs
+    assert all(name in service.blobs for name in others)
+
+
+def test_the_sweep_goes_through_a_long_listing(
+    service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    for _ in range(photos_module.MOST_SWEPT):
+        orphan(service)
+
+    assert sweep(store, blobs, clock) == photos_module.MOST_SWEPT
+    assert service.blobs == {}
+
+
+def test_the_sweep_deletes_nothing_if_the_log_cant_be_read(
+    service: FakeBlobService,
+    store: FakeStore,
+    blobs: AzurePhotoBlobs,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kept = orphan(service)
+
+    def unreadable(_doc_id: str) -> None:
+        raise RuntimeError("Cosmos DB is down")
+
+    monkeypatch.setattr(store.partition("photos"), "read", unreadable)
+
+    assert sweep(store, blobs, clock) == 0
+    assert kept in service.blobs
+
+
+def test_the_sweep_deletes_nothing_if_the_container_cant_be_listed(
+    service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    kept = orphan(service)
+    service.listing_fails = True
+
+    assert sweep(store, blobs, clock) == 0
+    assert kept in service.blobs
+
+
+def test_the_sweep_deletes_none_and_logs_an_error_if_more_than_50_would_go(
+    service: FakeBlobService,
+    store: FakeStore,
+    blobs: AzurePhotoBlobs,
+    clock: Clock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    for _ in range(photos_module.MOST_SWEPT + 1):
+        orphan(service)
+
+    assert sweep(store, blobs, clock) == 0
+
+    assert len(service.blobs) == photos_module.MOST_SWEPT + 1
+    assert any(record.levelname == "ERROR" for record in caplog.records)
+
+
+def test_a_phone_s_add_after_its_blob_was_swept_is_refused_as_missing(
+    client: TestClient, service: FakeBlobService, store: FakeStore, blobs: AzurePhotoBlobs, clock: Clock
+) -> None:
+    photo_id = uploaded(service)
+    service.created[f"{photo_id}.jpg"] = LONG_AGO
+    assert sweep(store, blobs, clock) == 1
+
+    response = send(client, add(photo_id))
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["reason"] == "missing"
