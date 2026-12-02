@@ -10,12 +10,14 @@
 	import EventDetail from '#lib/components/EventDetail.svelte';
 	import HeatingPanel from '#lib/components/HeatingPanel.svelte';
 	import WeatherPanel from '#lib/components/WeatherPanel.svelte';
+	import TimerPanel from '#lib/components/TimerPanel.svelte';
 	import Keyboard from '#lib/components/Keyboard.svelte';
 	import Sleep from '#lib/components/Sleep.svelte';
 	import { clock } from '#lib/clock.svelte.ts';
 	import { eventDetail } from '#lib/event-detail.svelte.ts';
 	import { heatingPanel } from '#lib/heating-panel.svelte.ts';
 	import { weatherPanel } from '#lib/weather-panel.svelte.ts';
+	import { timerPanel } from '#lib/timer-panel.svelte.ts';
 	import { hubAnswers } from '#lib/hub-answers.ts';
 	import { IDLE_MS } from '#lib/idle.ts';
 	import { reloadsForRelease, returnsToToday } from '#lib/idle.ts';
@@ -85,14 +87,15 @@
 	// While the on-screen keyboard is open, the page slides up so the form being typed in stays above it.
 	let lift = $state(0);
 
-	// An Event's detail, the Heating panel and the Weather panel close on their own like everything else: two minutes untouched, on going
+	// An Event's detail, the Heating, Weather and Timers panels close on their own like everything else: two minutes untouched, on going
 	// to sleep, or on leaving the page they were opened from.
 	$effect(() => {
-		if (!eventDetail.shown && !heatingPanel.open && !weatherPanel.open) return;
+		if (!eventDetail.shown && !heatingPanel.open && !weatherPanel.open && !timerPanel.open) return;
 		if (asleep || clock.now.getTime() - (lastTouch ?? loadedAt).getTime() >= IDLE_MS) {
 			eventDetail.close();
 			heatingPanel.close();
 			weatherPanel.close();
+			timerPanel.close();
 		}
 	});
 	// With no forecast for 3 hours the header shows no weather, so there is nothing to tap, and an open panel closes.
@@ -103,6 +106,7 @@
 		eventDetail.close();
 		heatingPanel.close();
 		weatherPanel.close();
+		timerPanel.close();
 	});
 
 	// The Pi installs a new release by itself (ADR 0004). Once the Hub's been left alone, load its code too.
@@ -151,12 +155,13 @@
 		style:--lift="-{lift}px"
 		style:transform="translate({left}px, {top}px) scale({scale})"
 	>
-		<Header weather={data.weather} heating={data.heating} />
+		<Header weather={data.weather} heating={data.heating} timers={data.timers} />
 		<main>{@render children()}</main>
 		<NavBar />
 		{#if eventDetail.shown}<EventDetail shown={eventDetail.shown} />{/if}
 		{#if heatingPanel.open && data.heating}<HeatingPanel heating={data.heating} />{/if}
 		{#if weatherPanel.open && data.weather}<WeatherPanel weather={data.weather} />{/if}
+		{#if timerPanel.open}<TimerPanel timers={data.timers} />{/if}
 		<Keyboard bind:lift />
 		{#if asleep}
 			<Sleep events={data.sleep.events} owners={data.sleep.owners} onwake={() => (lastTouch = new Date())} />

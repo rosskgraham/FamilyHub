@@ -97,6 +97,13 @@ export const MIGRATIONS = [
 		width INTEGER NOT NULL,
 		height INTEGER NOT NULL,
 		deleted INTEGER NOT NULL
+	);`,
+	// Kitchen timers (AB#151): each one's length, name and end time. A finished timer stays until it's stopped.
+	`CREATE TABLE timers (
+		id INTEGER PRIMARY KEY,
+		minutes INTEGER NOT NULL,
+		name TEXT,
+		ends_at TEXT NOT NULL
 	);`
 ];
 

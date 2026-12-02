@@ -88,6 +88,10 @@ _Avoid_: Climate, thermostat (the device itself), boiler
 The temperature the Heating is set to heat to. Changed at the Nest's dial, in its app, by its schedule, or from the Hub's Heating panel, opened by tapping the Heating in the header: − and + in 0.5° steps between 16° and 22°, only in Heat. A change lasts until the schedule's next one.
 _Avoid_: Setpoint (the API's word), boost
 
+**Timer**:
+A kitchen countdown started at the Hub from the Timer button in the header: a preset or 1 to 180 minutes, with an optional name, up to 4 at once. Kept by the Hub's server in its database, so a reload doesn't lose it; the page works out what's left from its end time. The soonest shows in the header, and a finished one shows Done until it's stopped. The Kitchen Echo's own timers aren't shown.
+_Avoid_: Alarm (a time of day, a later story), stopwatch
+
 **Quick action**:
 A one- or two-tap change made at the Hub: switching view or Section, or adding, ticking off or removing a Shopping item. Creating or editing Events is not a Quick action; that happens on phones.
 _Avoid_: Shortcut, command

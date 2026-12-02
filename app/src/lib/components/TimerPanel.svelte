@@ -1,0 +1,433 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { clock } from '#lib/clock.svelte.ts';
+	import { showTime } from '#lib/show-time.svelte.ts';
+	import { timerPanel } from '#lib/timer-panel.svelte.ts';
+	import {
+		MAX_NAME,
+		MAX_TIMERS,
+		NAME_CHIPS,
+		PRESETS,
+		formatLeft,
+		soonestFirst,
+		stepMinutes,
+		timeLeft,
+		timerLabel,
+		type Timer
+	} from '#lib/timers.ts';
+
+	// The Timers panel (mockup C in design/mockups/timers/), opened by the Timer button in the header. It looks and
+	// closes like the Heating panel. The timers are the Hub's server's (AB#151); each change asks it, then loads again.
+
+	let { timers }: { timers: Timer[] } = $props();
+
+	const running = $derived(soonestFirst(timers));
+	const full = $derived(timers.length >= MAX_TIMERS);
+
+	let minutes = $state(10);
+	// The name for the next timer: none, a chip's, or one typed.
+	let name = $state<string | null>(null);
+	let naming = $state(false);
+	let problem = $state<string | null>(null);
+
+	const typed = $derived(name !== null && !NAME_CHIPS.includes(name));
+
+	async function ask(url: string, method: string, body?: unknown): Promise<boolean> {
+		problem = null;
+		try {
+			const response = await fetch(url, {
+				method,
+				...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+			});
+			await invalidateAll();
+			if (!response.ok && response.status !== 404) {
+				problem = response.status === 409 ? `${MAX_TIMERS} timers is the most` : 'That didn’t work. Try again.';
+			}
+			return response.ok;
+		} catch {
+			problem = 'That didn’t work. Try again.';
+			return false;
+		}
+	}
+
+	async function start(length: number) {
+		if (full) return;
+		if (await ask('/api/timers', 'POST', { minutes: length, name })) name = null;
+	}
+
+	let close: HTMLButtonElement | undefined = $state();
+	$effect(() => close?.focus());
+	const focus = (node: HTMLInputElement) => node.focus();
+</script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && timerPanel.close()} />
+
+<!-- Tapping anywhere outside the card closes it, as does Close. -->
+<div
+	class="backdrop"
+	class:naming
+	role="presentation"
+	onclick={(e) => e.target === e.currentTarget && timerPanel.close()}
+>
+	<div class="card" class:small={naming} role="dialog" aria-modal="true" aria-labelledby="timers-title">
+		{#if naming}
+			<div class="top">
+				<h2 id="timers-title">Name the timer</h2>
+			</div>
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					name = name?.trim() || null;
+					naming = false;
+				}}
+			>
+				<input
+					aria-label="Timer name"
+					bind:value={() => name ?? '', (v) => (name = v)}
+					maxlength={MAX_NAME}
+					autocomplete="off"
+					use:focus
+				/>
+				<button type="submit" class="go">Done</button>
+			</form>
+		{:else}
+			<div class="top">
+				<h2 id="timers-title">Timers</h2>
+				<button class="close" bind:this={close} onclick={() => timerPanel.close()}>Close</button>
+			</div>
+
+			<div class="columns">
+				<div class="start">
+					<h3>Start a timer</h3>
+					<div class="presets">
+						{#each PRESETS as preset (preset)}
+							<button class="preset" disabled={full} onclick={() => start(preset)}>
+								<span class="n">{preset}</span><span class="u">min</span>
+							</button>
+						{/each}
+					</div>
+					<div class="own-label">Or set your own</div>
+					<div class="own">
+						<button
+							class="step"
+							aria-label="Fewer minutes"
+							disabled={minutes <= 1}
+							onclick={() => (minutes = stepMinutes(minutes, -1))}>−</button
+						>
+						<div class="length tabular" aria-live="polite">{minutes}<small>min</small></div>
+						<button
+							class="step"
+							aria-label="More minutes"
+							disabled={minutes >= 180}
+							onclick={() => (minutes = stepMinutes(minutes, 1))}>+</button
+						>
+						<button class="start-button" disabled={full} onclick={() => start(minutes)}>Start</button>
+					</div>
+					<div class="chips" role="group" aria-label="Name">
+						<button class="chip" class:on={name === null} aria-pressed={name === null} onclick={() => (name = null)}
+							>No name</button
+						>
+						{#each NAME_CHIPS as chip (chip)}
+							<button class="chip" class:on={name === chip} aria-pressed={name === chip} onclick={() => (name = chip)}
+								>{chip}</button
+							>
+						{/each}
+						<button class="chip" class:on={typed} aria-pressed={typed} onclick={() => (naming = true)}>
+							{typed ? name : 'Type…'}
+						</button>
+					</div>
+				</div>
+
+				<div class="running">
+					<h3>Running</h3>
+					{#each running as timer (timer.id)}
+						{@const left = timeLeft(timer, clock.now)}
+						<div class="row" data-testid="running-timer">
+							<div class="time tabular" class:done={left === 0}>{left === 0 ? 'Done' : formatLeft(left)}</div>
+							<div class="what">
+								<div class="name">{timerLabel(timer)}</div>
+								<div class="sub">{timer.minutes} min · done at {showTime(new Date(timer.endsAt))}</div>
+							</div>
+							<button
+								class="small-button"
+								aria-label="Add a minute to {timerLabel(timer)}"
+								onclick={() => ask(`/api/timers/${timer.id}/minute`, 'POST')}>+1 min</button
+							>
+							<button
+								class="small-button"
+								aria-label="Stop {timerLabel(timer)}"
+								onclick={() => ask(`/api/timers/${timer.id}`, 'DELETE')}>Stop</button
+							>
+						</div>
+					{:else}
+						<div class="none">Nothing running</div>
+					{/each}
+				</div>
+			</div>
+
+			{#if full}
+				<div class="limit" role="status">{MAX_TIMERS} timers is the most. Stop one to start another.</div>
+			{/if}
+			{#if problem}
+				<div class="limit" role="alert">{problem}</div>
+			{/if}
+			<div class="foot">
+				A finished timer shows Done until someone taps Stop. Set on the Hub only: the Kitchen Echo’s timers don’t show
+				here.
+			</div>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.backdrop {
+		position: absolute;
+		inset: 0;
+		z-index: 5;
+		background: rgb(0 0 0 / 0.45);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	/* The keyboard takes the bottom of the screen while a name is typed. */
+	.backdrop.naming {
+		align-items: flex-start;
+		padding-top: 96px;
+	}
+	.card {
+		width: 1500px;
+		box-sizing: border-box;
+		padding: 40px 48px 40px;
+		border: 4px solid var(--ink);
+		border-radius: 36px;
+		background: var(--card);
+		color: var(--ink);
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
+		box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
+	}
+	.card.small {
+		width: 1000px;
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	h2 {
+		margin: 0;
+		font-size: 60px;
+		font-weight: 700;
+	}
+	h3 {
+		margin: 0 0 16px;
+		font-size: 30px;
+		font-weight: 700;
+	}
+	.close {
+		height: 72px;
+		padding: 0 32px;
+		border: 2px solid currentColor;
+		border-radius: 22px;
+		background: none;
+		color: inherit;
+		font-size: 26px;
+		font-weight: 700;
+	}
+	.columns {
+		display: grid;
+		grid-template-columns: 680px 1fr;
+		gap: 40px;
+		align-items: start;
+	}
+	.presets {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 14px;
+	}
+	button {
+		font-family: inherit;
+	}
+	.preset {
+		height: 104px;
+		border: 3px solid var(--ink);
+		border-radius: 24px;
+		background: var(--card);
+		color: var(--ink);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+	.preset .n {
+		font-size: 40px;
+		font-weight: 700;
+		line-height: 1;
+	}
+	.preset .u {
+		font-size: 22px;
+		color: var(--dim);
+	}
+	button:disabled {
+		color: var(--line);
+		border-color: var(--line);
+	}
+	button:disabled * {
+		color: var(--line);
+	}
+	.own-label {
+		font-size: 24px;
+		color: var(--dim);
+		margin: 20px 0 10px;
+	}
+	.own {
+		display: flex;
+		align-items: center;
+		gap: 20px;
+		background: var(--soft);
+		border-radius: 28px;
+		padding: 16px 24px;
+	}
+	.step {
+		width: 96px;
+		height: 96px;
+		border-radius: 26px;
+		border: 3px solid var(--ink);
+		background: var(--card);
+		color: var(--ink);
+		font-size: 52px;
+		font-weight: 700;
+		line-height: 1;
+	}
+	.length {
+		flex: 1;
+		text-align: center;
+		font-size: 72px;
+		font-weight: 700;
+	}
+	.length small {
+		font-size: 26px;
+		font-weight: 600;
+		color: var(--dim);
+		margin-left: 6px;
+	}
+	.start-button,
+	.go {
+		height: 96px;
+		padding: 0 40px;
+		border: 3px solid var(--ink);
+		border-radius: 26px;
+		background: var(--ink);
+		color: var(--card);
+		font-size: 36px;
+		font-weight: 700;
+	}
+	.start-button:disabled {
+		background: none;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		margin-top: 20px;
+	}
+	.chip {
+		height: 64px;
+		padding: 0 24px;
+		border: 2px solid var(--line);
+		border-radius: 20px;
+		background: var(--card);
+		color: var(--ink);
+		font-size: 26px;
+		font-weight: 600;
+		max-width: 260px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chip.on {
+		border-color: var(--ink);
+		background: var(--soft);
+	}
+	.running {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.running h3 {
+		margin-bottom: 2px;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 20px;
+		background: var(--soft);
+		border-radius: 28px;
+		padding: 18px 24px;
+	}
+	.time {
+		font-size: 64px;
+		font-weight: 700;
+		line-height: 1;
+		min-width: 190px;
+	}
+	.time.done {
+		color: var(--problem);
+	}
+	.what {
+		flex: 1;
+		min-width: 0;
+	}
+	.name {
+		font-size: 30px;
+		font-weight: 700;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub {
+		font-size: 22px;
+		color: var(--dim);
+	}
+	.small-button {
+		height: 72px;
+		padding: 0 26px;
+		border: 2px solid var(--ink);
+		border-radius: 22px;
+		background: var(--card);
+		color: var(--ink);
+		font-size: 28px;
+		font-weight: 700;
+	}
+	.none {
+		font-size: 28px;
+		color: var(--dim);
+	}
+	.limit {
+		font-size: 26px;
+		font-weight: 700;
+		color: var(--problem);
+	}
+	.foot {
+		font-size: 24px;
+		color: var(--dim);
+	}
+	form {
+		display: flex;
+		gap: 20px;
+	}
+	input {
+		flex: 1;
+		min-width: 0;
+		height: 96px;
+		box-sizing: border-box;
+		padding: 0 28px;
+		border: 3px solid var(--ink);
+		border-radius: 26px;
+		background: var(--card);
+		color: var(--ink);
+		font-family: inherit;
+		font-size: 44px;
+	}
+</style>
