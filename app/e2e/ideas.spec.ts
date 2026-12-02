@@ -145,6 +145,7 @@ test("Something's broken adds which part: a chip per view, then Something else",
 		'Chores',
 		'Energy',
 		'Games',
+		'Photos',
 		'Something else'
 	]);
 	await form(page).getByRole('button', { name: 'Cancel' }).click();

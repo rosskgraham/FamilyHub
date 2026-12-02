@@ -72,7 +72,7 @@
 	let goingHome = false;
 	$effect(() => {
 		// The clock is read first, so this runs again each second even while an answer is awaited.
-		if (!browser || !returnsToToday(page.url.pathname, clock.now, lastTouch ?? loadedAt) || goingHome) return;
+		if (!browser || !returnsToToday(page.url.pathname, clock.now, lastTouch ?? loadedAt, asleep) || goingHome) return;
 		const theme = page.url.searchParams.get('theme');
 		goingHome = true;
 		void hubAnswers()
