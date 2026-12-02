@@ -9,7 +9,21 @@
 // - With no signal, or when the backend can't be reached, photos wait in the queue and are tried again after 1
 //   second, then twice as long each time up to a minute, and when the phone's back online or the app's opened.
 //   Each is sent once: the photo's id and its add's id are made once and kept.
-import { exifOf, fileDate, firstOf, kindOf, MOST_A_SHARE, sha256Hex, shrink, typeLabel } from './photo-files.ts';
+import {
+	exifOf,
+	fileDate,
+	firstOf,
+	kindOf,
+	MOST_A_SHARE,
+	PhotoStepFailed,
+	sha256Hex,
+	shrink,
+	typeLabel,
+	type DisplayCopy,
+	type Step
+} from './photo-files.ts';
+
+export { PhotoStepFailed };
 import type { PhotoQueue, Queued } from './photo-store.ts';
 import { SignedOut, type Reach } from './synced.svelte.ts';
 
@@ -57,17 +71,50 @@ export type Prepared =
 
 export type Prepare = (file: File) => Promise<Prepared>;
 
+// A phone's decoder can fail once and work the next time (InvalidStateError on Ross's phone, AB#144), so a failed
+// read, decode or encode is tried again after 200 ms, then 500 ms, before the photo is given up on.
+const PAUSES = [200, 500];
+
+/** Reads, hashes and shrinks files, with what it uses replaceable for tests. */
+export function makePrepare({
+	shrink: shrinkCopy = shrink,
+	sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+}: {
+	shrink?: (original: Blob, data?: Uint8Array) => Promise<DisplayCopy>;
+	sleep?: (ms: number) => Promise<void>;
+} = {}): Prepare {
+	/** Runs a step, trying it again after each pause; throws PhotoStepFailed if every try fails. */
+	async function tried<T>(step: Step, run: () => Promise<T>): Promise<T> {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await run();
+			} catch (error) {
+				const failed = error instanceof PhotoStepFailed ? error : new PhotoStepFailed(step, error);
+				console.warn(`A photo failed to ${failed.step}, try ${attempt + 1}:`, error);
+				if (attempt >= PAUSES.length) throw failed;
+				await sleep(PAUSES[attempt]!);
+			}
+		}
+	}
+
+	return async (file) => {
+		// The file is read once. On Android a picked or shared file is read through the photo app, and reading it
+		// again, or twice at once, can fail, so everything after works from these bytes.
+		const original = new Uint8Array(await tried('read', () => file.arrayBuffer()));
+		const kind = kindOf(original);
+		const exif = exifOf(original);
+		const takenAt = exif.takenAt ?? fileDate(file.lastModified);
+		if (kind === 'heic') return { kind: 'refused', reason: 'heic', label: 'HEIC', takenAt };
+		if (kind === 'other') return { kind: 'refused', reason: 'other', label: typeLabel(file), takenAt };
+		const sha256 = await sha256Hex(original);
+		const bytes = new Blob([original as Uint8Array<ArrayBuffer>], { type: `image/${kind}` });
+		const copy = await tried('decode', () => shrinkCopy(bytes, original));
+		return { kind: 'ready', sha256, takenAt, ...copy };
+	};
+}
+
 /** Reads, hashes and shrinks a file, in the browser. The original never leaves this function. */
-export const prepareFile: Prepare = async (file) => {
-	const original = new Uint8Array(await file.arrayBuffer());
-	const kind = kindOf(original);
-	const exif = exifOf(original);
-	const takenAt = exif.takenAt ?? fileDate(file.lastModified);
-	if (kind === 'heic') return { kind: 'refused', reason: 'heic', label: 'HEIC', takenAt };
-	if (kind === 'other') return { kind: 'refused', reason: 'other', label: typeLabel(file), takenAt };
-	const [sha256, copy] = await Promise.all([sha256Hex(original), shrink(file, original)]);
-	return { kind: 'ready', sha256, takenAt, ...copy };
-};
+export const prepareFile: Prepare = makePrepare();
 
 export type RowState = 'waiting' | 'sending' | 'added' | 'already' | 'back' | 'heic' | 'other' | 'full' | 'failed';
 
@@ -236,7 +283,8 @@ export class PhotoUploads {
 				// Said on the page and logged, so a failure on a phone says what happened (AB#144).
 				console.error("A photo couldn't be read:", error);
 				const name = error instanceof Error || error instanceof DOMException ? error.name : 'Error';
-				this.#update(key, { state: 'failed', reason: `It couldn't be read (${name}).` });
+				const said = error instanceof PhotoStepFailed ? `${name}, ${error.step}` : name;
+				this.#update(key, { state: 'failed', reason: `It couldn't be read (${said}).` });
 				continue;
 			}
 			if (prepared.kind === 'refused') {

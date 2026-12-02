@@ -137,6 +137,35 @@ test('if decoding at the smaller size fails, another way still sends an upright 
 	await expectCleanUpright(blob(request!.photo_id), request!.size);
 });
 
+// Ross's phone failed an ordinary 11 MP photo with InvalidStateError on one try and added it on the next.
+test('a decode that fails once is tried again, and the photo is added', async ({ page }) => {
+	await page.addInitScript(() => {
+		const decode = window.createImageBitmap.bind(window);
+		const imageDecode = HTMLImageElement.prototype.decode;
+		let bitmaps = 0;
+		let images = 0;
+		window.createImageBitmap = ((source: ImageBitmapSource, options?: ImageBitmapOptions) =>
+			++bitmaps <= 2
+				? Promise.reject(new DOMException('The source image could not be decoded.', 'InvalidStateError'))
+				: decode(source, options)) as typeof createImageBitmap;
+		HTMLImageElement.prototype.decode = function () {
+			return ++images <= 1
+				? Promise.reject(new DOMException('The source image could not be decoded.', 'InvalidStateError'))
+				: imageDecode.call(this);
+		};
+	});
+	const warned: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'warning') warned.push(message.text());
+	});
+	await open(page);
+
+	await pick(page, await cameraJpeg('whatsapp.jpg', 4342, 2589));
+
+	await expect(page.getByText('Added 1 photo')).toBeVisible();
+	expect(warned.join(' ')).toContain('try 1');
+});
+
 test("a photo that can't be decoded at all says why, on the page and in the console", async ({ page }) => {
 	await page.addInitScript(() => {
 		window.createImageBitmap = (() =>
@@ -151,7 +180,7 @@ test("a photo that can't be decoded at all says why, on the page and in the cons
 
 	await pick(page, await plain('jpeg', '#3f8f5a', 'field.jpg'));
 
-	await expect(rows(page)).toHaveText([/Not added\. It couldn't be read \(EncodingError\)/]);
+	await expect(rows(page)).toHaveText([/Not added\. It couldn't be read \(EncodingError, decode\)/]);
 	expect(backend.uploadRequests).toHaveLength(0);
 	expect(logged.join(' ')).toContain('EncodingError');
 });
