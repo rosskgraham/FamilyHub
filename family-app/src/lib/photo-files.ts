@@ -149,6 +149,20 @@ export async function sha256Hex(data: Uint8Array): Promise<string> {
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Which step of preparing a photo failed. */
+export type Step = 'read' | 'decode' | 'encode';
+
+/** A step of preparing a photo failed. Its name is the cause's, such as InvalidStateError, to show and log. */
+export class PhotoStepFailed extends Error {
+	readonly step: Step;
+
+	constructor(step: Step, cause: unknown) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+		this.step = step;
+		this.name = cause instanceof Error ? cause.name : 'Error';
+	}
+}
+
 /** An image's size as stored, and its EXIF orientation, read from its first bytes without decoding it. */
 export interface StoredSize {
 	width: number;
@@ -257,6 +271,8 @@ export async function shrink(original: Blob, data?: Uint8Array): Promise<Display
 		}
 		try {
 			return await encode(decoded);
+		} catch (error) {
+			throw new PhotoStepFailed('encode', error);
 		} finally {
 			decoded.release();
 		}
