@@ -110,6 +110,8 @@ const shapes = (p: Palette): [string, string, string][] => [
 	['chance of rain on soft', p.rain, p.soft],
 	['birthday candle', p.flame, p.card],
 	['birthday candle on a past day', p.flame, p.past],
+	['Christmas tree in the header', p.tree, p.bg],
+	['Christmas tree star in the header', p.flame, p.bg],
 	...(['card', 'offPeakBg', 'slotBg'] as const).flatMap((bg): [string, string, string][] => [
 		[`House bar on ${bg}`, p.house, p[bg]],
 		[`Car bar on ${bg}`, p.car, p[bg]],
