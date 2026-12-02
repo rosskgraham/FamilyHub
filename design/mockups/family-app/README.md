@@ -72,4 +72,8 @@ Approved as drawn: boards S to Z.
 - **The Hub being full isn't queued** (Y): the photos are dropped from the phone, to share again after some are deleted.
 - **No signal** (Z) uses Shopping's banner; photos wait in the phone's queue, already made smaller.
 
+## Proposed (2 December 2026, AB#147, not yet approved)
+
+Boards AA to AF: the Hub's photos on the Photos tab, three across, newest taken first, under anything on its way; one photo opened with Delete; Delete with Undo for 8 seconds, sent at once, as at the wall (#146). See the notes under each board.
+
 Render the PNGs again after changing `phone.html`: open it in Chromium and screenshot each screen's `.pair`.
