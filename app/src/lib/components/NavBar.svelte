@@ -84,7 +84,7 @@
 		background: var(--segment);
 	}
 	nav a {
-		width: 132px;
+		width: 128px;
 		height: 64px;
 		border-radius: 20px;
 		font-size: 24px;

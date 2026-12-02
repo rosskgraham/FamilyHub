@@ -11,7 +11,7 @@ vi.mock('$app/env/private', () => ({}));
 const dir = await mkdtemp(join(tmpdir(), 'hub-photo-route-'));
 const db = openHubDatabase(':memory:');
 const keeper = createPhotoKeeper({ db: () => db, api: () => null, sampleOnly: false, dir });
-vi.mock('#lib/server/photos/index.ts', () => ({ photos: keeper }));
+vi.mock('#lib/server/photos/index.ts', () => ({ photos: keeper, changePhoto: keeper.apply }));
 
 const { GET: getPhoto } = await import('./[id]/+server.ts');
 const { GET: list, POST } = await import('./+server.ts');

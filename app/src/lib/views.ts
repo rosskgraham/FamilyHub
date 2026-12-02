@@ -8,5 +8,6 @@ export const VIEWS = [
 	{ href: '/chores', label: 'Chores' },
 	{ href: '/energy', label: 'Energy' },
 	{ href: '/games', label: 'Games' },
-	{ href: '/ideas', label: 'Ideas' }
+	{ href: '/ideas', label: 'Ideas' },
+	{ href: '/photos', label: 'Photos' }
 ] as const;

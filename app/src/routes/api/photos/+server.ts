@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { photos, type PhotoChange } from '#lib/server/photos/index.ts';
+import { changePhoto, photos, type PhotoChange } from '#lib/server/photos/index.ts';
 import type { RequestHandler } from './$types';
 
 function parse(body: unknown): PhotoChange | null {
@@ -17,7 +17,7 @@ export const GET: RequestHandler = () => json({ photos: photos.list() });
 export const POST: RequestHandler = async ({ request }) => {
 	const change = parse(await request.json().catch(() => null));
 	if (!change) error(400, 'Not a photo change');
-	const status = await photos.apply(change);
+	const status = await changePhoto(change);
 	if (status === 404) error(404, 'No such photo');
 	return json({ ok: true }, { status });
 };

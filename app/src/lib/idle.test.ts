@@ -19,6 +19,13 @@ describe('returnsToToday', () => {
 		expect(returnsToToday('/', after(600), touched)).toBe(false);
 		expect(returnsToToday('/auth/google/callback', after(600), touched)).toBe(false);
 	});
+
+	it('leaves a slideshow playing however long it is untouched, until Sleep starts (AB#146)', () => {
+		expect(returnsToToday('/photos/slideshow', after(3600), touched)).toBe(false);
+		expect(returnsToToday('/photos/slideshow', after(3600), touched, true)).toBe(true);
+		// The Photos tab and one photo go back as every view does.
+		expect(returnsToToday('/photos', after(120), touched)).toBe(true);
+	});
 });
 
 describe('reloadsForRelease', () => {

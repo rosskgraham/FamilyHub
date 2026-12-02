@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photos mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The wall's Photos tab and slideshow (Feature #16). Each frame is 1920×1080, drawn over the Games screenshot test
+  images for the header, so the tab sits on the real screen. Day and Evening theme colours from app/src/lib/theme.ts,
+  with the sample Household's names. The photos are drawn placeholders, never real photos. Open this file in a browser
+  from the repo.
+-->
+<style>
+	.day {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --on-ink: #FFFFFF; --dim: #4A5565; --line: #C3CBD7;
+		--soft: #EDF0F5; --segment: #E3E8F0; --selected: #FFFFFF; --scrim: rgba(22, 27, 34, 0.45);
+		--shot: url('../../../app/e2e/__screenshots__/games.png');
+	}
+	.evening {
+		--bg: #0E1116; --card: #171C24; --ink: #F2F4F8; --on-ink: #0E1116; --dim: #A6B0BF; --line: #3A4553;
+		--soft: #212A36; --segment: #1F2630; --selected: #3A4553; --scrim: rgba(0, 0, 0, 0.6);
+		--shot: url('../../../app/e2e/__screenshots__/games-evening.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	p { margin: 0; }
+	h2 { margin: 0; font-size: 40px; }
+	button { font-family: inherit; }
+
+	.content {
+		position: absolute; left: 0; right: 0; top: 176px; height: 760px; background: var(--bg); display: flex; gap: 24px;
+		padding: 8px 32px; box-sizing: border-box;
+	}
+	.card { border-radius: 28px; background: var(--card); padding: 28px 32px; box-sizing: border-box; }
+
+	.bar {
+		position: absolute; left: 32px; top: 962px; display: flex; padding: 6px; gap: 6px; border-radius: 26px;
+		background: var(--segment);
+	}
+	.bar span {
+		width: 128px; height: 64px; border-radius: 20px; font-size: 24px; font-weight: 600; display: flex;
+		align-items: center; justify-content: center; color: var(--ink);
+	}
+	.bar span.on { background: var(--selected); font-weight: 700; }
+	.bar span.cog { width: 72px; }
+	.bar-cover { position: absolute; left: 0; top: 944px; width: 1540px; height: 136px; background: var(--bg); }
+
+	.gallery { flex: 1; display: flex; flex-direction: column; gap: 20px; }
+	.gallery header { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+	.gallery header .sub { font-size: 24px; color: var(--dim); margin-top: 4px; }
+	.pill {
+		height: 72px; padding: 0 32px; border-radius: 36px; border: none; background: var(--ink); color: var(--on-ink);
+		font-size: 28px; font-weight: 700; display: flex; align-items: center; gap: 14px;
+	}
+	.pill.quiet { background: var(--soft); color: var(--ink); }
+	.grid {
+		flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 262px; gap: 14px;
+		overflow: hidden;
+	}
+	.grid .ph { border-radius: 18px; }
+	.day-label { grid-column: 1 / -1; }
+
+	/* Drawn placeholders for photos: a sky, a horizon and a sun or hills. */
+	.ph { position: relative; overflow: hidden; background: var(--sky); }
+	.ph::before {
+		content: ''; position: absolute; left: var(--sx, 65%); top: var(--sy, 22%); width: var(--ss, 18%); aspect-ratio: 1;
+		border-radius: 50%; background: var(--sun, #FFE7A3); opacity: 0.95;
+	}
+	.ph::after {
+		content: ''; position: absolute; left: -10%; right: -10%; bottom: 0; height: var(--gh, 42%); background: var(--ground);
+		border-radius: var(--gr, 50% 50% 0 0 / 30% 30% 0 0);
+	}
+	.p1 { --sky: linear-gradient(#7FB3E8, #CFE6F7); --ground: linear-gradient(#3F8F5A, #2E6B43); }
+	.p2 { --sky: linear-gradient(#F59E62, #FBD38D); --ground: linear-gradient(#2B3A55, #1B2538); --sun: #FFF4D6; --sy: 48%; --gh: 34%; --gr: 0; }
+	.p3 { --sky: linear-gradient(#9AD0EC, #E3F4FB); --ground: linear-gradient(#E9D7A7, #D8BF84); --gh: 30%; --gr: 0; --sx: 20%; }
+	.p4 { --sky: linear-gradient(#5B6F95, #A7B6D1); --ground: linear-gradient(#5F7F4E, #42603A); --sun: #E8EEF8; --ss: 12%; --sx: 75%; --gh: 55%; }
+	.p5 { --sky: linear-gradient(#FFB4A2, #FFE5D9); --ground: linear-gradient(#B5838D, #6D6875); --sx: 40%; --sy: 30%; }
+	.p6 { --sky: linear-gradient(#88C9BF, #D4F1EC); --ground: linear-gradient(#2F6F73, #1E4D50); --gh: 25%; --gr: 0; --sx: 10%; --sy: 14%; }
+	.p7 { --sky: linear-gradient(#24305E, #4B5D99); --ground: linear-gradient(#141B33, #0B1022); --sun: #F5F1DA; --ss: 10%; --sx: 70%; --sy: 15%; }
+	.p8 { --sky: linear-gradient(#C8E7FF, #F0F8FF); --ground: linear-gradient(#FFFFFF, #DCE6F0); --gh: 45%; --sun: #FFF6C9; }
+	.p9 { --sky: linear-gradient(#E6A86E, #F7D9B0); --ground: linear-gradient(#8C5A3C, #5E3B27); --gh: 48%; --sx: 22%; --sy: 35%; }
+	.p10 { --sky: linear-gradient(#A1C4FD, #C2E9FB); --ground: linear-gradient(#77B255, #4E8A3A); --gh: 38%; --sx: 52%; --ss: 14%; }
+	.p11 { --sky: linear-gradient(#F9D976, #F39F86); --ground: linear-gradient(#3E5151, #232F2F); --gh: 30%; --gr: 0; --sy: 52%; --ss: 22%; }
+	.p12 { --sky: linear-gradient(#B8C6DB, #F5F7FA); --ground: linear-gradient(#9AA5B1, #6B7785); --gh: 60%; --gr: 40% 60% 0 0 / 50% 70% 0 0; }
+
+	.empty { flex: 1; display: flex; align-items: center; justify-content: center; gap: 72px; }
+	.empty .phone {
+		width: 260px; height: 480px; border-radius: 40px; border: 6px solid var(--ink); box-sizing: border-box; padding: 26px 18px;
+		display: flex; flex-direction: column; gap: 14px; background: var(--card);
+	}
+	.empty .phone .ph { height: 120px; border-radius: 14px; }
+	.empty .phone .share {
+		margin-top: auto; border-radius: 16px; background: var(--soft); padding: 14px; font-size: 20px; font-weight: 700;
+		display: flex; align-items: center; gap: 10px;
+	}
+	.empty .phone .share i {
+		width: 40px; height: 40px; border-radius: 10px; background: #161B22; color: #fff; font-style: normal; font-size: 18px;
+		display: flex; align-items: center; justify-content: center;
+	}
+	.empty .words { max-width: 760px; }
+	.empty .words h2 { font-size: 52px; }
+	.empty .words p { font-size: 30px; color: var(--dim); margin-top: 16px; line-height: 1.35; }
+	.empty ol { font-size: 30px; margin: 24px 0 0; padding-left: 38px; line-height: 1.6; }
+
+	/* One photo, over the tab. */
+	.viewer {
+		position: absolute; left: 0; right: 0; top: 176px; height: 760px; background: var(--bg); padding: 8px 32px;
+		box-sizing: border-box; display: flex; gap: 24px;
+	}
+	.viewer .big { flex: 1; border-radius: 28px; }
+	.viewer aside { width: 460px; flex: none; display: flex; flex-direction: column; gap: 16px; }
+	.viewer aside .meta { font-size: 26px; color: var(--dim); line-height: 1.4; }
+	.viewer aside .meta b { color: var(--ink); font-size: 32px; display: block; }
+	.viewer aside .spacer { flex: 1; }
+	.viewer aside .row { display: flex; gap: 14px; }
+	.viewer aside .row .pill { flex: 1; justify-content: center; }
+	.viewer aside .pill { white-space: nowrap; padding: 0 24px; font-size: 26px; }
+
+	.toast {
+		position: absolute; left: 50%; transform: translateX(-50%); top: 820px; border-radius: 24px; background: var(--ink);
+		color: var(--on-ink); padding: 0 12px 0 32px; height: 80px; display: flex; align-items: center; gap: 32px;
+		font-size: 28px; font-weight: 600; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+	}
+	.toast button {
+		height: 60px; padding: 0 28px; border-radius: 18px; border: none; background: var(--on-ink); color: var(--ink);
+		font-size: 26px; font-weight: 700;
+	}
+
+	/* The slideshow: the whole screen, the photo fitted, a soft blurred copy behind it. */
+	.show { position: absolute; inset: 0; background: #000; overflow: hidden; }
+	.show .blur { position: absolute; inset: -60px; filter: blur(40px) brightness(0.55); }
+	.show .photo { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: 810px; }
+	.show .photo.wide { width: 1620px; top: 30px; bottom: 30px; border-radius: 6px; }
+	.show .clock {
+		position: absolute; right: 48px; bottom: 36px; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+		text-align: right;
+	}
+	.show .clock b { font-size: 72px; font-weight: 600; display: block; line-height: 1; }
+	.show .clock span { font-size: 26px; opacity: 0.9; }
+	.show .controls {
+		position: absolute; left: 0; right: 0; bottom: 0; height: 200px;
+		background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); display: flex; align-items: flex-end;
+		padding: 0 48px 40px; box-sizing: border-box; gap: 18px; color: #fff;
+	}
+	.show .controls .pill { background: rgba(255, 255, 255, 0.92); color: #161B22; }
+	.show .controls .pill.ghost { background: rgba(255, 255, 255, 0.18); color: #fff; }
+	.show .controls .meta { margin-left: 24px; font-size: 26px; line-height: 1.35; align-self: center; margin-top: 60px; }
+	.show .controls .meta b { font-size: 30px; display: block; }
+</style>
+</head>
+<body>
+
+<h1 class="title">A · The Photos tab: the newest first, and Slideshow</h1>
+<p class="note">Photos is a tab after Ideas. The grid shows square crops, newest taken first, and scrolls. Tap one to open it (B), or Slideshow to play them all (C).</p>
+<div class="frame day" data-frame="grid"></div>
+
+<h1 class="title">B · One photo, opened from the grid</h1>
+<p class="note">The whole photo, fitted. When it was taken and who added it. Previous and Next, Slideshow from here, and Delete, which asks nothing and offers Undo (D). Close, or two minutes untouched, goes back.</p>
+<div class="frame day" data-frame="one"></div>
+
+<h1 class="title">C · The slideshow, playing</h1>
+<p class="note">The whole screen, about 10 seconds a photo, shuffled. A portrait photo sits on a blurred copy of itself. A small clock stays in the corner. It plays until it's tapped and closed, or Sleep starts; it never starts on its own.</p>
+<div class="frame day" data-frame="show"></div>
+
+<h1 class="title">C2 · The slideshow, tapped</h1>
+<p class="note">A tap pauses it and shows the controls for a few seconds: Close, Pause or Play, and which photo it is.</p>
+<div class="frame day" data-frame="show-tapped"></div>
+
+<h1 class="title">D · Deleted, with Undo</h1>
+<p class="note">Delete takes the photo off the wall and every phone straight away. Undo, for a few seconds here. It's gone for good after 30 days.</p>
+<div class="frame day" data-frame="deleted"></div>
+
+<h1 class="title">E · No photos yet</h1>
+<p class="note">Until someone adds one, the tab says how, from the family app.</p>
+<div class="frame day" data-frame="empty"></div>
+
+<h1 class="title">F · The Photos tab in the Evening theme</h1>
+<div class="frame evening" data-frame="grid"></div>
+
+<script>
+	const tabs = ['Today', 'Week', 'Shopping', 'Meals', 'To-dos', 'Chores', 'Energy', 'Games', 'Ideas', 'Photos'];
+	const cog = `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
+	const bar = () => `<div class="bar-cover"></div><div class="bar">${tabs
+		.map((t) => `<span class="${t === 'Photos' ? 'on' : ''}">${t}</span>`)
+		.join('')}<span class="cog">${cog}</span></div>`;
+	const play = `<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>`;
+	const pause = `<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>`;
+	const order = [2, 1, 6, 3, 10, 5, 11, 4, 9, 7, 12, 8, 1, 3, 6, 10, 2, 5];
+
+	const grid = (skip) => `<div class="content"><div class="card gallery">
+		<header><div><h2>Photos</h2><p class="sub">248 photos · newest first · add more from the FamilyHub app</p></div>
+		<button class="pill">${play} Slideshow</button></header>
+		<div class="grid">${order
+			.filter((_, i) => i !== skip)
+			.map((n) => `<div class="ph p${n}"></div>`)
+			.join('')}</div></div></div>${bar()}`;
+
+	const frames = {
+		grid: () => grid(-1),
+		deleted: () => grid(2) + `<div class="toast">Photo deleted<button>Undo</button></div>`,
+		one: () => `${grid(-1)}<div class="viewer"><div class="big ph p6"></div><aside class="card">
+			<div class="meta"><b>Saturday 14 November</b>Added by Maya · 3 days ago</div>
+			<div class="spacer"></div>
+			<div class="row"><button class="pill quiet">‹ Previous</button><button class="pill quiet">Next ›</button></div>
+			<button class="pill quiet" style="justify-content:center">${play} Slideshow from here</button>
+			<button class="pill quiet" style="justify-content:center">Delete</button>
+			<button class="pill" style="justify-content:center">Close</button></aside></div>`,
+		show: () => `<div class="show"><div class="blur ph p9"></div><div class="photo ph p9"></div>
+			<div class="clock"><b>08:15</b><span>Wednesday 28 October</span></div></div>`,
+		'show-tapped': () => `<div class="show"><div class="blur ph p11"></div><div class="photo wide ph p11"></div>
+			<div class="clock" style="bottom:auto;top:36px"><b>08:15</b><span>Wednesday 28 October</span></div>
+			<div class="controls"><button class="pill">Close</button><button class="pill ghost">${play} Play</button>
+			<div class="meta"><b>Sunday 25 October</b>Added by Sam · 47 of 248</div></div></div>`,
+		empty: () => `<div class="content"><div class="card gallery"><header><div><h2>Photos</h2></div></header>
+			<div class="empty"><div class="phone"><div class="ph p1"></div><div class="ph p3"></div>
+			<div class="share"><i>FH</i>FamilyHub</div></div>
+			<div class="words"><h2>No photos yet</h2><p>Photos come from the FamilyHub app on your phone.</p>
+			<ol><li>Open a photo in Google Photos or the Gallery</li><li>Tap Share, then FamilyHub</li><li>It's here in a few seconds</li></ol>
+			<p>Or tap Add photos in the app.</p></div></div></div></div>${bar()}`
+	};
+	document.querySelectorAll('[data-frame]').forEach((f) => (f.innerHTML = frames[f.dataset.frame]()));
+</script>
+</body>
+</html>

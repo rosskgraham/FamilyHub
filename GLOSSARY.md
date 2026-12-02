@@ -172,6 +172,14 @@ _Avoid_: Menu, schedule, rota
 A picture a Member shares to FamilyHub from their phone, kept as a JPEG copy 1920 px on its long side, made on the phone with no EXIF, so no GPS (AB#144), and shown on the wall when someone asks. Anyone can delete one, and it can be restored for 30 days, after which it's gone for good ([ADR 0019](docs/adr/0019-photos-in-a-blob-storage-account-of-their-own.md)).
 _Avoid_: Picture, image, album
 
+**Photos tab**:
+The wall's tab after Ideas, the only way to see the Photos there: every Photo, newest taken first, and one opened full size with when it was taken and who added it (AB#146). There is no Photos card on the Today view.
+_Avoid_: Gallery, album
+
+**Slideshow**:
+The Photos played on the whole wall, shuffled, about 10 seconds each, each shown once before any repeats. It only starts from a tap on Slideshow, stays on past the two-minute return to Today, and ends when it's closed or Sleep starts (AB#146).
+_Avoid_: Screensaver, photo frame
+
 ### Ideas
 
 **Idea**:

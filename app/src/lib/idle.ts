@@ -1,10 +1,15 @@
 // After about two minutes untouched, the Hub goes back to the Today view.
+import { SLIDESHOW_PATH } from './photos.ts';
 
 export const IDLE_MS = 2 * 60_000;
 
-/** Whether to go back to the Today view. Never partway through signing in to Google. */
-export function returnsToToday(path: string, now: Date, lastTouch: Date): boolean {
+/**
+ * Whether to go back to the Today view. Never partway through signing in to Google, and never from a slideshow until
+ * Sleep starts, which ends it (AB#146).
+ */
+export function returnsToToday(path: string, now: Date, lastTouch: Date, asleep = false): boolean {
 	if (path === '/' || path.startsWith('/auth')) return false;
+	if (path === SLIDESHOW_PATH && !asleep) return false;
 	return now.getTime() - lastTouch.getTime() >= IDLE_MS;
 }
 
