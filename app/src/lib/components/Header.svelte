@@ -3,6 +3,8 @@
 	import FlameIcon from './FlameIcon.svelte';
 	import BellIcon from './BellIcon.svelte';
 	import TimerIcon from './TimerIcon.svelte';
+	import TreeIcon from './TreeIcon.svelte';
+	import { headerCountdown, countdownName } from '#lib/christmas.ts';
 	import WeatherIcon from './WeatherIcon.svelte';
 	import { formatDegrees, heatingSummary, type Heating } from '#lib/heating.ts';
 	import { RAIN_HOURS, type Weather } from '#lib/weather.ts';
@@ -18,6 +20,8 @@
 	const today = $derived(dayKey(clock.now));
 	// The soonest timer, counting down from its end time with the clock.
 	const timer = $derived(headerTimer(timers, clock.now));
+	// The countdown to Christmas, in December. It steps aside while a timer runs or rings.
+	const countdown = $derived(headerCountdown(today, timer));
 </script>
 
 <header>
@@ -50,6 +54,22 @@
 			<span class="label">Timer</span>
 		{/if}
 	</button>
+
+	{#if countdown}
+		<!-- Counts the days to Christmas (AB#156, mockups in design/mockups/christmas/). Not a button. It takes only the
+			free space between the Timer button and the heating: if there isn't room for it, it's hidden (container
+			queries below) rather than squeezing them. -->
+		<div class="space">
+			<div class="countdown" role="img" aria-label={countdownName(countdown)} class:today={countdown.kind === 'today'}>
+				<TreeIcon />
+				{#if countdown.kind === 'today'}
+					<span class="word">Today</span>
+				{:else}
+					<span class="days tabular">{countdown.days}</span>
+				{/if}
+			</div>
+		</div>
+	{/if}
 
 	<div class="readings">
 		<!-- Inside, from the Nest (ADR 0013). Nothing until it's connected, as with no weather. Tapping it opens the
@@ -190,6 +210,38 @@
 		font-size: 22px;
 		color: var(--dim);
 		white-space: nowrap;
+	}
+	/* The room between the Timer button and the heating, and no more: it shows only if its content fits. */
+	.space {
+		flex: 1 1 0;
+		min-width: 0;
+		height: 96px;
+		container-type: inline-size;
+	}
+	.countdown {
+		display: none;
+		height: 100%;
+		align-items: center;
+		gap: 12px;
+	}
+	@container (min-width: 126px) {
+		.countdown:not(.today) {
+			display: flex;
+		}
+	}
+	@container (min-width: 140px) {
+		.countdown.today {
+			display: flex;
+		}
+	}
+	.countdown .days {
+		font-size: 52px;
+		font-weight: 600;
+		line-height: 1;
+	}
+	.countdown .word {
+		font-size: 28px;
+		font-weight: 600;
 	}
 	.when,
 	.readings,

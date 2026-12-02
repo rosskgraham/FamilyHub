@@ -126,6 +126,8 @@ export interface Palette {
 	/** The cake on a birthday, and its candle's flame. */
 	cake: string;
 	flame: string;
+	/** The Christmas tree in the header's countdown (its star is `flame`), on the page. */
+	tree: string;
 	/** A chance of rain of 40% or more in the Weather panel, on card and soft. */
 	rain: string;
 	/**
@@ -185,6 +187,7 @@ export const palettes: Record<Theme, Palette> = {
 		binPurple: '#6C3FC4',
 		cake: '#C2306B',
 		flame: '#B86200',
+		tree: '#0B7A64',
 		rain: '#2456C9',
 		wordRight: '#167A3A',
 		onWordRight: '#FFFFFF',
@@ -250,6 +253,7 @@ export const palettes: Record<Theme, Palette> = {
 		binPurple: '#B99BFF',
 		cake: '#FF85B4',
 		flame: '#FFB547',
+		tree: '#5ED6B5',
 		rain: '#7FA8FF',
 		wordRight: '#1C8540',
 		onWordRight: '#FFFFFF',

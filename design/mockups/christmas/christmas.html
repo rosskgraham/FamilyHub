@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Christmas countdown mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The Christmas countdown in the header (AB#156). Each frame is 1920×1080, drawn over the Today view's screenshot test
+  image, with the header drawn again in HTML using Header.svelte's sizes so the free space is the real one. Day and
+  Evening colours from app/src/lib/theme.ts. The heating and weather are the screenshot's sample readings.
+  Open this file in a browser from the repo.
+-->
+<style>
+	.day {
+		--bg: #F3F5F8; --ink: #161B22; --dim: #4A5565; --line: #C3CBD7; --flame: #B86200; --on-ink: #FFFFFF;
+		--tree: #0B7A64; --santa: #C0362C; --star: #B86200;
+		--shot: url('../../../app/e2e/__screenshots__/today.png');
+	}
+	.evening {
+		--bg: #0E1116; --ink: #F2F4F8; --dim: #A6B0BF; --line: #3A4553; --flame: #FFB547; --on-ink: #0E1116;
+		--tree: #5ED6B5; --santa: #FF8A80; --star: #FFB547;
+		--shot: url('../../../app/e2e/__screenshots__/today-evening.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1 { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	.frame.strip { height: auto; background: var(--bg); padding: 16px 0; }
+	.strip .row { position: relative; height: 204px; }
+	.strip .caption { position: absolute; left: 32px; bottom: 4px; font-size: 20px; color: var(--dim); }
+	.cover { position: absolute; left: 0; top: 0; width: 1920px; height: 168px; background: var(--bg); }
+	.strip .cover { height: 176px; }
+	/* From Header.svelte. */
+	header {
+		position: absolute; left: 32px; right: 32px; top: 32px; height: 128px;
+		display: flex; align-items: center; gap: 32px;
+	}
+	.when, .readings, .heating, .weather { display: flex; align-items: center; }
+	.when { gap: 28px; }
+	.clock { font-size: 112px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+	.weekday { font-size: 44px; font-weight: 600; line-height: 1.1; }
+	.date { font-size: 28px; color: var(--dim); margin-top: 4px; }
+	.timer {
+		flex: 0 1 auto; min-width: 0; height: 96px; max-width: 372px; box-sizing: border-box; padding: 0 28px;
+		display: flex; align-items: center; gap: 16px; border: 2px solid var(--line); border-radius: 48px;
+		color: var(--dim);
+	}
+	.timer .label { font-size: 28px; font-weight: 600; }
+	.timer.running { color: var(--ink); padding: 0 22px; gap: 14px; }
+	.timer .left { flex: none; font-size: 52px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+	.timer .about { min-width: 0; display: flex; flex-direction: column; }
+	.timer .name { font-size: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.timer .more { font-size: 22px; color: var(--dim); white-space: nowrap; }
+	.readings { margin-left: auto; flex: none; gap: 36px; }
+	.heating { gap: 16px; color: var(--flame); }
+	.heating.divided { height: 96px; padding-right: 36px; border-right: 2px solid var(--line); }
+	.temperature { font-size: 56px; font-weight: 600; line-height: 1; }
+	.summary { font-size: 24px; font-weight: 600; white-space: nowrap; }
+	.range { font-size: 22px; color: var(--dim); white-space: nowrap; }
+	.heating .temperature { color: var(--ink); }
+	.weather { gap: 16px; }
+	/* New: the countdown. Not a button: no border, nothing to tap. */
+	.countdown { flex: none; display: flex; align-items: center; gap: 12px; }
+	.countdown .days { font-size: 52px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+	.countdown .today { font-size: 28px; font-weight: 600; }
+	.countdown .tree { color: var(--tree); }
+	.countdown .santa { color: var(--santa); }
+	.countdown .star { color: var(--star); }
+	svg { flex: none; }
+</style>
+</head>
+<body>
+
+<template id="tree">
+	<!-- A Christmas tree, in the line style of TimerIcon and FlameIcon. -->
+	<svg class="tree" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M12 4.6 6.8 10.2h2.9l-4.4 5.1h3.1L4 20.5h16l-4.4-5.2h3.1l-4.4-5.1h2.9z" />
+		<path d="M12 20.5v2.3" />
+		<path class="star" d="m12 .9.8 1.6 1.7.2-1.3 1.1.4 1.7-1.6-.9-1.6.9.4-1.7-1.3-1.1 1.7-.2z" fill="currentColor" stroke-width="0.8" />
+	</svg>
+</template>
+<template id="santa">
+	<!-- Santa's face: hat with a bobble, brim, eyes, moustache and beard, in the same line style. -->
+	<svg class="santa" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M6.2 9.3 12.6 3.2l6 4.6" />
+		<circle cx="19.3" cy="9.3" r="1.5" />
+		<rect x="4.5" y="9.3" width="13.2" height="3" rx="1.5" />
+		<path d="M5.9 12.6c-.2 4.8 2.6 8.9 6.1 8.9s6.3-4.1 6.1-8.9" />
+		<path d="M12 16.4c-1 1.3-2.7 1.3-3.4 0M12 16.4c1 1.3 2.7 1.3 3.4 0" />
+		<circle cx="9.6" cy="14.2" r=".5" fill="currentColor" />
+		<circle cx="14.4" cy="14.2" r=".5" fill="currentColor" />
+	</svg>
+</template>
+<template id="timer-icon">
+	<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5M12 2.5V6M18.5 6.5l1.2-1.2" />
+	</svg>
+</template>
+<template id="flame">
+	<svg width="56" height="56" viewBox="0 0 24 24"><path d="M12 2c.6 3.3-1 5.2-2.6 7.1C8 10.8 6.5 12.6 6.5 15.2A5.5 5.5 0 0 0 12 21a5.5 5.5 0 0 0 5.5-5.8c-.1-2.4-1.3-4-2.4-5.3-.2 1.4-.8 2.5-1.9 3.1.5-3.5-.4-7.4-1.2-11z" fill="currentColor" /></svg>
+</template>
+<template id="cloud">
+	<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M7 16a4.5 4.5 0 1 1 .8-8.9A5.5 5.5 0 0 1 18.5 9 3.5 3.5 0 0 1 18 16" /><path d="M9 18v3M12 17v4M15 18v3" />
+	</svg>
+</template>
+
+<h1>Christmas countdown in the header (AB#156)</h1>
+<p class="note">Draft for refinement. A and B: the tree or Santa with the days to Christmas, Day theme. C and D: the same in the Evening theme on a Wednesday, the widest weekday. E and F: with a timer running. G: 1 December, Christmas Eve and Christmas Day.</p>
+
+<div id="frames"></div>
+
+<script>
+const icon = (id) => document.getElementById(id).innerHTML;
+function header({ weekday, date, icon: which, days, timer, today }) {
+	const countdown = which
+		? `<div class="countdown" aria-label="${today ? 'Christmas Day' : `${days} ${days === 1 ? 'day' : 'days'} to Christmas`}">${icon(which)}${
+				today === 'word' ? '<span class="today">Today</span>' : today === 'alone' ? '' : `<span class="days">${days}</span>`
+			}</div>`
+		: '';
+	const timerHtml = timer
+		? `<div class="timer running">${icon('timer-icon').replace(/48/g, '40')}<span class="left">9:42</span><span class="about"><span class="name">${timer}</span></span></div>`
+		: `<div class="timer">${icon('timer-icon')}<span class="label">Timer</span></div>`;
+	return `<div class="cover"></div><header>
+		<div class="when"><div class="clock">08:15</div><div><div class="weekday">${weekday}</div><div class="date">${date}</div></div></div>
+		${timerHtml}${countdown}
+		<div class="readings">
+			<div class="heating divided">${icon('flame')}<div class="temperature">19.5°</div><div><div class="summary">Heating to 21°</div><div class="range">Inside · Humidity 67%</div></div></div>
+			<div class="weather">${icon('cloud')}<div class="temperature">11°</div><div><div class="summary">Light rain</div><div class="range">High 13° · Low 8°</div><div class="range">Rain 70% next 3 hours</div></div></div>
+		</div></header>`;
+}
+const frames = [
+	['a', 'day', 'A · A tree and the days to Christmas (Day)', { weekday: 'Thursday', date: '10 December', icon: 'tree', days: 15 }],
+	['b', 'day', 'B · Santa and the days to Christmas (Day)', { weekday: 'Thursday', date: '10 December', icon: 'santa', days: 15 }],
+	['c', 'evening', 'C · The tree in the Evening, on a Wednesday', { weekday: 'Wednesday', date: '9 December', icon: 'tree', days: 16 }],
+	['d', 'evening', 'D · Santa in the Evening, on a Wednesday', { weekday: 'Wednesday', date: '9 December', icon: 'santa', days: 16 }],
+	['e', 'day', 'E · A timer running: the countdown steps aside until no timer runs (recommended)', { weekday: 'Thursday', date: '10 December', timer: '10 min timer' }],
+	['f', 'evening', 'F · A timer running with the countdown kept: the timer name is cut short (not recommended)', { weekday: 'Wednesday', date: '9 December', icon: 'tree', days: 16, timer: '10 min timer' }]
+];
+const root = document.getElementById('frames');
+for (const [id, theme, title, opts] of frames)
+	root.insertAdjacentHTML('beforeend', `<h1>${title}</h1><div class="frame ${theme}" id="frame-${id}">${header(opts)}</div>`);
+const rows = [
+	['Tuesday 1 December: 24', { weekday: 'Tuesday', date: '1 December', icon: 'tree', days: 24 }],
+	['Christmas Eve: 1', { weekday: 'Thursday', date: '24 December', icon: 'tree', days: 1 }],
+	['Christmas Day: the tree and "Today" (recommended)', { weekday: 'Friday', date: '25 December', icon: 'tree', today: 'word' }],
+	['Christmas Day: the tree on its own', { weekday: 'Friday', date: '25 December', icon: 'tree', today: 'alone' }],
+	['26 December: gone until next December', { weekday: 'Saturday', date: '26 December' }]
+];
+root.insertAdjacentHTML('beforeend', `<h1>G · The days that differ (Day)</h1><div class="frame strip day" id="frame-g">${rows
+	.map(([caption, opts]) => `<div class="row">${header(opts)}<div class="caption">${caption}</div></div>`)
+	.join('')}</div>`);
+</script>
+</body>
+</html>
