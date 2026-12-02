@@ -703,13 +703,13 @@
 	screens.push(
 		{
 			id: 'AA',
-			title: 'AA · The Hub\'s photos (#147, proposed)',
+			title: 'AA · The Hub\'s photos (#147)',
 			note: 'The Photos tab now shows the Hub\'s photos, the same ones as the wall\'s Photos tab (#146): newest taken first, three across, square crops, scrolling. Add photos stays at the bottom, as in V. A tap opens one (AC). The count is the Hub\'s. Each tile loads only as it scrolls into view, as each is the 1920 px copy (about 0.5 MB): the backend keeps nothing smaller.',
 			body: () => photosPage('18 on the Hub', hubGrid(many))
 		},
 		{
 			id: 'AB',
-			title: 'AB · Adding, with the Hub\'s photos below (#147, proposed)',
+			title: 'AB · Adding, with the Hub\'s photos below (#147)',
 			note: 'While photos are on their way (T to Z), their rows come first, then the Hub\'s photos under a divider. A photo once added shows in the grid too, with the live update; its row stays until the app is closed or more are added, as now.',
 			body: () =>
 				photosPage(
@@ -722,13 +722,13 @@
 		},
 		{
 			id: 'AC',
-			title: 'AC · One photo (#147, proposed)',
+			title: 'AC · One photo (#147)',
 			note: 'A tap opens the photo fitted on black, like the wall\'s B: when it was taken, and when it was added. Swipe, or tap ‹ and ›, for the one before or after, in the grid\'s order. Delete asks nothing (AD). Close, Back or ✕ go back to the grid. No slideshow on the phone (Feature #16). Who added it: the backend knows Member ids, not names, so this says "by you" for this phone\'s Member and no name for anyone else (an open question).',
 			body: () => viewer('p7', 'Sunday 29 November', 'Added by you · 3 days ago', '4 of 18')
 		},
 		{
 			id: 'AD',
-			title: 'AD · Deleted, with Undo (#147, proposed)',
+			title: 'AD · Deleted, with Undo (#147)',
 			note: 'As at the wall (#146, its D): Delete goes back to the grid with the photo gone, and the delete is sent at once, so it leaves the wall and every phone within a minute. Undo shows for 8 seconds, as at the wall, and sends restore. After that, sharing the same photo again brings it back (W) until it\'s gone for good, 30 days after it was deleted.',
 			body: () =>
 				photosPage('17 on the Hub', hubGrid(many.filter((_, i) => i !== 3))) +
@@ -736,7 +736,7 @@
 		},
 		{
 			id: 'AE',
-			title: 'AE · No photos on the Hub yet (#147, proposed)',
+			title: 'AE · No photos on the Hub yet (#147)',
 			note: 'With nothing on the Hub and nothing on its way, the page is V\'s words, with the count saying none are on the Hub.',
 			body: () =>
 				photosPage(
@@ -747,7 +747,7 @@
 		},
 		{
 			id: 'AF',
-			title: 'AF · No signal (#147, proposed)',
+			title: 'AF · No signal (#147)',
 			note: 'With no signal, Shopping\'s banner (F). Photos already loaded stay; the rest are blank, as the phone keeps no copies (Feature #16\'s non-goal). A delete made now hides the photo, shows Undo as in AD, and waits in the phone\'s queue, sent once when the signal\'s back. Undo before it\'s sent means nothing is sent.',
 			body: () =>
 				'<div class="banner"><span>⚠</span><span><b>No signal</b>1 delete will send when you\'re back online.</span></div>' +
