@@ -65,7 +65,7 @@ export const prepareFile: Prepare = async (file) => {
 	const takenAt = exif.takenAt ?? fileDate(file.lastModified);
 	if (kind === 'heic') return { kind: 'refused', reason: 'heic', label: 'HEIC', takenAt };
 	if (kind === 'other') return { kind: 'refused', reason: 'other', label: typeLabel(file), takenAt };
-	const [sha256, copy] = await Promise.all([sha256Hex(original), shrink(file)]);
+	const [sha256, copy] = await Promise.all([sha256Hex(original), shrink(file, original)]);
 	return { kind: 'ready', sha256, takenAt, ...copy };
 };
 
@@ -232,8 +232,11 @@ export class PhotoUploads {
 			let prepared: Prepared;
 			try {
 				prepared = await this.#prepare(file);
-			} catch {
-				this.#update(key, { state: 'failed', reason: "It couldn't be read." });
+			} catch (error) {
+				// Said on the page and logged, so a failure on a phone says what happened (AB#144).
+				console.error("A photo couldn't be read:", error);
+				const name = error instanceof Error || error instanceof DOMException ? error.name : 'Error';
+				this.#update(key, { state: 'failed', reason: `It couldn't be read (${name}).` });
 				continue;
 			}
 			if (prepared.kind === 'refused') {

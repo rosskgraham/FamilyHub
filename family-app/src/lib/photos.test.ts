@@ -257,6 +257,24 @@ describe('photos that can’t be added', () => {
 		expect(backend.requests).toHaveLength(3);
 	});
 
+	it("says why a photo couldn't be read, and logs it", async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failing = new PhotoUploads(backend, queue, {
+			prepare: async () => {
+				throw new DOMException('The source image could not be decoded.', 'EncodingError');
+			}
+		});
+
+		await failing.add([file('a.jpg')]);
+
+		expect(failing.rows.map((row) => [row.state, row.reason])).toEqual([
+			['failed', "It couldn't be read (EncodingError)."]
+		]);
+		expect(backend.requests).toEqual([]);
+		expect(String(logged.mock.calls[0])).toContain('EncodingError');
+		failing.stop();
+	});
+
 	it('gives up on a photo the backend refuses, saying why', async () => {
 		backend.add = async () => {
 			throw new Refused("Photo x can't be added: it's not a JPEG.");

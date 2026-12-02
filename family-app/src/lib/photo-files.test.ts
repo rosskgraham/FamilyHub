@@ -1,6 +1,17 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { exifOf, firstOf, fileDate, kindOf, MOST_A_SHARE, sha256Hex, takenTitle, typeLabel } from './photo-files.ts';
+import {
+	copySize,
+	exifOf,
+	firstOf,
+	fileDate,
+	imageSize,
+	kindOf,
+	MOST_A_SHARE,
+	sha256Hex,
+	takenTitle,
+	typeLabel
+} from './photo-files.ts';
 
 // Made-up sample images only, drawn here: never a real photo.
 async function sampleJpeg(exif = true): Promise<Uint8Array> {
@@ -91,4 +102,47 @@ it('hashes the original with SHA-256, as lowercase hex', async () => {
 it('titles a row by when the photo was taken', () => {
 	expect(takenTitle('2026-11-28T14:12:05')).toBe('Sat 28 Nov, 14:12');
 	expect(takenTitle(null)).toBe('');
+});
+
+describe('the size of the copy, read before decoding (AB#144)', () => {
+	const draw = (width: number, height: number) =>
+		sharp({ create: { width, height, channels: 3, background: '#7fb3e8' } });
+
+	it('reads the size from a JPEG’s SOF marker, after its EXIF, and from a PNG and a WebP', async () => {
+		const jpeg = await draw(8160, 6120)
+			.withMetadata({ orientation: 6 })
+			.withExifMerge({ IFD2: { DateTimeOriginal: '2026:11:28 14:12:05' } })
+			.jpeg()
+			.toBuffer();
+		expect(imageSize(new Uint8Array(jpeg))).toEqual({ width: 8160, height: 6120, orientation: 6 });
+		expect(imageSize(new Uint8Array(await draw(801, 601).jpeg({ progressive: true }).toBuffer()))).toEqual({
+			width: 801,
+			height: 601,
+			orientation: null
+		});
+		expect(imageSize(new Uint8Array(await draw(1000, 700).png().toBuffer()))).toMatchObject({
+			width: 1000,
+			height: 700
+		});
+		expect(imageSize(new Uint8Array(await draw(1000, 700).webp().toBuffer()))).toMatchObject({
+			width: 1000,
+			height: 700
+		});
+		expect(imageSize(new Uint8Array(await draw(1000, 700).webp({ lossless: true }).toBuffer()))).toMatchObject({
+			width: 1000,
+			height: 700
+		});
+	});
+
+	it('knows nothing of a file it can’t read', () => {
+		expect(imageSize(bytes('hello'))).toBeNull();
+		expect(imageSize(bytes(0xff, 0xd8, 0xff, 0xe1, 0, 2))).toBeNull();
+	});
+
+	it('fits the long side to 1920, turned as the EXIF orientation says, and never makes a photo bigger', () => {
+		expect(copySize({ width: 8160, height: 6120, orientation: 6 })).toEqual({ width: 1440, height: 1920 });
+		expect(copySize({ width: 8160, height: 6120, orientation: 1 })).toEqual({ width: 1920, height: 1440 });
+		expect(copySize({ width: 4000, height: 3000, orientation: 8 })).toEqual({ width: 1440, height: 1920 });
+		expect(copySize({ width: 800, height: 600, orientation: null })).toEqual({ width: 800, height: 600 });
+	});
 });

@@ -60,19 +60,22 @@ test('a camera photo is sent as an upright 1920 px JPEG with no EXIF, so no GPS,
 	const { createHash } = await import('node:crypto');
 	expect(request!.sha256).toBe(createHash('sha256').update(camera.buffer).digest('hex'));
 
-	const sent = blob(request!.photo_id);
-	expect(request!.size).toBe(sent.length);
+	expectCleanUpright(blob(request!.photo_id), request!.size);
+	expect(backend.photoAdds[0]).toMatchObject({ width: 1440, height: 1920 });
+});
+
+/** A copy sent as it must be: a 1440×1920 JPEG, upright (red at the top, blue at the bottom), with no EXIF. */
+async function expectCleanUpright(sent: Buffer, size: number) {
+	expect(size).toBe(sent.length);
 	const metadata = await sharp(sent).metadata();
 	expect(metadata.format).toBe('jpeg');
 	expect([metadata.width, metadata.height]).toEqual([1440, 1920]);
-	expect(backend.photoAdds[0]).toMatchObject({ width: 1440, height: 1920 });
 	// No EXIF block at all: no date, no camera, no orientation, no GPS.
 	expect(metadata.exif).toBeUndefined();
 	expect(metadata.orientation).toBeUndefined();
 	expect(exifOf(sent)).toEqual({ takenAt: null, gps: false, orientation: null });
 	expect(sent.includes(Buffer.from('Exif\0\0'))).toBe(false);
 	expect(sent.includes(Buffer.from('Sample Camera'))).toBe(false);
-	// Upright: red at the top, blue at the bottom.
 	const { data, info } = await sharp(sent).raw().toBuffer({ resolveWithObject: true });
 	const pixel = (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)];
 	const [topRed, , topBlue] = pixel(720, 100);
@@ -81,6 +84,76 @@ test('a camera photo is sent as an upright 1920 px JPEG with no EXIF, so no GPS,
 	expect(topBlue).toBeLessThan(80);
 	expect(bottomBlue).toBeGreaterThan(180);
 	expect(bottomRed).toBeLessThan(80);
+}
+
+// A phone's biggest camera photos (AB#144, seen on a 50 MP Samsung): decoding them whole can fail on a phone, so
+// they're decoded straight to the copy's size.
+test('a 50 MP camera photo and a normal one are both sent as upright 1920 px JPEGs with no EXIF', async ({ page }) => {
+	const big = await cameraJpeg('big.jpg', 8160, 6120);
+	const normal = await cameraJpeg('normal.jpg');
+	await open(page);
+
+	await pick(page, big, normal);
+
+	await expect(page.getByText('Added 2 photos')).toBeVisible();
+	for (const request of backend.uploadRequests) await expectCleanUpright(blob(request.photo_id), request.size);
+});
+
+// Desktop Chromium decodes a 50 MP photo whole, so this stands in for a phone that won't: decoding at full size
+// fails, as Ross's Samsung did.
+test('a 50 MP photo is decoded straight to the smaller size, never whole', async ({ page }) => {
+	await page.addInitScript(() => {
+		const decode = window.createImageBitmap.bind(window);
+		window.createImageBitmap = ((source: ImageBitmapSource, options?: ImageBitmapOptions) =>
+			options?.resizeWidth
+				? decode(source, options)
+				: Promise.reject(new DOMException('Out of memory', 'InvalidStateError'))) as typeof createImageBitmap;
+	});
+	await open(page);
+
+	await pick(page, await cameraJpeg('big.jpg', 8160, 6120), await plain('png', '#88c9bf', 'beach.png'));
+
+	await expect(page.getByText('Added 2 photos')).toBeVisible();
+	const [request] = backend.uploadRequests;
+	await expectCleanUpright(blob(request!.photo_id), request!.size);
+});
+
+test('if decoding at the smaller size fails, another way still sends an upright copy with no EXIF', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const decode = window.createImageBitmap.bind(window);
+		window.createImageBitmap = ((source: ImageBitmapSource, options?: ImageBitmapOptions) =>
+			options?.resizeWidth
+				? Promise.reject(new DOMException('Too big for this phone', 'InvalidStateError'))
+				: decode(source, options)) as typeof createImageBitmap;
+	});
+	await open(page);
+
+	await pick(page, await cameraJpeg('big.jpg', 8160, 6120));
+
+	await expect(page.getByText('Added 1 photo')).toBeVisible();
+	const [request] = backend.uploadRequests;
+	await expectCleanUpright(blob(request!.photo_id), request!.size);
+});
+
+test("a photo that can't be decoded at all says why, on the page and in the console", async ({ page }) => {
+	await page.addInitScript(() => {
+		window.createImageBitmap = (() =>
+			Promise.reject(new DOMException('Not decodable', 'EncodingError'))) as typeof createImageBitmap;
+		HTMLImageElement.prototype.decode = () => Promise.reject(new DOMException('Not decodable', 'EncodingError'));
+	});
+	const logged: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') logged.push(message.text());
+	});
+	await open(page);
+
+	await pick(page, await plain('jpeg', '#3f8f5a', 'field.jpg'));
+
+	await expect(rows(page)).toHaveText([/Not added\. It couldn't be read \(EncodingError\)/]);
+	expect(backend.uploadRequests).toHaveLength(0);
+	expect(logged.join(' ')).toContain('EncodingError');
 });
 
 test('a PNG and a WebP are sent as JPEG copies', async ({ page }) => {

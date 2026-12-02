@@ -12,15 +12,15 @@ export interface Sample {
 export const TAKEN = '2026:11:28 14:12:05';
 
 /**
- * A 4000×3000 JPEG as a camera stores it, red on the left and blue on the right, with EXIF orientation 6 (turn
+ * A JPEG as a camera stores it, 4000×3000 unless asked for another size (a 50 MP phone camera is 8160×6120), red on the left and blue on the right, with EXIF orientation 6 (turn
  * 90° clockwise to show it), so shown upright it's 3000×4000, red at the top and blue at the bottom.
  */
-export async function cameraJpeg(name = 'camera.jpg'): Promise<Sample> {
-	const blue = await sharp({ create: { width: 2000, height: 3000, channels: 3, background: '#1040e0' } })
+export async function cameraJpeg(name = 'camera.jpg', width = 4000, height = 3000): Promise<Sample> {
+	const blue = await sharp({ create: { width: width / 2, height, channels: 3, background: '#1040e0' } })
 		.png()
 		.toBuffer();
-	const buffer = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: '#e01010' } })
-		.composite([{ input: blue, left: 2000, top: 0 }])
+	const buffer = await sharp({ create: { width, height, channels: 3, background: '#e01010' } })
+		.composite([{ input: blue, left: width / 2, top: 0 }])
 		.withMetadata({ orientation: 6 })
 		.withExifMerge({
 			IFD0: { Make: 'Sample Camera' },
