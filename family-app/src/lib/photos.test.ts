@@ -4,6 +4,7 @@ import {
 	Duplicate,
 	HubFull,
 	PhotoUploads,
+	Missing,
 	Refused,
 	type AddOperation,
 	type PhotoApi,
@@ -26,6 +27,8 @@ class FakePhotos implements PhotoApi {
 	down = false;
 	signedOut = false;
 	full = false;
+	/** The next add finds its blob gone, as if the backend's sweep had deleted it first. */
+	sweepBeforeNextAdd = false;
 
 	#gate() {
 		if (this.signedOut) throw new SignedOut();
@@ -56,7 +59,11 @@ class FakePhotos implements PhotoApi {
 	async add(op: AddOperation) {
 		this.#gate();
 		this.adds.push(op);
-		if (!this.blobs.has(`/photos/${op.photo_id}.jpg`)) throw new Refused("it's missing: upload it first");
+		if (this.sweepBeforeNextAdd) {
+			this.sweepBeforeNextAdd = false;
+			this.blobs.delete(`/photos/${op.photo_id}.jpg`);
+		}
+		if (!this.blobs.has(`/photos/${op.photo_id}.jpg`)) throw new Missing("it's missing: upload it first");
 		if (this.held.has(op.sha256)) return;
 		this.held.set(op.sha256, { deleted: false });
 	}
@@ -273,6 +280,29 @@ describe('photos that can’t be added', () => {
 		expect(backend.requests).toEqual([]);
 		expect(String(logged.mock.calls[0])).toContain('EncodingError');
 		failing.stop();
+	});
+
+	it('uploads the queued copy again, once, when the add says its blob is missing, and ends as added', async () => {
+		backend.sweepBeforeNextAdd = true;
+
+		await uploads.add([file('a.jpg')]);
+
+		expect(states()).toEqual(['added']);
+		expect(backend.uploads).toHaveLength(2);
+		expect(backend.requests).toHaveLength(2);
+		expect(backend.adds).toHaveLength(2);
+		expect(await queue.all()).toEqual([]);
+	});
+
+	it('gives up if the blob is missing again after uploading it again', async () => {
+		backend.add = async () => {
+			throw new Missing("it's missing: upload it first");
+		};
+
+		await uploads.add([file('a.jpg')]);
+
+		expect(states()).toEqual(['failed']);
+		expect(backend.uploads).toHaveLength(2);
 	});
 
 	it('gives up on a photo the backend refuses, saying why', async () => {

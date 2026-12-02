@@ -36,6 +36,9 @@ export class Duplicate extends Error {}
 export class HubFull extends Error {}
 /** The backend refused this photo (a 413 or 422), saying why. Sending it again wouldn't work. */
 export class Refused extends Error {}
+/** The add's 422 with the reason "missing": the blob isn't there, as when it was swept (#154) before the add
+ * got through. Uploading the queued copy again works. */
+export class Missing extends Refused {}
 
 export interface UploadRequest {
 	photo_id: string;
@@ -379,7 +382,22 @@ export class PhotoUploads {
 	/** Sends one photo. False if it has to wait. */
 	async #send(queued: Queued): Promise<boolean> {
 		this.#updatePhoto(queued.photoId, { state: 'sending', progress: 0 });
-		try {
+		let uploadedAgain = false;
+		for (;;) {
+			try {
+				return await this.#sendOnce(queued);
+			} catch (error) {
+				// The blob was swept before the add got through: upload the queued copy again, once.
+				if (!(error instanceof Missing) || uploadedAgain) return this.#sendFailed(queued, error);
+				uploadedAgain = true;
+				queued.uploaded = false;
+				this.#updatePhoto(queued.photoId, { state: 'sending', progress: 0 });
+			}
+		}
+	}
+
+	async #sendOnce(queued: Queued): Promise<boolean> {
+		{
 			if (!queued.uploaded) {
 				const upload = await this.#api.requestUpload({
 					photo_id: queued.photoId,
@@ -406,7 +424,11 @@ export class PhotoUploads {
 			});
 			this.#settle(queued, { state: 'added', progress: 1 });
 			return this.#reached();
-		} catch (error) {
+		}
+	}
+
+	#sendFailed(queued: Queued, error: unknown): boolean {
+		{
 			if (error instanceof Duplicate) this.#settle(queued, { state: 'already' });
 			else if (error instanceof HubFull) {
 				this.#full = error.message;
