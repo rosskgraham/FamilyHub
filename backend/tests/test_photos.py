@@ -280,7 +280,9 @@ def test_the_hub_can_ask_to_upload_add_delete_restore_and_read(
 
 
 def test_an_upload_request_for_a_photo_over_3_mb_is_refused(client: TestClient) -> None:
-    assert ask_upload(client, size=3 * 1024 * 1024 + 1).status_code == 413
+    refused = ask_upload(client, size=3 * 1024 * 1024 + 1)
+    assert refused.status_code == 413
+    assert refused.json()["detail"]["reason"] == "too_big"
 
 
 def test_an_upload_request_matching_a_live_photo_answers_409_with_its_id(

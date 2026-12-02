@@ -219,7 +219,7 @@ class Photos:
         same original is restored instead. Raises TooMany once MOST_PHOTOS aren't purged, and BadPhoto for
         one over MOST_BYTES."""
         if request.size > MOST_BYTES:
-            raise TooBig(request.photo_id, "it's over 3 MB")
+            raise TooBig(request.photo_id, "it's over 3 MB", "too_big")
         partition = self._store.partition(PHOTOS)
         same = self._same_original(partition, request.sha256)
         if same is not None:

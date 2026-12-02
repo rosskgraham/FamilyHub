@@ -397,50 +397,46 @@ export class PhotoUploads {
 	}
 
 	async #sendOnce(queued: Queued): Promise<boolean> {
-		{
-			if (!queued.uploaded) {
-				const upload = await this.#api.requestUpload({
-					photo_id: queued.photoId,
-					sha256: queued.sha256,
-					size: queued.jpeg.size,
-					taken_at: queued.takenAt
-				});
-				if (upload.restored || !upload.url) {
-					this.#settle(queued, { state: 'back' });
-					return this.#reached();
-				}
-				await this.#api.upload(upload.url, queued.jpeg, (progress) => this.#updatePhoto(queued.photoId, { progress }));
-				queued.uploaded = true;
-				await this.#queue.put({ ...queued }).catch(() => {});
-			}
-			await this.#api.add({
-				id: queued.addId,
-				type: 'add',
+		if (!queued.uploaded) {
+			const upload = await this.#api.requestUpload({
 				photo_id: queued.photoId,
 				sha256: queued.sha256,
-				taken_at: queued.takenAt,
-				width: queued.width,
-				height: queued.height
+				size: queued.jpeg.size,
+				taken_at: queued.takenAt
 			});
-			this.#settle(queued, { state: 'added', progress: 1 });
-			return this.#reached();
+			if (upload.restored || !upload.url) {
+				this.#settle(queued, { state: 'back' });
+				return this.#reached();
+			}
+			await this.#api.upload(upload.url, queued.jpeg, (progress) => this.#updatePhoto(queued.photoId, { progress }));
+			queued.uploaded = true;
+			await this.#queue.put({ ...queued }).catch(() => {});
 		}
+		await this.#api.add({
+			id: queued.addId,
+			type: 'add',
+			photo_id: queued.photoId,
+			sha256: queued.sha256,
+			taken_at: queued.takenAt,
+			width: queued.width,
+			height: queued.height
+		});
+		this.#settle(queued, { state: 'added', progress: 1 });
+		return this.#reached();
 	}
 
 	#sendFailed(queued: Queued, error: unknown): boolean {
-		{
-			if (error instanceof Duplicate) this.#settle(queued, { state: 'already' });
-			else if (error instanceof HubFull) {
-				this.#full = error.message;
-				this.#settle(queued, { state: 'full' });
-			} else if (error instanceof Refused) this.#settle(queued, { state: 'failed', reason: error.message });
-			else {
-				this.#updatePhoto(queued.photoId, { state: 'waiting', progress: 0 });
-				this.#failed(error);
-				return false;
-			}
-			return this.#reached();
+		if (error instanceof Duplicate) this.#settle(queued, { state: 'already' });
+		else if (error instanceof HubFull) {
+			this.#full = error.message;
+			this.#settle(queued, { state: 'full' });
+		} else if (error instanceof Refused) this.#settle(queued, { state: 'failed', reason: error.message });
+		else {
+			this.#updatePhoto(queued.photoId, { state: 'waiting', progress: 0 });
+			this.#failed(error);
+			return false;
 		}
+		return this.#reached();
 	}
 
 	#reached(): true {
