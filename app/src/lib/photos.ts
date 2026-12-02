@@ -44,7 +44,16 @@ export function shuffle<T>(items: readonly T[], random: () => number = Math.rand
 /** A new slideshow of the photos, shuffled, beginning with `from` if it's one of them. */
 export function startSlideshow(ids: readonly string[], from: string | null, random = Math.random): Slideshow {
 	if (from && ids.includes(from)) {
-		return { order: [from, ...shuffle(ids.filter((id) => id !== from), random)], at: 0 };
+		return {
+			order: [
+				from,
+				...shuffle(
+					ids.filter((id) => id !== from),
+					random
+				)
+			],
+			at: 0
+		};
 	}
 	return { order: shuffle(ids, random), at: 0 };
 }

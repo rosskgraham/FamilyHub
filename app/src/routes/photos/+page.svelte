@@ -24,10 +24,8 @@
 	// A `?theme=` preview comes along to the slideshow and back.
 	const theme = $derived(page.url.searchParams.get('theme'));
 	function slideshow(from?: string) {
-		const query = new URLSearchParams();
-		if (from) query.set('from', from);
-		if (theme) query.set('theme', theme);
-		const q = query.toString();
+		const query = [from && `from=${encodeURIComponent(from)}`, theme && `theme=${encodeURIComponent(theme)}`];
+		const q = query.filter(Boolean).join('&');
 		goto(q ? `${SLIDESHOW_PATH}?${q}` : SLIDESHOW_PATH);
 	}
 

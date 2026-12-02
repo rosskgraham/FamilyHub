@@ -2,15 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { clock } from '#lib/clock.svelte.ts';
-	import {
-		addedLine,
-		CONTROLS_MS,
-		currentSlide,
-		nextSlide,
-		photoDate,
-		SLIDE_MS,
-		startSlideshow
-	} from '#lib/photos.ts';
+	import { addedLine, CONTROLS_MS, currentSlide, nextSlide, photoDate, SLIDE_MS, startSlideshow } from '#lib/photos.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { dayKey, formatDayMonth, formatWeekday } from '#lib/time.ts';
 	import { untrack } from 'svelte';

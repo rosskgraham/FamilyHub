@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleHousehold } from './household.ts';
-import {
-	addedLine,
-	currentSlide,
-	nextSlide,
-	photoDate,
-	SLIDE_MS,
-	startSlideshow,
-	type Slideshow
-} from './photos.ts';
+import { addedLine, currentSlide, nextSlide, photoDate, SLIDE_MS, startSlideshow, type Slideshow } from './photos.ts';
 
 // A repeatable "random", so a shuffle can be checked: a simple linear congruential generator.
 function seeded(seed: number) {
