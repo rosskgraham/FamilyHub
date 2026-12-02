@@ -86,6 +86,18 @@ export const MIGRATIONS = [
 		PRIMARY KEY (idea, member)
 	);
 	ALTER TABLE ideas ADD COLUMN votes_sent INTEGER NOT NULL DEFAULT 0;`,
+	// The photos the Hub keeps a copy of (AB#145, ADR 0019), each with its file in the data folder's photos folder. A
+	// deleted one stays, hidden, so Undo works offline, until the backend says it's purged. The catch-up's counter is
+	// the setting photosSeq.
+	`CREATE TABLE photos (
+		id TEXT PRIMARY KEY,
+		taken_at TEXT,
+		added_by TEXT NOT NULL,
+		added_at TEXT NOT NULL,
+		width INTEGER NOT NULL,
+		height INTEGER NOT NULL,
+		deleted INTEGER NOT NULL
+	);`,
 	// Kitchen timers (AB#151): each one's length, name and end time. A finished timer stays until it's stopped.
 	`CREATE TABLE timers (
 		id INTEGER PRIMARY KEY,

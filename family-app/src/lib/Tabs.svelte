@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Shopping and To-dos, as tabs at the bottom where a thumb reaches them (AB#120, mockup board A; Ross chose these
-	// over a switch at the top, board E, on 27 November 2026).
-	export type Tab = 'shopping' | 'todos';
+	// over a switch at the top, board E, on 27 November 2026). Photos is the third (AB#144, boards S to Z).
+	export type Tab = 'shopping' | 'todos' | 'photos';
 
 	let { tab = $bindable('shopping') }: { tab?: Tab } = $props();
 </script>
@@ -25,6 +25,16 @@
 			</svg>
 		</span>
 		To-dos
+	</button>
+	<button aria-current={tab === 'photos' ? 'page' : undefined} onclick={() => (tab = 'photos')}>
+		<span class="icon">
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<rect x="3" y="5" width="18" height="14" rx="2" />
+				<circle cx="9" cy="10" r="1.8" />
+				<path d="M21 16l-5-5-8 8" />
+			</svg>
+		</span>
+		Photos
 	</button>
 </nav>
 

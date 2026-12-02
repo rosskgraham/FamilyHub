@@ -22,6 +22,14 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 | `phone-p.png` | P · Adding a To-do, with a date and a repeat               | AB#120    |
 | `phone-q.png` | Q · Picking a repeat                                       | AB#120    |
 | `phone-r.png` | R · Swiping a repeating To-do: Skip this one or Stop       | AB#120    |
+| `phone-s.png` | S · Sharing from the phone's photo app                     | AB#144    |
+| `phone-t.png` | T · Adding, after a share                                  | AB#144    |
+| `phone-u.png` | U · Added                                                  | AB#144    |
+| `phone-v.png` | V · Add photos, from the app                               | AB#144    |
+| `phone-w.png` | W · Already on the Hub                                     | AB#144    |
+| `phone-x.png` | X · A HEIC photo, refused                                  | AB#144    |
+| `phone-y.png` | Y · The Hub is full                                        | AB#144    |
+| `phone-z.png` | Z · No signal                                              | AB#144    |
 
 ## Decided (23 November 2026, with Ross)
 
@@ -53,5 +61,15 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 - **Overdue (with how late), Today, No date, then each date coming up.** A repeating To-do shows once, at its current date, with its rule in words.
 - **Add and change in a sheet** with Date and Repeat rows (P); the repeats are presets, worded from the date (Q). A repeat needs a date, so picking one fills in today.
 - **Swiping a repeating To-do asks Skip this one or Stop repeating** (R); a one-off is removed with Undo.
+
+## Decided (1 December 2026, with Ross, AB#144)
+
+Approved as drawn: boards S to Z.
+
+- **Photos is a third tab** (S to Z), beside Shopping and To-dos. For now its page is Add photos; #147 would add the Hub's photos to it.
+- **One row per photo**, dated by when it was taken, saying how it's going: added, sending, waiting, already on the Hub, back on the Hub, or why it couldn't be added. A line above sums it up: green when all went, blue when some were already there, orange when some couldn't be added.
+- **HEIC is refused with how to switch the camera off it** (X), as Ross chose for Feature #16. Other types get one line.
+- **The Hub being full isn't queued** (Y): the photos are dropped from the phone, to share again after some are deleted.
+- **No signal** (Z) uses Shopping's banner; photos wait in the phone's queue, already made smaller.
 
 Render the PNGs again after changing `phone.html`: open it in Chromium and screenshot each screen's `.pair`.

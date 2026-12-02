@@ -2,6 +2,7 @@ import type { ServerInit } from '@sveltejs/kit/hooks';
 import { checkBackendSignIn } from '#lib/server/backend/index.ts';
 import { startLiveUpdates } from '#lib/server/backend/live.ts';
 import { meals, onMealsMessage } from '#lib/server/meals/index.ts';
+import { onPhotosConnected, onPhotosMessage, photos } from '#lib/server/photos/index.ts';
 import { onLiveConnected, onLiveMessage } from '#lib/server/shopping/index.ts';
 import { onTodosConnected, onTodosMessage } from '#lib/server/todos/index.ts';
 import { startBackups } from '#lib/server/backup/index.ts';
@@ -22,9 +23,11 @@ export const init: ServerInit = () => {
 	void checkBackendSignIn();
 	// Sends ideas that waited, and reads where each is, every 15 minutes outside Sleep hours (AB#116).
 	startIdeaChecks();
+	// The Hub's copy of every photo: catches up now, and whenever one's due (AB#145).
+	photos.start();
 	startLiveUpdates({
 		onMessage: (list) =>
-			Promise.all([onLiveMessage(list), onMealsMessage(list), onTodosMessage(list)]).catch((e) =>
+			Promise.all([onLiveMessage(list), onMealsMessage(list), onTodosMessage(list), onPhotosMessage(list)]).catch((e) =>
 				console.error(`Live update for ${list} failed:`, e instanceof Error ? e.message : e)
 			),
 		onConnected: () => {
@@ -35,8 +38,9 @@ export const init: ServerInit = () => {
 			meals
 				.sendWaiting()
 				.catch((e) => console.error('Meals: couldn’t send what was waiting:', e instanceof Error ? e.message : e));
-			// And ideas (AB#116).
+			// And ideas (AB#116), and photos deleted or restored at the wall (AB#145).
 			sendWaitingIdeas();
+			onPhotosConnected();
 		}
 	});
 };
