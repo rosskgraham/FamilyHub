@@ -58,6 +58,10 @@ class PhotoBlobs(Protocol):
         """Deletes the blob. Fine if it's already gone."""
         ...
 
+    def created_before(self, cutoff: datetime) -> list[str]:
+        """The names of every blob in the container created before the cutoff. Raises if it can't list."""
+        ...
+
 
 class AzurePhotoBlobs:
     """The photos container, connecting the first time it's needed, so a problem reaching the account fails
@@ -145,3 +149,8 @@ class AzurePhotoBlobs:
             self._blob(name).delete_blob()
         except ResourceNotFoundError:
             pass
+
+    def created_before(self, cutoff: datetime) -> list[str]:
+        # The SDK's iterator follows the listing's continuation marker, a page of up to 5,000 at a time.
+        container = self._blob_service().get_container_client(CONTAINER)
+        return [blob.name for blob in container.list_blobs() if blob.creation_time < cutoff]
