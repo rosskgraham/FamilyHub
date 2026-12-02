@@ -58,6 +58,11 @@ function fakeBackend() {
 			seq++;
 			Object.assign(photos.get(id)!, { deleted: true, deleted_at: '2026-12-01T11:00:00Z', seq });
 		},
+		/** Restored elsewhere, such as a phone sharing a deleted photo again. */
+		restore(id: string) {
+			seq++;
+			Object.assign(photos.get(id)!, { deleted: false, deleted_at: null, seq });
+		},
 		/** The daily timer, 30 days after a delete. */
 		purge(id: string) {
 			seq++;
@@ -359,5 +364,46 @@ describe('the photos keeper (AB#145)', () => {
 		expect(k.file(ID(9))).toBeNull();
 		expect(k.file('../hub.db')).toBeNull();
 		expect(k.file(`${a}/../../hub`)).toBeNull();
+	});
+
+	it('keeps a photo deleted at the wall while a catch-up is under way hidden (AB#146)', async () => {
+		// Something to do while the next download is under way.
+		let during: (() => Promise<unknown>) | null = null;
+		const download = (async (url: string | URL | Request) => {
+			const now = during;
+			during = null;
+			await now?.();
+			return fake.download(url);
+		}) as typeof fetch;
+		const a = fake.backend.add(1);
+		const k = keeper({ download });
+		await k.catchUp();
+		// The next catch-up brings a new photo, then a, not deleted, as the backend had it when it answered.
+		const c = fake.backend.add(3);
+		fake.backend.delete(a);
+		fake.backend.restore(a);
+		during = () => k.apply({ action: 'delete', id: a });
+
+		await k.catchUp();
+
+		expect(listed(k)).toEqual([c]);
+		expect(fake.backend.photo(a)!.deleted).toBe(true);
+		expect(k.file(a)).toBeNull();
+	});
+
+	it('tells the screen when a catch-up changes the photos, and not when it changes nothing (AB#146)', async () => {
+		const changed = vi.fn();
+		const a = fake.backend.add(1);
+		const k = keeper({ changed });
+
+		await k.catchUp();
+		expect(changed).toHaveBeenCalledTimes(1);
+
+		await k.catchUp();
+		expect(changed).toHaveBeenCalledTimes(1);
+
+		fake.backend.delete(a);
+		await k.catchUp();
+		expect(changed).toHaveBeenCalledTimes(2);
 	});
 });

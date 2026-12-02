@@ -90,6 +90,8 @@ export interface PhotoKeeperOptions {
 	download?: typeof fetch;
 	/** The free space on the data partition, in bytes, for tests. */
 	freeBytes?: (dir: string) => Promise<number>;
+	/** Called after a catch-up that changed the photos kept, so the screen can show them at once (AB#146). */
+	changed?: () => void;
 }
 
 export interface PhotoKeeper {
@@ -149,6 +151,9 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 	let retry: ReturnType<typeof setTimeout> | null = null;
 	let checked = false;
 	let lowDisk = false;
+	// Photos deleted or restored at the wall since the current catch-up began. What it was given about them may be from
+	// before the change, so it leaves them as the wall has them; the next catch-up brings the backend's (AB#146).
+	const changedHere = new Set<string>();
 
 	const db = () => options.db();
 	const row = (id: string) => db().prepare('SELECT * FROM photos WHERE id = ?').get(id) as Row | undefined;
@@ -219,7 +224,20 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 		await rm(pathOf(id), { force: true });
 	}
 
+	/** What the screen shows of the photos kept, to tell whether a catch-up changed it. */
+	const onScreen = () => JSON.stringify(keeper.list());
+
 	async function catchUpOnce(request: BackendRequest): Promise<number> {
+		const before = onScreen();
+		try {
+			return await catchUpFrom(request);
+		} finally {
+			if (onScreen() !== before) options.changed?.();
+		}
+	}
+
+	async function catchUpFrom(request: BackendRequest): Promise<number> {
+		changedHere.clear();
 		// Changes made at the wall go first, so what comes back includes them. Nothing more while any still wait.
 		const left = await send(request);
 		if (left.length > 0) throw new Error(`${left.length} changes still waiting to be sent`);
@@ -231,6 +249,7 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 		for (const photo of photos) {
 			if (!UUID.test(photo.id)) continue;
 			if (photo.purged) await forget(photo.id);
+			else if (changedHere.has(photo.id)) continue;
 			else if (photo.deleted) db().prepare('UPDATE photos SET deleted = 1 WHERE id = ?').run(photo.id);
 			else if (row(photo.id) && existsSync(pathOf(photo.id))) keep(photo);
 			else if (!photo.url) continue;
@@ -248,7 +267,7 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 			// Everything not deleted came back, so any other photo kept here was deleted or purged meanwhile.
 			const shown = new Set(photos.map((p) => p.id));
 			const rows = db().prepare('SELECT id FROM photos').all() as { id: string }[];
-			for (const { id } of rows) if (!shown.has(id)) await forget(id);
+			for (const { id } of rows) if (!shown.has(id) && !changedHere.has(id)) await forget(id);
 		}
 		// Asked for again next time, with fresh URLs, until every photo is kept.
 		if (failed > 0) throw new Error(`${failed} photos couldn't be downloaded`);
@@ -289,7 +308,7 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 		await live.sync.refresh({ fresh: true });
 	}
 
-	return {
+	const keeper: PhotoKeeper = {
 		async catchUp() {
 			await current()?.sync.refresh({ fresh: true });
 		},
@@ -328,6 +347,7 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 			const live = current();
 			if (!live || !UUID.test(id) || !row(id)) return 404;
 			// Hidden or back at once; the file stays either way, so Undo works offline.
+			changedHere.add(id);
 			db()
 				.prepare('UPDATE photos SET deleted = ? WHERE id = ?')
 				.run(action === 'delete' ? 1 : 0, id);
@@ -337,4 +357,5 @@ export function createPhotoKeeper(options: PhotoKeeperOptions): PhotoKeeper {
 
 		sendWaiting
 	};
+	return keeper;
 }
