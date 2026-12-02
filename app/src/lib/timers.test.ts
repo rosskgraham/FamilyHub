@@ -8,6 +8,14 @@ import {
 	formatLeft,
 	headerTimer,
 	isMinutes,
+	RING_CLEAR_MS,
+	RING_REPEAT_MS,
+	RING_SOUND_MS,
+	finishedAgo,
+	isCleared,
+	keepsScreenLit,
+	ringing,
+	soundDue,
 	stepMinutes,
 	timerLabel,
 	timeLeft,
@@ -125,5 +133,54 @@ describe('the header’s timer', () => {
 
 	it('names an unnamed timer by its length', () => {
 		expect(headerTimer([timer({ minutes: 20 })], now)?.name).toBe('20 min timer');
+	});
+});
+
+describe('ringing (AB#152)', () => {
+	const t0 = at('2026-10-28T08:25:00Z');
+	const after = (ms: number) => new Date(t0.getTime() + ms);
+
+	it('is the finished timers, earliest first', () => {
+		const pasta = timer({ id: 1, name: 'Pasta', endsAt: '2026-10-28T08:25:00Z' });
+		const eggs = timer({ id: 2, name: 'Eggs', endsAt: '2026-10-28T08:24:00Z' });
+		const oven = timer({ id: 3, name: 'Oven', endsAt: '2026-10-28T08:40:00Z' });
+		expect(ringing([pasta, oven, eggs], after(1000)).map((t) => t.name)).toEqual(['Eggs', 'Pasta']);
+		expect(ringing([pasta, oven], after(-1))).toEqual([]);
+	});
+
+	it('clears itself 30 minutes after finishing', () => {
+		expect(ringing([timer()], after(RING_CLEAR_MS - 1))).toHaveLength(1);
+		expect(ringing([timer()], after(RING_CLEAR_MS))).toHaveLength(0);
+		expect(isCleared(timer(), after(RING_CLEAR_MS - 1))).toBe(false);
+		expect(isCleared(timer(), after(RING_CLEAR_MS))).toBe(true);
+		expect(isCleared(timer(), after(-60_000))).toBe(false);
+	});
+
+	it('sounds when it finishes, every few seconds, for 2 minutes, then never again', () => {
+		const ends = [timer()];
+		expect(soundDue(ends, after(-1000), null)).toBe(false);
+		expect(soundDue(ends, after(0), null)).toBe(true);
+		expect(soundDue(ends, after(RING_REPEAT_MS - 1), after(0))).toBe(false);
+		expect(soundDue(ends, after(RING_REPEAT_MS), after(0))).toBe(true);
+		expect(soundDue(ends, after(RING_SOUND_MS - 1), after(RING_SOUND_MS - RING_REPEAT_MS - 1000))).toBe(true);
+		expect(soundDue(ends, after(RING_SOUND_MS), after(RING_SOUND_MS - RING_REPEAT_MS - 1000))).toBe(false);
+		expect(soundDue(ends, after(20 * 60_000), null)).toBe(false);
+	});
+
+	it('sounds again after a reload that left no last sound, while inside the 2 minutes', () => {
+		expect(soundDue([timer()], after(45_000), null)).toBe(true);
+	});
+
+	it('says how long ago it finished, as m:ss', () => {
+		expect(finishedAgo(timer(), after(12_000))).toBe('0:12');
+		expect(finishedAgo(timer(), after(125_000))).toBe('2:05');
+		expect(finishedAgo(timer(), after(-5000))).toBe('0:00');
+	});
+
+	it('keeps the screen lit for a running timer or a ringing one, until it clears', () => {
+		expect(keepsScreenLit([], after(0))).toBe(false);
+		expect(keepsScreenLit([timer()], after(-60_000))).toBe(true);
+		expect(keepsScreenLit([timer()], after(10 * 60_000))).toBe(true);
+		expect(keepsScreenLit([timer()], after(RING_CLEAR_MS))).toBe(false);
 	});
 });

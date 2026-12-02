@@ -78,3 +78,44 @@ export function headerTimer(timers: Timer[], now: Date): HeaderTimer | null {
 		more: timers.length - 1
 	};
 }
+
+// A finished timer rings (AB#152): the whole screen, with the ring sound repeated for 2 minutes, then silently until
+// Stop, and clearing itself after 30 minutes.
+
+/** The ring is played again this often while it sounds. */
+export const RING_REPEAT_MS = 5000;
+/** How long it sounds. */
+export const RING_SOUND_MS = 2 * 60_000;
+/** How long after finishing a timer clears itself. */
+export const RING_CLEAR_MS = 30 * 60_000;
+
+const sinceEnd = (timer: Pick<Timer, 'endsAt'>, now: Date) => now.getTime() - new Date(timer.endsAt).getTime();
+
+/** Finished, and left for 30 minutes. */
+export function isCleared(timer: Pick<Timer, 'endsAt'>, now: Date): boolean {
+	return sinceEnd(timer, now) >= RING_CLEAR_MS;
+}
+
+/** The timers ringing now, the earliest to finish first. */
+export function ringing(timers: Timer[], now: Date): Timer[] {
+	return soonestFirst(timers).filter((t) => sinceEnd(t, now) >= 0 && !isCleared(t, now));
+}
+
+/** Whether to play the ring now: a timer finished in the last 2 minutes, and the last ring was at least 5 seconds ago. */
+export function soundDue(timers: Timer[], now: Date, lastRang: Date | null): boolean {
+	if (lastRang && now.getTime() - lastRang.getTime() < RING_REPEAT_MS) return false;
+	return timers.some((t) => {
+		const since = sinceEnd(t, now);
+		return since >= 0 && since < RING_SOUND_MS;
+	});
+}
+
+/** How long ago it finished, as m:ss. */
+export function finishedAgo(timer: Pick<Timer, 'endsAt'>, now: Date): string {
+	return formatLeft(Math.max(0, Math.floor(sinceEnd(timer, now) / 1000)));
+}
+
+/** Whether a timer runs or rings, so the screen stays lit in Lights out hours. */
+export function keepsScreenLit(timers: Timer[], now: Date): boolean {
+	return timers.some((t) => !isCleared(t, now));
+}
