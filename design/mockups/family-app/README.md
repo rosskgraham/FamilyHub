@@ -30,6 +30,12 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 | `phone-x.png` | X · A HEIC photo, refused                                  | AB#144    |
 | `phone-y.png` | Y · The Hub is full                                        | AB#144    |
 | `phone-z.png` | Z · No signal                                              | AB#144    |
+| `phone-aa.png` | AA · The Hub's photos (proposed)                         | AB#147    |
+| `phone-ab.png` | AB · Adding, with the Hub's photos below (proposed)      | AB#147    |
+| `phone-ac.png` | AC · One photo (proposed)                                | AB#147    |
+| `phone-ad.png` | AD · Deleted, with Undo (proposed)                       | AB#147    |
+| `phone-ae.png` | AE · No photos on the Hub yet (proposed)                 | AB#147    |
+| `phone-af.png` | AF · No signal, a delete waiting (proposed)              | AB#147    |
 
 ## Decided (23 November 2026, with Ross)
 
