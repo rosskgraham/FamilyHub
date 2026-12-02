@@ -100,23 +100,25 @@ test.describe('on the main test Hub', () => {
 	test('a tap pauses the slideshow and shows Close and Play; Close goes back to the tab', async ({ page }) => {
 		await page.clock.install({ time: new Date(NOW) });
 		await page.goto('/photos');
+		// Standing still at 08:15 but for the tests' steps, so the controls are still showing for the screenshot.
+		await page.clock.pauseAt(new Date(Date.parse(NOW) + 30_000));
 		await grid(page).nth(6).getByRole('button').click();
 		await viewer(page).getByRole('button', { name: 'Slideshow from here' }).click();
 		await expect(page).toHaveURL(/\/photos\/slideshow\?from=sample-07$/);
-		expect(await showing(page)).toBe('Photo from Saturday 17 October');
+		expect(await showing(page)).toBe('Photo from Thursday 15 October');
 		await expect(controls(page)).toHaveCount(0);
 
 		await slideshow(page).click({ position: { x: 960, y: 400 } });
 		await expect(controls(page).getByRole('button', { name: 'Close' })).toBeVisible();
 		await expect(controls(page).getByRole('button', { name: 'Play' })).toBeVisible();
-		await expect(controls(page)).toContainText('Saturday 17 October');
-		await expect(controls(page)).toContainText('Added by Ross · yesterday · 1 of 18');
+		await expect(controls(page)).toContainText('Thursday 15 October');
+		await expect(controls(page)).toContainText('Added by Leo · 12 days ago · 1 of 18');
 		await loaded(page);
 		await expect(page).toHaveScreenshot('photos-slideshow-paused.png');
 
 		// Paused: still the same photo after 10 seconds would have changed it.
 		await page.clock.runFor(7_000);
-		expect(await showing(page)).toBe('Photo from Saturday 17 October');
+		expect(await showing(page)).toBe('Photo from Thursday 15 October');
 
 		await controls(page).getByRole('button', { name: 'Close' }).click();
 		await expect(page).toHaveURL(/\/photos$/);
@@ -131,6 +133,8 @@ test.describe('on the main test Hub', () => {
 		const newestFirst = (await grid(page)
 			.getByRole('button')
 			.evaluateAll((b) => b.map((e) => e.getAttribute('aria-label')))) as string[];
+		// The clock stands still but for the tests' steps, so the time the tests take never adds a photo.
+		await page.clock.pauseAt(new Date(Date.parse(NOW) + 60_000));
 		await page.getByRole('button', { name: 'Slideshow' }).click();
 		await expect(page).toHaveURL(/\/photos\/slideshow$/);
 
@@ -154,7 +158,7 @@ test.describe('on the main test Hub', () => {
 test.describe('nothing shows photos without a tap', () => {
 	test('a slideshow is still playing after two minutes untouched, and ends when Sleep starts', async ({ page }) => {
 		// 21:50 in the UK, ten minutes before the sample Hub's Sleep hours start at 22:00.
-		await page.clock.install({ time: new Date('2026-10-28T20:50:00Z') });
+		await page.clock.install({ time: new Date('2026-10-28T21:50:00Z') });
 		await page.goto('/photos', { waitUntil: 'networkidle' });
 		await page.getByRole('button', { name: 'Slideshow' }).click();
 		await expect(page).toHaveURL(/\/photos\/slideshow$/);

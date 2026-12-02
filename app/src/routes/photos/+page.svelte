@@ -20,6 +20,7 @@
 	// Undo, for a few seconds after a delete (mockup D).
 	let undoing: string | null = $state(null);
 	let undoTimer: ReturnType<typeof setTimeout> | undefined;
+	let deleting: Promise<unknown> = Promise.resolve();
 
 	// A `?theme=` preview comes along to the slideshow and back.
 	const theme = $derived(page.url.searchParams.get('theme'));
@@ -42,8 +43,9 @@
 		clearTimeout(undoTimer);
 		undoing = id;
 		undoTimer = setTimeout(() => (undoing = null), UNDO_MS);
+		deleting = change('delete', id);
 		try {
-			await change('delete', id);
+			await deleting;
 		} finally {
 			await invalidateAll();
 			hidden.delete(id);
@@ -55,6 +57,8 @@
 		if (!id) return;
 		clearTimeout(undoTimer);
 		undoing = null;
+		// After the delete has reached the Hub, so the restore never arrives first.
+		await deleting;
 		await change('restore', id);
 		await invalidateAll();
 	}
