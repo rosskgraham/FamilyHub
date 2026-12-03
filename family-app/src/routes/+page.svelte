@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { backendList, backendPhotos, backendTodos, type BackendList } from '#lib/api.ts';
+	import { page } from '$app/state';
+	import { backendHubPhotos, backendList, backendPhotos, backendTodos, type BackendList } from '#lib/api.ts';
 	import { backendAuth, type Auth } from '#lib/auth.ts';
 	import { readConfig } from '#lib/config.ts';
 	import { indexedDbCopy } from '#lib/copy.ts';
+	import { HubPhotos, type PhotoOperation } from '#lib/hub-photos.svelte.ts';
 	import { Live } from '#lib/live.ts';
 	import { indexedDbInbox, indexedDbQueue } from '#lib/photo-store.ts';
 	import Photos from '#lib/Photos.svelte';
@@ -25,6 +27,10 @@
 	const photoQueue = indexedDbQueue();
 	const inbox = indexedDbInbox();
 	let photos: PhotoUploads | null = $state(null);
+	// The Hub's photos, to see and delete (AB#147), with the deletes and restores not yet sent kept on the phone.
+	let hubPhotos: HubPhotos | null = $state(null);
+	const PHOTO_CHANGES = 'familyhub.photo-changes';
+	const openPhoto = $derived(page.state.photo ?? null);
 	let screen: Screen = $state({ kind: 'loading' });
 	let list: ShoppingList | null = $state(null);
 	let todos: TodoList | null = $state(null);
@@ -48,14 +54,17 @@
 			onchanged: (changed, seq) => {
 				if (changed === 'shopping') void shown.heard(seq);
 				if (changed === 'todos') void shownTodos?.heard(seq);
+				if (changed === 'photos') void hubPhotos?.heard(seq);
 			},
 			onconnected: () => {
 				void shown.catchUp();
 				void shownTodos?.catchUp();
+				void hubPhotos?.catchUp();
 			},
 			onsignedout: () => {
 				shown.signedOut();
 				shownTodos?.signedOut();
+				hubPhotos?.signedOut();
 			}
 		});
 		if (document.visibilityState !== 'hidden') live.start();
@@ -76,6 +85,7 @@
 		const api = backendList(config.apiUrl, () => signIn.token());
 		const todoApi = backendTodos(config.apiUrl, () => signIn.token());
 		const photoApi = backendPhotos(config.apiUrl, () => signIn.token());
+		const hubApi = backendHubPhotos(config.apiUrl, () => signIn.token());
 		showList(null, null, api);
 		try {
 			await open({
@@ -87,7 +97,10 @@
 				show: (shown, shownList, shownTodos = null) => {
 					showList(shownList, shownTodos, api);
 					screen = shown;
-					if (shown.kind === 'member') void startPhotos(new PhotoUploads(photoApi, photoQueue));
+					if (shown.kind === 'member') {
+						void startHubPhotos(new HubPhotos(hubApi, { onchange: keepPhotoChanges }));
+						void startPhotos(new PhotoUploads(photoApi, photoQueue));
+					}
 				}
 			});
 		} catch {
@@ -112,12 +125,53 @@
 		await restoring;
 	}
 
+	/** The Hub's photos for the Member, once, with any deletes or restores the phone kept sent. */
+	async function startHubPhotos(hub: HubPhotos) {
+		if (hubPhotos) return;
+		hubPhotos = hub;
+		hub.restorePending(keptPhotoChanges());
+		await hub.visible();
+	}
+
+	function keptPhotoChanges(): PhotoOperation[] {
+		try {
+			return JSON.parse(localStorage.getItem(PHOTO_CHANGES) ?? '[]') as PhotoOperation[];
+		} catch {
+			return [];
+		}
+	}
+
+	function keepPhotoChanges() {
+		try {
+			const pending = hubPhotos?.pending() ?? [];
+			if (pending.length) localStorage.setItem(PHOTO_CHANGES, JSON.stringify(pending));
+			else localStorage.removeItem(PHOTO_CHANGES);
+		} catch {
+			// The phone's storage is full or blocked: the change is still sent while the app's open.
+		}
+	}
+
+	/** Opens one of the Hub's photos as a step in the history, so Back closes it; moving replaces the step. */
+	function showPhoto(id: string, moving: boolean) {
+		void goto(page.url.href, { state: { photo: id }, shallow: true, reset: false, replaceState: moving });
+	}
+
+	function closePhoto() {
+		if (page.state.photo) history.back();
+	}
+
 	// Sign out clears the list from the phone, so the next person to use it doesn't see it (AB#58).
 	async function signOut() {
 		live?.stop();
 		list?.stop();
 		todos?.stop();
 		photos?.stop();
+		hubPhotos?.stop();
+		try {
+			localStorage.removeItem(PHOTO_CHANGES);
+		} catch {
+			// Nothing kept.
+		}
 		await copy.clear().catch(() => {});
 		// The photos waiting and what a share brought go too: the next person to use the phone doesn't send them.
 		await photoQueue.clear().catch(() => {});
@@ -136,6 +190,7 @@
 				void list?.visible();
 				void todos?.visible();
 				void photos?.online();
+				void hubPhotos?.visible();
 				live?.start();
 			}
 		};
@@ -143,6 +198,7 @@
 			void list?.visible();
 			void todos?.visible();
 			void photos?.online();
+			void hubPhotos?.visible();
 		};
 		document.addEventListener('visibilitychange', changed);
 		addEventListener('online', online);
@@ -153,6 +209,7 @@
 			list?.stop();
 			todos?.stop();
 			photos?.stop();
+			hubPhotos?.stop();
 		};
 	});
 </script>
@@ -160,11 +217,15 @@
 {#if screen.kind === 'sign-in'}
 	<SignIn onsignin={() => auth?.signIn()} />
 {:else if screen.kind === 'member' && list}
-	{@const unsent = list.waiting + (todos?.waiting ?? 0) + (photos?.waiting ?? 0)}
+	{@const unsent = list.waiting + (todos?.waiting ?? 0) + (photos?.waiting ?? 0) + (hubPhotos?.waiting ?? 0)}
 	<div class="lists">
 		{#if tab === 'photos' && photos}
 			<Photos
 				uploads={photos}
+				hub={hubPhotos}
+				open={openPhoto}
+				onopen={showPhoto}
+				onclose={closePhoto}
 				firstName={screen.firstName}
 				initial={screen.initial}
 				{unsent}

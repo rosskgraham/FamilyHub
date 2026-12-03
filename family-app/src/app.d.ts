@@ -8,6 +8,8 @@ declare global {
 			picking?: boolean;
 			/** A sheet is open over a To-do: Back closes it (Sheet.svelte, AB#120). */
 			sheet?: boolean;
+			/** A photo of the Hub's is open: Back goes back to the grid (PhotoViewer.svelte, AB#147). */
+			photo?: string;
 		}
 	}
 }

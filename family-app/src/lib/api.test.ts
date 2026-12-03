@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backendList, backendPhotos, backendTodos } from './api.ts';
+import { backendHubPhotos, backendList, backendPhotos, backendTodos } from './api.ts';
 import { Duplicate, HubFull, Missing, Refused } from './photos.svelte.ts';
 import { Rejected, SignedOut } from './shopping.svelte.ts';
 
@@ -152,5 +152,35 @@ describe("the backend's photos (AB#144)", () => {
 				vi.fn(async () => 403)
 			).upload('u', jpeg, progress)
 		).rejects.toThrow('403');
+	});
+});
+
+describe("the Hub's photos (AB#147)", () => {
+	it('sends deletes and restores to POST /photos/operations, with the token, as JSON', async () => {
+		const fetchFn = answer(200, { results: [] });
+		const operations = [{ id: 'op-1', type: 'delete' as const, photo_id: 'photo-1' }];
+
+		await backendHubPhotos(API, async () => 'token-1', fetchFn).send(operations);
+
+		const [url, init] = fetchFn.mock.calls[0]!;
+		expect(url).toBe('https://api.example/photos/operations');
+		expect(init?.method).toBe('POST');
+		expect(init?.headers).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer token-1' });
+		expect(JSON.parse(init?.body as string)).toEqual({ operations });
+	});
+
+	it('asks GET /photos for the changes after a number', async () => {
+		const fetchFn = answer(200, { photos: [], seq: 4 });
+
+		expect(await backendHubPhotos(API, async () => 't', fetchFn).changes(3)).toEqual({ photos: [], seq: 4 });
+		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/photos?after=3');
+		await expect(backendHubPhotos(API, async () => 't', answer(401)).changes(0)).rejects.toBeInstanceOf(SignedOut);
+	});
+
+	it('asks GET /me for the Member’s id', async () => {
+		const fetchFn = answer(200, { kind: 'member', member_id: 'member-1' });
+
+		expect(await backendHubPhotos(API, async () => 't', fetchFn).me()).toBe('member-1');
+		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/me');
 	});
 });

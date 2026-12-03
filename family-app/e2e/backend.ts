@@ -1,8 +1,10 @@
 // A pretend backend for the e2e tests: GET /me, the Shopping list (empty) and To-dos, merging as
 // backend/familyhub_api/todos.py does, with repeats as AB#119 has them, and the photos API with its Blob storage
-// (AB#144), as backend/familyhub_api/photos.py has them. GET /live is refused, so the app keeps
-// trying to connect, and changes made "elsewhere" are seen through the catch-up after each send.
-import type { Page, Route } from '@playwright/test';
+// (AB#144), as backend/familyhub_api/photos.py has them, with GET /photos, deletes and restores, and read URLs
+// (AB#147). GET /live is refused, so the app keeps trying to connect, and changes made "elsewhere" are seen through
+// the catch-up after each send, unless a test asks for live updates, which then come through a pretend Web PubSub.
+import type { Page, Route, WebSocketRoute } from '@playwright/test';
+import type { HubPhoto, PhotoOperation } from '../src/lib/hub-photos.svelte.ts';
 import { API_URL } from '../playwright.config.ts';
 import { nextDue, todayOf } from '../src/lib/repeats.ts';
 import type { Operation, ServerItem, ServerShop } from '../src/lib/shopping.svelte.ts';
@@ -10,6 +12,11 @@ import type { ServerTodo, TodoOperation } from '../src/lib/todos.svelte.ts';
 
 /** Where the pretend Blob storage takes uploads. */
 export const BLOBS_URL = 'https://blobs.e2e.test';
+/** Where the pretend Web PubSub is. */
+export const LIVE_URL = 'wss://live.e2e.test/client';
+/** This phone's Member, as GET /me says. */
+export const MEMBER_ID = 'ross';
+
 /** The backend's words when it keeps 5,000 photos (backend/familyhub_api/photos.py, TooMany). */
 export const TOO_MANY =
 	"FamilyHub already keeps 5,000 photos, the most it can. Delete some to add more: a deleted photo counts until it's gone for good, 30 days later.";
@@ -38,6 +45,15 @@ export class Backend {
 	stallPutsAfter = Infinity;
 	/** No signal: every call to the backend or Blob storage fails. */
 	down = false;
+	/** The Hub's photos by id, with the JPEG each read URL answers with (AB#147). */
+	hubPhotos = new Map<string, HubPhoto & { jpeg: Buffer }>();
+	photoSeq = 0;
+	/** Every delete and restore applied, by id, and the photos read through their read URLs, in order. */
+	photoChanges: PhotoOperation[] = [];
+	reads: string[] = [];
+	/** Live updates: GET /live answers, and the app connects to the pretend Web PubSub. */
+	live = false;
+	#sockets: WebSocketRoute[] = [];
 	/** The time the backend takes as now, for a tick's 10 minutes and the Household's today. */
 	now = () => Date.now();
 
@@ -100,6 +116,52 @@ export class Backend {
 		todo.seq = seq;
 	}
 
+	/** A photo added somewhere else: at the Hub, or from another phone. */
+	addPhoto(
+		id: string,
+		jpeg: Buffer,
+		takenAt: string | null,
+		by = 'someone-else',
+		addedAt = new Date(this.now())
+	): void {
+		this.hubPhotos.set(id, {
+			id,
+			sha256: id.padEnd(64, '0').slice(0, 64),
+			taken_at: takenAt,
+			width: 1200,
+			height: 900,
+			added_by: by,
+			added_at: addedAt.toISOString().slice(0, 19) + 'Z',
+			deleted: false,
+			deleted_at: null,
+			purged: false,
+			seq: ++this.photoSeq,
+			url: null,
+			jpeg
+		});
+	}
+
+	/** Deletes or restores a photo, once for each operation's id. */
+	changePhoto(op: PhotoOperation): void {
+		if (this.photoChanges.some((done) => done.id === op.id)) return;
+		this.photoChanges.push(op);
+		const photo = this.hubPhotos.get(op.photo_id);
+		if (!photo) return;
+		photo.deleted = op.type === 'delete';
+		photo.deleted_at = photo.deleted ? new Date(this.now()).toISOString() : null;
+		photo.seq = ++this.photoSeq;
+	}
+
+	/** How many phones are connected for live updates. */
+	get connected(): number {
+		return this.#sockets.length;
+	}
+
+	/** Tells every connected phone a list changed, as Web PubSub would. */
+	tell(list: string, seq: number): void {
+		for (const socket of this.#sockets) socket.send(JSON.stringify({ list, seq }));
+	}
+
 	/** Answers the app's calls to the backend, and signs it in. */
 	async serve(page: Page): Promise<void> {
 		await page.addInitScript(() => {
@@ -110,6 +172,10 @@ export class Backend {
 		});
 		await page.route(`${API_URL}/**`, (route) => this.#answer(route));
 		await page.route(`${BLOBS_URL}/**`, (route) => this.#blob(route));
+		await page.routeWebSocket(`${LIVE_URL}**`, (socket) => {
+			this.#sockets.push(socket);
+			socket.onClose(() => (this.#sockets = this.#sockets.filter((open) => open !== socket)));
+		});
 	}
 
 	/** Blob storage: a PUT to an upload URL creates the blob, once. */
@@ -123,6 +189,14 @@ export class Backend {
 		};
 		if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
 		const name = new URL(request.url()).pathname;
+		// A read URL: the photo, as an <img> loads it.
+		if (request.method() === 'GET') {
+			const id = name.replace(/^\/photos\/|\.jpg$/g, '');
+			this.reads.push(id);
+			const photo = this.hubPhotos.get(id);
+			if (!photo || photo.deleted) return route.fulfill({ status: 404 });
+			return route.fulfill({ status: 200, contentType: 'image/jpeg', body: photo.jpeg });
+		}
 		this.puts.push(name);
 		if (this.puts.length > this.stallPutsAfter) return;
 		if (request.headers()['x-ms-blob-type'] !== 'BlockBlob') return route.fulfill({ status: 400, headers });
@@ -145,7 +219,19 @@ export class Backend {
 		if (this.down) return route.abort('internetdisconnected');
 		switch (`${request.method()} ${url.pathname}`) {
 			case 'GET /me':
-				return json({ kind: 'member', member_id: 'ross' });
+				return json({ kind: 'member', member_id: MEMBER_ID });
+			case 'GET /live':
+				return this.live ? json({ url: LIVE_URL }) : json({ detail: 'Not here' }, 503);
+			case 'GET /photos': {
+				const after = Number(url.searchParams.get('after'));
+				const photos = [...this.hubPhotos.values()]
+					.filter((photo) => photo.seq > after && (after > 0 || !photo.deleted))
+					.map(({ jpeg: _, ...photo }) => ({
+						...photo,
+						url: photo.deleted ? null : `${BLOBS_URL}/photos/${photo.id}.jpg?sig=read-${photo.seq}`
+					}));
+				return json({ photos, seq: this.photoSeq });
+			}
 			case 'GET /lists/shopping/items':
 				return json({ items: this.shoppingItems, shops: this.shops, seq: 1 });
 			case 'POST /lists/shopping/operations':
@@ -178,8 +264,14 @@ export class Backend {
 				return json({ photo_id: upload.photo_id, url, expires_at: null, restored: false });
 			}
 			case 'POST /photos/operations': {
-				const { operations } = request.postDataJSON() as { operations: Backend['photoAdds'] };
+				const { operations } = request.postDataJSON() as {
+					operations: (Backend['photoAdds'][number] & { type?: string })[];
+				};
 				for (const op of operations) {
+					if (op.type === 'delete' || op.type === 'restore') {
+						this.changePhoto(op as unknown as PhotoOperation);
+						continue;
+					}
 					this.photoAdds.push(op);
 					if (this.sweepBeforeNextAdd) {
 						this.sweepBeforeNextAdd = false;
@@ -194,6 +286,7 @@ export class Backend {
 						return json({ detail: { message: "It's not a JPEG.", photo_id: op.photo_id } }, 422);
 					}
 					if (!this.photos.has(op.sha256)) this.photos.set(op.sha256, { id: op.photo_id, deleted: false, added: true });
+					if (!this.hubPhotos.has(op.photo_id)) this.addPhoto(op.photo_id, blob, null, MEMBER_ID);
 				}
 				return json({ results: [] });
 			}
