@@ -1,14 +1,24 @@
 <script lang="ts">
-	// The Photos tab (AB#144, design/mockups/family-app boards T to Z): for now, adding photos for the wall. A row
-	// per photo shared or picked, dated by when it was taken, saying how it's going, with a line above that sums it
-	// up once they've all gone. #147 would show the Hub's photos here too.
+	// The Photos tab (AB#144, design/mockups/family-app boards T to Z): adding photos for the wall. A row per photo
+	// shared or picked, dated by when it was taken, saying how it's going, with a line above that sums it up once
+	// they've all gone. Under them, the Hub's photos (AB#147, boards AA to AF): three across, newest taken first, each
+	// loaded only as it scrolls into view; a tap opens one (PhotoViewer.svelte) with Delete, and Undo shows for 8
+	// seconds after.
+	import { SvelteSet } from 'svelte/reactivity';
 	import Banner from './Banner.svelte';
+	import { photoDate, type HubPhotos } from './hub-photos.svelte.ts';
 	import Me from './Me.svelte';
 	import { MOST_A_SHARE, takenTitle } from './photo-files.ts';
+	import PhotoViewer from './PhotoViewer.svelte';
 	import type { PhotoUploads, Row } from './photos.svelte.ts';
+	import type { Reach } from './synced.svelte.ts';
 
 	let {
 		uploads,
+		hub = null,
+		open = null,
+		onopen = () => {},
+		onclose = () => {},
 		firstName,
 		initial,
 		onsignout,
@@ -18,6 +28,13 @@
 		menuOpen = $bindable(false)
 	}: {
 		uploads: PhotoUploads;
+		/** The Hub's photos. */
+		hub?: HubPhotos | null;
+		/** The id of the photo open, if one is. */
+		open?: string | null;
+		/** Opens a photo, or moves to another while one's open. */
+		onopen?: (id: string, moving: boolean) => void;
+		onclose?: () => void;
 		firstName: string;
 		initial: string;
 		onsignout: () => void;
@@ -30,6 +47,7 @@
 	} = $props();
 
 	let picker: HTMLInputElement | undefined = $state();
+	let scroller: HTMLElement | undefined = $state();
 
 	function picked() {
 		const files = [...(picker?.files ?? [])];
@@ -39,6 +57,51 @@
 	}
 
 	const photos = (n: number) => (n === 1 ? '1 photo' : `${n} photos`);
+
+	const shown = $derived(hub?.shown ?? []);
+	const onHub = $derived(hub?.loaded ? (shown.length ? `${shown.length} on the Hub` : 'None on the Hub yet') : '');
+	const at = $derived(open ? shown.findIndex((photo) => photo.id === open) : -1);
+
+	// The banner speaks for both: photos on their way, and deletes or restores waiting.
+	const reach: Reach = $derived(
+		[uploads.reach, hub?.reach].includes('signed-out')
+			? 'signed-out'
+			: [uploads.reach, hub?.reach].includes('offline')
+				? 'offline'
+				: 'ok'
+	);
+	const changesWaiting = $derived(hub?.waiting ?? 0);
+	function things(n: number): string {
+		if (!changesWaiting) return photos(n);
+		if (uploads.waiting) return n === 1 ? '1 change' : `${n} changes`;
+		const deletes = hub?.pending().every((op) => op.type === 'delete');
+		return deletes ? (n === 1 ? '1 delete' : `${n} deletes`) : n === 1 ? '1 change' : `${n} changes`;
+	}
+
+	// Each tile loads only once it's in view, or nearly (Ross, 2 December 2026): each is the 1920 px copy.
+	const seen = new SvelteSet<string>();
+	function whenSeen(id: string) {
+		return (tile: HTMLElement) => {
+			if (seen.has(id)) return;
+			const observer = new IntersectionObserver(
+				(entries) => {
+					if (!entries.some((entry) => entry.isIntersecting)) return;
+					seen.add(id);
+					observer.disconnect();
+				},
+				{ root: scroller, rootMargin: '100px 0px' }
+			);
+			observer.observe(tile);
+			return () => observer.disconnect();
+		};
+	}
+
+	function remove() {
+		const photo = shown[at];
+		if (!photo) return;
+		onclose();
+		hub?.delete(photo.id);
+	}
 
 	/** What a row says, and whether it's good news, bad news or neither. */
 	function line(row: Row): { text: string; tone: '' | 'okay' | 'bad' } {
@@ -67,24 +130,24 @@
 
 <div class="screen">
 	<Banner
-		reach={uploads.reach}
-		waiting={uploads.waiting}
+		{reach}
+		waiting={uploads.waiting + changesWaiting}
 		lastSeen=""
 		upToDate=""
-		things={photos}
+		{things}
 		kept="Photos are kept until you do."
 		{onsignin}
 	/>
 	<header>
 		<div>
 			<h1>Photos</h1>
-			<p class="count">{uploads.counting || 'On the wall, when someone asks'}</p>
+			<p class="count">{uploads.counting || onHub || 'On the wall, when someone asks'}</p>
 		</div>
-		<Me {firstName} {initial} {onsignout} unsent={unsent ?? uploads.waiting} bind:open={menuOpen} />
+		<Me {firstName} {initial} {onsignout} unsent={unsent ?? uploads.waiting + changesWaiting} bind:open={menuOpen} />
 	</header>
 
-	<div class="photos">
-		{#if !uploads.rows.length}
+	<div class="photos" bind:this={scroller}>
+		{#if !uploads.rows.length && !shown.length}
 			<p class="lead">Add photos here, or share them to <b>FamilyHub</b> from your photo app.</p>
 			<p class="lead">
 				They're sent smaller, and <b>without where they were taken</b>. JPEG, PNG or WebP, up to {MOST_A_SHARE} at a time.
@@ -147,7 +210,31 @@
 				{/each}
 			</ul>
 		{/if}
+
+		{#if shown.length}
+			{#if uploads.rows.length}
+				<p class="divider">On the Hub · {shown.length}</p>
+			{/if}
+			<ul class="grid" aria-label="On the Hub">
+				{#each shown as photo (photo.id)}
+					<li {@attach whenSeen(photo.id)}>
+						<button aria-label="Photo from {photoDate(photo, new Date())}" onclick={() => onopen(photo.id, false)}>
+							{#if seen.has(photo.id)}
+								<img src={photo.url} alt="" />
+							{/if}
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
+
+	{#if hub?.undoing}
+		<div class="toast" role="status">
+			<span>{reach === 'ok' ? 'Photo deleted, from the wall too' : 'Photo deleted'}</span>
+			<button onclick={() => hub?.undo()}>Undo</button>
+		</div>
+	{/if}
 
 	<div class="add">
 		<input bind:this={picker} type="file" accept="image/*" multiple hidden onchange={picked} />
@@ -157,6 +244,19 @@
 		</button>
 	</div>
 </div>
+
+{#if hub && at >= 0}
+	<PhotoViewer
+		photo={shown[at]!}
+		{at}
+		total={shown.length}
+		memberId={hub.memberId}
+		now={new Date()}
+		onmove={(by) => onopen(shown[at + by]!.id, true)}
+		ondelete={remove}
+		{onclose}
+	/>
+{/if}
 
 <style>
 	/* Above the tabs (Tabs.svelte), as the lists are. */
@@ -365,6 +465,80 @@
 		font-size: 13px;
 		font-weight: 700;
 		color: var(--dim);
+	}
+
+	.divider {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: 6px 4px 2px;
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--dim);
+	}
+
+	.divider::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--line);
+	}
+
+	/* Three across, edge to edge, square crops (board AA). */
+	ul.grid {
+		list-style: none;
+		margin: 0 -16px;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 3px;
+	}
+
+	.grid li {
+		aspect-ratio: 1;
+		background: var(--soft);
+	}
+
+	.grid button {
+		display: block;
+		width: 100%;
+		height: 100%;
+		padding: 0;
+		border: none;
+		background: none;
+	}
+
+	.grid img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.toast {
+		flex: none;
+		margin: 0 16px 12px;
+		padding: 14px 16px;
+		border-radius: 14px;
+		background: var(--ink);
+		color: var(--on-ink);
+		font-size: 16px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.toast button {
+		border: none;
+		background: none;
+		color: inherit;
+		font-size: 16px;
+		font-weight: 700;
+		text-decoration: underline;
+		padding: 4px 0 4px 12px;
 	}
 
 	.add {

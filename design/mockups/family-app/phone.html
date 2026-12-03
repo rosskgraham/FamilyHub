@@ -253,6 +253,30 @@
 	.pick .grid div { position: relative; }
 	.pick .grid .ph { aspect-ratio: 1; width: 100%; }
 	.pick .grid .sel { left: auto; right: 6px; }
+	/* The Hub's photos on the phone (#147) */
+	.hubgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 0 -16px; align-content: start; }
+	.hubgrid .ph { aspect-ratio: 1; width: 100%; }
+	.hubgrid .tile-wait { position: relative; }
+	.hubgrid .tile-wait .ph { opacity: 0.4; }
+	.hubgrid .tile-wait span { position: absolute; left: 6px; bottom: 6px; z-index: 1; background: rgb(0 0 0 / 0.65); color: #fff;
+		font-size: 12px; font-weight: 700; padding: 3px 7px; border-radius: 8px; }
+	.hubgrid .blank { aspect-ratio: 1; width: 100%; background: var(--soft); }
+	.divider2 { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
+		text-transform: uppercase; color: var(--dim); }
+	.divider2::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+	.viewer { flex: 1; display: flex; flex-direction: column; background: #000; color: #F2F4F8; position: relative; }
+	.viewer .vtop { flex: none; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+	.viewer .vtop span { width: 44px; height: 44px; display: grid; place-items: center; font-size: 22px; }
+	.viewer .vtop small { font-size: 14px; color: #B8C0CC; font-weight: 600; }
+	.viewer .stage { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+	.viewer .stage .ph { width: 100%; aspect-ratio: 4 / 3; }
+	.viewer .stage i { position: absolute; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 34px; color: rgb(255 255 255 / 0.6); }
+	.viewer .meta2 { flex: none; padding: 14px 20px 6px; display: flex; flex-direction: column; gap: 4px; }
+	.viewer .meta2 b { font-size: 19px; }
+	.viewer .meta2 span { font-size: 15px; color: #B8C0CC; }
+	.viewer .acts { flex: none; display: flex; gap: 10px; padding: 12px 16px 18px; }
+	.viewer .acts .btn { flex: 1; justify-content: center; color: #F2F4F8; border-color: #5A6577; }
+	.viewer .acts .btn.danger { color: #FF9C94; border-color: #FF9C94; }
 </style>
 </head>
 <body>
@@ -652,6 +676,83 @@
 					prow('p7', 'Sun 29 Nov, 21:15', '<span class="waiting">◷ waiting</span>') +
 					prow('p8', 'Mon 30 Nov, 08:02', '<span class="waiting">◷ waiting</span>')
 				),
+			offline: true
+		}
+	);
+
+	// The Hub's photos (#147): the Photos tab shows them under what's on its way, deleted with Undo as at the wall (#146).
+	const hubGrid = (list, waitingAt = -1, loaded = list.length) =>
+		'<div class="hubgrid">' +
+		list
+			.map((p, i) =>
+				i === waitingAt
+					? '<div class="tile-wait"><div class="ph ' + p + '"></div><span>◷ deleting</span></div>'
+					: i >= loaded
+						? '<div class="blank"></div>'
+						: '<div class="ph ' + p + '"></div>'
+			)
+			.join('') +
+		'</div>';
+	const many = ['p2', 'p5', 'p1', 'p7', 'p3', 'p9', 'p4', 'p6', 'p8', 'p1', 'p3', 'p2', 'p9', 'p5', 'p7', 'p4', 'p8', 'p6'];
+	const viewer = (ph, date, added, where) =>
+		'<div class="viewer"><div class="vtop"><span>✕</span><small>' + where + '</small><span></span></div>' +
+		'<div class="stage"><div class="ph ' + ph + '"></div><i style="left:10px">‹</i><i style="right:10px">›</i></div>' +
+		'<div class="meta2"><b>' + date + '</b><span>' + added + '</span></div>' +
+		'<div class="acts"><button class="btn danger">Delete</button><button class="btn">Close</button></div></div>';
+
+	screens.push(
+		{
+			id: 'AA',
+			title: 'AA · The Hub\'s photos (#147)',
+			note: 'The Photos tab now shows the Hub\'s photos, the same ones as the wall\'s Photos tab (#146): newest taken first, three across, square crops, scrolling. Add photos stays at the bottom, as in V. A tap opens one (AC). The count is the Hub\'s. Each tile loads only as it scrolls into view, as each is the 1920 px copy (about 0.5 MB): the backend keeps nothing smaller.',
+			body: () => photosPage('18 on the Hub', hubGrid(many))
+		},
+		{
+			id: 'AB',
+			title: 'AB · Adding, with the Hub\'s photos below (#147)',
+			note: 'While photos are on their way (T to Z), their rows come first, then the Hub\'s photos under a divider. A photo once added shows in the grid too, with the live update; its row stays until the app is closed or more are added, as now.',
+			body: () =>
+				photosPage(
+					'Adding 2 photos',
+					prow('p1', 'Sat 28 Nov, 14:12', '<span class="okay">Added</span>', tick) +
+					prow('p6', 'Sat 28 Nov, 16:40', '<span>Sending</span><div class="meter"><i style="width:60%"></i></div>') +
+					'<div class="divider2">On the Hub · 19</div>' + hubGrid(['p1', ...many.slice(0, 11)]),
+					'Add more photos'
+				)
+		},
+		{
+			id: 'AC',
+			title: 'AC · One photo (#147)',
+			note: 'A tap opens the photo fitted on black, like the wall\'s B: when it was taken, and when it was added. Swipe, or tap ‹ and ›, for the one before or after, in the grid\'s order. Delete asks nothing (AD). Close, Back or ✕ go back to the grid. No slideshow on the phone (Feature #16). Who added it: the backend knows Member ids, not names, so this says "by you" for this phone\'s Member and no name for anyone else (an open question).',
+			body: () => viewer('p7', 'Sunday 29 November', 'Added by you · 3 days ago', '4 of 18')
+		},
+		{
+			id: 'AD',
+			title: 'AD · Deleted, with Undo (#147)',
+			note: 'As at the wall (#146, its D): Delete goes back to the grid with the photo gone, and the delete is sent at once, so it leaves the wall and every phone within a minute. Undo shows for 8 seconds, as at the wall, and sends restore. After that, sharing the same photo again brings it back (W) until it\'s gone for good, 30 days after it was deleted.',
+			body: () =>
+				photosPage('17 on the Hub', hubGrid(many.filter((_, i) => i !== 3))) +
+				'<div class="toast" style="bottom:150px"><span>Photo deleted, from the wall too</span><b>Undo</b></div>'
+		},
+		{
+			id: 'AE',
+			title: 'AE · No photos on the Hub yet (#147)',
+			note: 'With nothing on the Hub and nothing on its way, the page is V\'s words, with the count saying none are on the Hub.',
+			body: () =>
+				photosPage(
+					'None on the Hub yet',
+					'<p class="lead">Add photos here, or share them to <b>FamilyHub</b> from your photo app.</p>' +
+					'<p class="lead">They\'re sent smaller, and <b>without where they were taken</b>. JPEG, PNG or WebP, up to 30 at a time.</p>'
+				)
+		},
+		{
+			id: 'AF',
+			title: 'AF · No signal (#147)',
+			note: 'With no signal, Shopping\'s banner (F). Photos already loaded stay; the rest are blank, as the phone keeps no copies (Feature #16\'s non-goal). A delete made now hides the photo, shows Undo as in AD, and waits in the phone\'s queue, sent once when the signal\'s back. Undo before it\'s sent means nothing is sent.',
+			body: () =>
+				'<div class="banner"><span>⚠</span><span><b>No signal</b>1 delete will send when you\'re back online.</span></div>' +
+				photosPage('17 on the Hub', hubGrid(many.slice(0, 15).filter((_, i) => i !== 4), -1, 8)) +
+				'<div class="toast" style="bottom:150px"><span>Photo deleted</span><b>Undo</b></div>',
 			offline: true
 		}
 	);

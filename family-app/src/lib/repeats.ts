@@ -92,6 +92,12 @@ export function dayTitle(date: string): string {
 	return `${DAY_NAMES[weekdayOf(date)].slice(0, 3)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]!.slice(0, 3)}`;
 }
 
+/** "Sunday 29 November", for the day a photo was taken (AB#147). */
+export function longDayTitle(date: string): string {
+	const d = utc(date);
+	return `${DAY_NAMES[weekdayOf(date)]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]!}`;
+}
+
 /** "3 days late", for a To-do due before today. */
 export function lateBy(due: string, today: string): string {
 	const days = daysBetween(due, today);

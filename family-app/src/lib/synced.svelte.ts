@@ -73,6 +73,8 @@ export abstract class Synced<O extends Op, C extends { seq: number }> {
 	protected now = $state(Date.now());
 	/** The backend's number for the last change the list has heard. */
 	protected seq = 0;
+	/** The ids of the changes on their way to the backend now. */
+	protected sending: string[] = [];
 	#sending = false;
 	#retryIn = RETRY_FIRST;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -151,6 +153,7 @@ export abstract class Synced<O extends Op, C extends { seq: number }> {
 		clearTimeout(this.#retryTimer);
 		this.#sending = true;
 		const batch = this.queue.slice(0, MOST_OPERATIONS).map((pending) => pending.op);
+		this.sending = batch.map((op) => op.id);
 		try {
 			try {
 				await this.#api.send(batch);
@@ -170,6 +173,7 @@ export abstract class Synced<O extends Op, C extends { seq: number }> {
 			return;
 		} finally {
 			this.#sending = false;
+			this.sending = [];
 		}
 		await this.flush();
 	}

@@ -144,3 +144,47 @@ for (const scheme of ['light', 'dark'] as const) {
 		await page.screenshot({ path: join(DIR!, `t-adding-${scheme}.png`) });
 	});
 }
+
+// The Hub's photos on the phone (AB#147), as boards AA, AC, AD and AF draw them, with made-up scenes.
+for (const scheme of ['light', 'dark'] as const) {
+	test(`the Hub's photos screens, ${scheme}`, async ({ page }) => {
+		const shot = (name: string) => page.screenshot({ path: join(DIR!, `${name}-${scheme}.png`) });
+		const backend = new Backend();
+		for (let n = 0; n < 14; n++) {
+			const day = String(29 - n).padStart(2, '0');
+			const taken = `2026:11:${day} 1${n % 10}:00:00`;
+			backend.addPhoto(
+				`p-${n}`,
+				(await scene(n, taken)).buffer,
+				`2026-11-${day}T1${n % 10}:00:00`,
+				n === 3 ? 'ross' : 'other'
+			);
+		}
+		await photosTab(page, scheme, backend);
+		const grid = page.getByRole('list', { name: 'On the Hub' });
+		await expect(grid.locator('img')).not.toHaveCount(0);
+		await page.waitForTimeout(500);
+		await shot('aa-hub-photos');
+
+		await grid.getByRole('button').nth(3).click();
+		await expect(page.getByRole('region', { name: 'Photo' })).toContainText('4 of 14');
+		await page.waitForTimeout(300);
+		await shot('ac-one-photo');
+
+		await page.getByRole('button', { name: 'Delete' }).click();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await page.waitForTimeout(300);
+		await shot('ad-deleted');
+
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(grid.getByRole('button')).toHaveCount(14);
+		// The restore has reached the backend, and the phone has caught up, before the signal goes.
+		await expect.poll(() => backend.photoChanges.length).toBe(2);
+		await page.waitForTimeout(300);
+		backend.down = true;
+		await grid.getByRole('button').nth(4).click();
+		await page.getByRole('button', { name: 'Delete' }).click();
+		await expect(page.getByText("1 delete will send when you're back online.")).toBeVisible();
+		await shot('af-no-signal');
+	});
+}

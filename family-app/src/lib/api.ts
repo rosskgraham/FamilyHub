@@ -1,6 +1,7 @@
 // The backend's lists (backend/README.md, The Shopping list and To-dos), called with the signed-in Member's token.
 import { Rejected, SignedOut, type Changes, type ListApi, type Operation } from './shopping.svelte.ts';
 import { Duplicate, HubFull, Missing, Refused, type PhotoApi } from './photos.svelte.ts';
+import type { HubPhotoApi, PhotoOperation, PhotosCaughtUp } from './hub-photos.svelte.ts';
 import type { TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 
 /** An access token for the API, or null when the person must sign in again. */
@@ -63,6 +64,27 @@ export function backendTodos(apiUrl: string, token: Token, fetchFn: typeof fetch
 		},
 		async changes(after: number): Promise<TodoChanges> {
 			return (await call(`/lists/todos/items?after=${after}`)).json();
+		}
+	};
+}
+
+/** The Hub's photos (AB#147): GET /photos's catch-ups, deletes and restores, and whose photos say "by you". */
+export function backendHubPhotos(apiUrl: string, token: Token, fetchFn: typeof fetch = fetch): HubPhotoApi {
+	const call = caller(apiUrl, token, fetchFn);
+	return {
+		async send(operations: PhotoOperation[]) {
+			await call('/photos/operations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ operations })
+			});
+		},
+		async changes(after: number): Promise<PhotosCaughtUp> {
+			return (await call(`/photos?after=${after}`)).json();
+		},
+		async me() {
+			const { member_id } = (await (await call('/me')).json()) as { member_id?: string | null };
+			return member_id ?? null;
 		}
 	};
 }
