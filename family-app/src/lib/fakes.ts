@@ -1,4 +1,5 @@
 // For tests: the backend's Shopping list in memory, and ids made in order.
+import type { HubPhoto, HubPhotoApi, PhotoOperation, PhotosCaughtUp } from './hub-photos.svelte.ts';
 import { nextDue, todayOf } from './repeats.ts';
 import type { ServerTodo, TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 import {
@@ -162,5 +163,90 @@ export class FakeTodos implements TodoApi {
 	/** A change made somewhere else: the Hub or another phone. */
 	elsewhere(op: TodoOperation extends infer T ? (T extends unknown ? Omit<T, 'id'> : never) : never): void {
 		this.apply({ id: crypto.randomUUID(), ...op } as TodoOperation);
+	}
+}
+
+/**
+ * The backend's photos in memory (AB#147), as backend/familyhub_api/photos.py keeps them: deletes and restores
+ * with ids, each applied once, a catch-up from 0 with the photos not deleted, and a read URL for each photo shown
+ * that's new with every catch-up.
+ */
+export class FakePhotos implements HubPhotoApi {
+	photos = new Map<string, HubPhoto>();
+	seq = 0;
+	applied = new Set<string>();
+	sent: PhotoOperation[][] = [];
+	/** Every call fails: no signal, or SignedOut. */
+	failing: Error | null = null;
+	/** Only sends fail. */
+	failSends: Error | null = null;
+	/** The next send waits for this before it's applied. */
+	holdNextSend: Promise<void> | null = null;
+	/** How many catch-ups from 0 there have been. */
+	fromZero = 0;
+	#reads = 0;
+
+	async send(operations: PhotoOperation[]): Promise<void> {
+		this.sent.push(operations);
+		const held = this.holdNextSend;
+		this.holdNextSend = null;
+		if (held) await held;
+		if (this.failing ?? this.failSends) throw this.failing ?? this.failSends;
+		for (const op of operations) this.apply(op);
+	}
+
+	async changes(after: number): Promise<PhotosCaughtUp> {
+		if (this.failing) throw this.failing;
+		if (after === 0) this.fromZero++;
+		const read = ++this.#reads;
+		const photos = [...this.photos.values()]
+			.filter((photo) => photo.seq > after && (after > 0 || !photo.deleted))
+			.map((photo) => ({
+				...photo,
+				url: photo.deleted || photo.purged ? null : `https://blobs.example/photos/${photo.id}.jpg?sig=read-${read}`
+			}));
+		return structuredClone({ photos, seq: this.seq });
+	}
+
+	async me(): Promise<string | null> {
+		if (this.failing) throw this.failing;
+		return 'member-1';
+	}
+
+	apply(op: PhotoOperation): void {
+		if (this.applied.has(op.id)) return;
+		this.applied.add(op.id);
+		const photo = this.photos.get(op.photo_id);
+		if (!photo || photo.purged) return;
+		photo.deleted = op.type === 'delete';
+		photo.deleted_at = photo.deleted ? new Date().toISOString() : null;
+		photo.seq = ++this.seq;
+	}
+
+	photo(id: string): HubPhoto {
+		return this.photos.get(id)!;
+	}
+
+	/** A photo added somewhere else: the Hub's sample, or another phone. */
+	elsewhere({ id, takenAt = null, by = 'member-2' }: { id: string; takenAt?: string | null; by?: string }): void {
+		this.photos.set(id, {
+			id,
+			sha256: id.padEnd(64, '0'),
+			taken_at: takenAt,
+			width: 1920,
+			height: 1440,
+			added_by: by,
+			added_at: new Date().toISOString().slice(0, 19) + 'Z',
+			deleted: false,
+			deleted_at: null,
+			purged: false,
+			seq: ++this.seq,
+			url: null
+		});
+	}
+
+	/** Gone for good, 30 days after it was deleted. */
+	purge(id: string): void {
+		Object.assign(this.photo(id), { purged: true, seq: ++this.seq });
 	}
 }
