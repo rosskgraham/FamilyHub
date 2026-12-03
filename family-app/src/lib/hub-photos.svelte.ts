@@ -107,10 +107,11 @@ export class HubPhotos extends Synced<PhotoOperation, PhotosCaughtUp> {
 
 	/** The photos to show, newest taken first, with this phone's unsent deletes and restores on top. */
 	readonly shown: HubPhoto[] = $derived.by(() => {
-		const decided = new Map<string, boolean>();
-		for (const { op } of this.queue) decided.set(op.photo_id, op.type === 'restore');
+		// The last unsent change to a photo decides whether it shows.
+		const decided: Record<string, boolean> = {};
+		for (const { op } of this.queue) decided[op.photo_id] = op.type === 'restore';
 		return Object.values(this.#photos)
-			.filter((photo) => photo.url && (decided.get(photo.id) ?? !photo.deleted))
+			.filter((photo) => photo.url && (decided[photo.id] ?? !photo.deleted))
 			.sort(newestFirst);
 	});
 	readonly count: number = $derived(this.shown.length);
@@ -196,8 +197,8 @@ export class HubPhotos extends Synced<PhotoOperation, PhotosCaughtUp> {
 
 	/** Takes back what the phone kept, as when the app opens. Sent with the next refresh. */
 	restorePending(ops: PhotoOperation[]): void {
-		const known = new Set(this.queue.map((pending) => pending.op.id));
-		for (const op of ops) if (!known.has(op.id)) this.queue.push({ op, at: Date.now() });
+		const known = this.queue.map((pending) => pending.op.id);
+		for (const op of ops) if (!known.includes(op.id)) this.queue.push({ op, at: Date.now() });
 	}
 
 	override stop(): void {

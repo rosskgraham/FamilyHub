@@ -2,7 +2,7 @@
 
 The Household's app for phones ([ADR 0010](../docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)): an installable web app, built with SvelteKit like the Hub, served by Azure Static Web Apps' free plan. Open its address in Chrome on an Android phone and tap **Install**. The plan and its slices are in the [design notes](../design/family-app/notes.md).
 
-It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), and Photos, to add photos for the wall (AB#144), with tabs at the bottom to move between them.
+It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), and Photos, to add photos for the wall (AB#144) and see and delete the Hub's (AB#147), with tabs at the bottom to move between them.
 
 ## Signing in
 
@@ -44,7 +44,7 @@ The backend's To-dos (AB#120, screens O to R in `design/mockups/family-app/`), t
 
 ## Photos
 
-Adding photos for the wall (AB#144, Feature #16, screens S to Z in `design/mockups/family-app/`), through the backend's photos API ([backend README](../backend/README.md#photos)). **Photos** is the third tab (`src/lib/Photos.svelte`); for now its page is for adding them, as the wall will show them (AB#145, AB#146). `src/lib/photos.svelte.ts` sends them; `src/lib/photo-files.ts` reads and shrinks them.
+Adding photos for the wall (AB#144, Feature #16, screens S to Z in `design/mockups/family-app/`), through the backend's photos API ([backend README](../backend/README.md#photos)). **Photos** is the third tab (`src/lib/Photos.svelte`): adding them, and under that the Hub's photos (AB#147). `src/lib/photos.svelte.ts` sends them; `src/lib/photo-files.ts` reads and shrinks them.
 
 - **Share photos to FamilyHub** from the Gallery or Google Photos: the installed app is in Android's share sheet, as the manifest's `share_target` says (Chrome offers only installed apps). The share is a POST to `/share`, which the service worker answers (`src/lib/share.ts`): it keeps the files on the phone and opens the app on Photos, which takes them from there. Signed out, they wait until someone signs in.
 - **Add photos** opens the phone's photo picker, for several at once.
@@ -55,6 +55,16 @@ Adding photos for the wall (AB#144, Feature #16, screens S to Z in `design/mocku
 - **When the Hub is full** (the backend's 5,000), the page says so in the backend's words, and those photos are dropped from the phone, not tried again.
 - **Photos wait on the phone** (`src/lib/photo-store.ts`, in IndexedDB, as display copies only) and are sent one at a time, carrying on when the signal's back or the app's opened again, after 1 second, then twice as long each time up to a minute. Each is sent once: a copy already uploaded only needs its `add`, which is safe to send again. With no signal, the banner says how many will send.
 - **The rows stay** until the app is closed or more photos are added. **Sign out** clears the photos waiting, as it clears the lists.
+
+### The Hub's photos
+
+Seeing and deleting the photos on the Hub (AB#147, Feature #16, screens AA to AF in `design/mockups/family-app/`), from `GET /photos` and its read URLs. `src/lib/hub-photos.svelte.ts` keeps them, on the lists' sync (`synced.svelte.ts`); `src/lib/PhotoViewer.svelte` shows one.
+
+- **Three across, newest taken first,** as on the wall, under any photos being added, with "N on the Hub" as the count. Each tile is the 1920 px copy, so it loads only as it scrolls into view (an `IntersectionObserver`); there are no thumbnails.
+- **A tap opens one,** fitted on black, with the day it was taken and when it was added: "Added by you · 3 days ago" for this phone's Member (by `GET /me`'s id), "Added 3 days ago" for anyone else, as the backend has ids, not names. Swipe or ‹ › for the one before or after; Close, ✕ or Back go back to the grid.
+- **Delete asks nothing** and is sent at once, as at the wall, since the backend can restore a photo. Undo shows for 8 seconds and sends `restore`. With no signal, the delete waits, kept on the phone (`localStorage`) until it's sent, once, and the banner says so; an Undo before then sends nothing.
+- **Changes made at the wall or on another phone show by themselves,** with live updates for `photos`.
+- **Read URLs last an hour,** so coming back to the app after 50 minutes loads every photo again with fresh ones. The phone keeps no copies of photos, so with no signal only the photos already loaded show.
 
 ## With no signal
 
@@ -100,7 +110,7 @@ Then open <http://localhost:5173>. The service worker only runs in a build: `npm
 
 ## Checks
 
-`npm run check` (types), `npm run lint` (Prettier and ESLint), `npm test` (Vitest), `npm run build`, and the e2e tests, `npx playwright test` (Playwright, once `npx playwright install chromium` has fetched its browser). The e2e tests build the app with sample settings and play the backend themselves (`e2e/backend.ts`), Blob storage included, so they never reach the real one. The photos tests use made-up images drawn by `e2e/samples.ts`, and `e2e/share.spec.ts` runs the service worker, to share to it. GitHub Actions CI runs them all in its `family-app` job. `SCREENSHOTS_DIR=<folder> npx playwright test screens` saves the To-dos and Photos screens in each theme, with sample To-dos and made-up photos.
+`npm run check` (types), `npm run lint` (Prettier and ESLint), `npm test` (Vitest), `npm run build`, and the e2e tests, `npx playwright test` (Playwright, once `npx playwright install chromium` has fetched its browser). The e2e tests build the app with sample settings and play the backend themselves (`e2e/backend.ts`), Blob storage included, so they never reach the real one. The photos tests use made-up images drawn by `e2e/samples.ts`, and `e2e/share.spec.ts` runs the service worker, to share to it. GitHub Actions CI runs them all in its `family-app` job. `SCREENSHOTS_DIR=<folder> npx playwright test screens` saves the To-dos, Photos and the Hub's photos screens in each theme, with sample To-dos and made-up photos.
 
 ## Deploying
 
