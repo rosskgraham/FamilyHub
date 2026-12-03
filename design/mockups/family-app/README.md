@@ -30,6 +30,12 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 | `phone-x.png` | X · A HEIC photo, refused                                  | AB#144    |
 | `phone-y.png` | Y · The Hub is full                                        | AB#144    |
 | `phone-z.png` | Z · No signal                                              | AB#144    |
+| `phone-aa.png` | AA · The Hub's photos                         | AB#147    |
+| `phone-ab.png` | AB · Adding, with the Hub's photos below      | AB#147    |
+| `phone-ac.png` | AC · One photo                                | AB#147    |
+| `phone-ad.png` | AD · Deleted, with Undo                       | AB#147    |
+| `phone-ae.png` | AE · No photos on the Hub yet                 | AB#147    |
+| `phone-af.png` | AF · No signal, a delete waiting              | AB#147    |
 
 ## Decided (23 November 2026, with Ross)
 
@@ -71,5 +77,11 @@ Approved as drawn: boards S to Z.
 - **HEIC is refused with how to switch the camera off it** (X), as Ross chose for Feature #16. Other types get one line.
 - **The Hub being full isn't queued** (Y): the photos are dropped from the phone, to share again after some are deleted.
 - **No signal** (Z) uses Shopping's banner; photos wait in the phone's queue, already made smaller.
+
+## Decided (2 December 2026, with Ross, AB#147)
+
+Approved as drawn: boards AA to AF. A photo says "Added by you" for the phone's own Member and no name for anyone else (the backend knows ids, not names). Tiles load only as they scroll into view; thumbnails only later, if it feels heavy.
+
+Boards AA to AF: the Hub's photos on the Photos tab, three across, newest taken first, under anything on its way; one photo opened with Delete; Delete with Undo for 8 seconds, sent at once, as at the wall (#146). See the notes under each board.
 
 Render the PNGs again after changing `phone.html`: open it in Chromium and screenshot each screen's `.pair`.
