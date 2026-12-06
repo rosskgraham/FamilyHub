@@ -373,12 +373,18 @@ def create_app(
         if alexa.application_id(envelope) != alexa_skill_id:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't the Household's skill.")
         lists = shared_lists()
+        # The wall can show the Shopping list while someone adds to it by voice.
+        if alexa.starts_session(envelope):
+            await run_in_threadpool(_announce_alexa, live, "started")
         changes: list[int] = []
         try:
-            return await run_in_threadpool(alexa.answer, envelope, lists, SHOPPING, changes)
+            answered = await run_in_threadpool(alexa.answer, envelope, lists, SHOPPING, changes)
         finally:
             if changes:
-                _tell(live, SHOPPING, max(changes))
+                await run_in_threadpool(_tell, live, SHOPPING, max(changes))
+        if alexa.ends_session(envelope, answered):
+            await run_in_threadpool(_announce_alexa, live, "ended")
+        return answered
 
     @app.get("/live")
     def live_connection(caller: Annotated[Caller, Depends(signed_in)]) -> LiveConnection:
@@ -652,6 +658,17 @@ def _tell(live: Live | None, list_id: str, seq: int) -> None:
     except Exception:
         # The message carries no item text, so neither does the failure.
         logger.warning("Couldn't tell clients the %s list changed, up to %s.", list_id, seq, exc_info=True)
+
+
+def _announce_alexa(live: Live | None, state: str) -> None:
+    """Tells the devices an Alexa conversation started or ended. Missing it costs no more than the wall not
+    switching to the Shopping list."""
+    if live is None:
+        return
+    try:
+        live.alexa(state)
+    except Exception:
+        logger.warning("Couldn't tell clients an Alexa conversation %s.", state, exc_info=True)
 
 
 @contextmanager

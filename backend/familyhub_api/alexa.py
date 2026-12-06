@@ -46,6 +46,29 @@ _ITEM_IDS = UUID("6f0f3c1e-8d5a-4b8e-9a51-1c6d5e0a1602")
 
 ASK_WHAT = "What should I add to the Shopping list?"
 COULDNT_REACH = "Sorry, I couldn't reach the Shopping list. Try again in a minute."
+ANYTHING_ELSE = "Anything else?"
+GOODBYE = "Okay, bye."
+# What ends the conversation when Alexa hears it as the item, in match_name's form.
+GOODBYES = frozenset(
+    [
+        "that's all",
+        "that's it",
+        "thats all",
+        "thats it",
+        "nothing",
+        "nothing else",
+        "no",
+        "no thanks",
+        "no thank you",
+        "i'm done",
+        "im done",
+        "done",
+        "stop",
+        "cancel",
+        "goodbye",
+        "bye",
+    ]
+)
 
 
 class NotFromAlexa(Exception):
@@ -193,26 +216,47 @@ def application_id(envelope: dict[str, Any]) -> object:
         return None
 
 
+def starts_session(envelope: dict[str, Any]) -> bool:
+    """Whether this request opens a conversation: the first of a session, "open Family Hub" or a one-shot
+    "ask Family Hub to add milk"."""
+    session = envelope.get("session") or {}
+    request = envelope.get("request") or {}
+    return session.get("new") is True and request.get("type") != "SessionEndedRequest"
+
+
+def ends_session(envelope: dict[str, Any], answered: dict[str, Any]) -> bool:
+    """Whether the conversation is over after this answer: Alexa ended it, or the answer does."""
+    if (envelope.get("request") or {}).get("type") == "SessionEndedRequest":
+        return True
+    return answered.get("response", {}).get("shouldEndSession") is True
+
+
 def answer(envelope: dict[str, Any], lists: Lists, list_id: str, changes: list[int]) -> dict[str, Any]:
-    """Alexa's answer to a checked request. An add's sequence number goes in changes, to tell the devices."""
+    """Alexa's answer to a checked request. The conversation stays open, asking for the next item, until
+    that's all, no, stop or cancel. An add's sequence number goes in changes, to tell the devices."""
     request = envelope.get("request") or {}
     kind = request.get("type")
     if kind == "LaunchRequest":
-        return _speak(ASK_WHAT, end=False)
+        return _listen(ASK_WHAT)
     if kind == "SessionEndedRequest":
         return {"version": "1.0", "response": {}}
     if kind != "IntentRequest":
-        return _speak("Sorry, I didn't catch that.", end=True)
-    name = (request.get("intent") or {}).get("name")
-    match name:
+        return _goodbye()
+    match (request.get("intent") or {}).get("name"):
         case "AddItemIntent":
             return _add(request, lists, list_id, changes)
         case "AMAZON.HelpIntent":
-            return _speak("You can say, add milk. What should I add?", end=False)
-        case "AMAZON.StopIntent" | "AMAZON.CancelIntent" | "AMAZON.NavigateHomeIntent":
-            return _speak("Okay.", end=True)
+            return _listen("Say what to add, like milk. Say that's all when you're done.")
+        case (
+            "DoneIntent"
+            | "AMAZON.NoIntent"
+            | "AMAZON.StopIntent"
+            | "AMAZON.CancelIntent"
+            | "AMAZON.NavigateHomeIntent"
+        ):
+            return _goodbye()
         case _:
-            return _speak("I can only add to the Shopping list. Try, add milk.", end=False)
+            return _listen("Sorry, what should I add? Or say that's all.")
 
 
 def _add(request: dict[str, Any], lists: Lists, list_id: str, changes: list[int]) -> dict[str, Any]:
@@ -220,7 +264,10 @@ def _add(request: dict[str, Any], lists: Lists, list_id: str, changes: list[int]
     heard = slot.get("value")
     text = heard.strip()[:MOST_CHARACTERS].strip() if isinstance(heard, str) else ""
     if not text:
-        return _speak("What should I add?", end=False)
+        return _listen("What should I add?")
+    # While Alexa listens for the item, a goodbye can come as the item itself.
+    if match_name(text) in GOODBYES:
+        return _goodbye()
     text = text[0].upper() + text[1:]
     request_id = str(request.get("requestId", ""))
     item_id = uuid5(_ITEM_IDS, request_id)
@@ -233,18 +280,47 @@ def _add(request: dict[str, Any], lists: Lists, list_id: str, changes: list[int]
         ]
         for item in still_to_get:
             if match_name(item.text) == match_name(text):
-                return _speak(f"{item.text}'s already on the Shopping list.", end=True)
+                return _listen(f"{item.text}'s already on the list. {ANYTHING_ELSE}")
         add = Add(id=uuid5(_OPERATION_IDS, request_id), item_id=item_id, type="add", text=text)
         lists.apply(list_id, [add], BY, changes)
     except Exception as error:
         # The error's type only: its message could carry the item.
         logger.warning("Alexa couldn't reach the Shopping list (%s).", type(error).__name__)
-        return _speak(COULDNT_REACH, end=True)
-    return _speak(f"Added {text} to the Shopping list.", end=True)
+        return _speak(COULDNT_REACH)
+    return _listen(f"Added {text}. {ANYTHING_ELSE}")
 
 
-def _speak(text: str, end: bool) -> dict[str, Any]:
-    response: dict[str, Any] = {"outputSpeech": {"type": "PlainText", "text": text}, "shouldEndSession": end}
-    if not end:
-        response["reprompt"] = {"outputSpeech": {"type": "PlainText", "text": text}}
-    return {"version": "1.0", "response": response}
+def _plain(text: str) -> dict[str, str]:
+    return {"type": "PlainText", "text": text}
+
+
+def _speak(text: str) -> dict[str, Any]:
+    """Says text and ends the conversation."""
+    return {"version": "1.0", "response": {"outputSpeech": _plain(text), "shouldEndSession": True}}
+
+
+def _goodbye() -> dict[str, Any]:
+    return _speak(GOODBYE)
+
+
+def _listen(text: str) -> dict[str, Any]:
+    """Says text and keeps listening, asking for AddItemIntent's item, so a bare "eggs" is the next item."""
+    return {
+        "version": "1.0",
+        "response": {
+            "outputSpeech": _plain(text),
+            "reprompt": {"outputSpeech": _plain(ANYTHING_ELSE)},
+            "shouldEndSession": False,
+            "directives": [
+                {
+                    "type": "Dialog.ElicitSlot",
+                    "slotToElicit": "item",
+                    "updatedIntent": {
+                        "name": "AddItemIntent",
+                        "confirmationStatus": "NONE",
+                        "slots": {"item": {"name": "item", "confirmationStatus": "NONE"}},
+                    },
+                }
+            ],
+        },
+    }

@@ -129,11 +129,13 @@ class FakeAmazon:
         return self.chains[url]
 
 
-def body(request: dict[str, Any], timestamp: datetime = START, application_id: str = SKILL_ID) -> bytes:
+def body(
+    request: dict[str, Any], timestamp: datetime = START, application_id: str = SKILL_ID, new: bool = True
+) -> bytes:
     envelope = {
         "version": "1.0",
         "session": {
-            "new": True,
+            "new": new,
             "sessionId": "amzn1.echo-api.session.1",
             "application": {"applicationId": application_id},
             "user": {"userId": USER_ID},
@@ -166,8 +168,12 @@ def add_item(item: str | None, request_id: str = "amzn1.echo-api.request.1") -> 
     }
 
 
-def intent(name: str) -> dict[str, Any]:
-    return {"type": "IntentRequest", "intent": {"name": name, "confirmationStatus": "NONE"}}
+def intent(name: str, request_id: str = "amzn1.echo-api.request.1") -> dict[str, Any]:
+    return {
+        "type": "IntentRequest",
+        "requestId": request_id,
+        "intent": {"name": name, "confirmationStatus": "NONE"},
+    }
 
 
 def sign(raw: bytes, key: rsa.RSAPrivateKey = LEAF_KEY) -> str:
@@ -250,19 +256,107 @@ def to_get(store: FakeStore) -> list[str]:
 # Adding
 
 
-def test_a_signed_add_puts_the_item_on_the_shopping_list(
+def listening(response: Any) -> bool:
+    """Whether Alexa keeps listening for another item: the session open, and the item slot asked for."""
+    answer = response.json()["response"]
+    if answer.get("shouldEndSession") is not False or "reprompt" not in answer:
+        return False
+    [directive] = answer["directives"]
+    return (
+        directive["type"] == "Dialog.ElicitSlot"
+        and directive["slotToElicit"] == "item"
+        and directive["updatedIntent"]["name"] == "AddItemIntent"
+    )
+
+
+def ended(response: Any) -> bool:
+    return response.json()["response"]["shouldEndSession"] is True
+
+
+def test_a_signed_add_puts_the_item_on_the_shopping_list_and_keeps_listening(
     client: TestClient, store: FakeStore, live: FakeLive
 ) -> None:
     response = post(client, body(add_item("milk")))
 
     assert response.status_code == 200, response.text
-    assert speech(response) == "Added Milk to the Shopping list."
-    assert response.json()["response"]["shouldEndSession"] is True
+    assert speech(response) == "Added Milk. Anything else?"
+    assert listening(response)
     assert response.json()["version"] == "1.0"
     assert to_get(store) == ["Milk"]
     [logged] = store.shopping.log()
     assert (logged["type"], logged["sentBy"], logged["text"]) == ("add", "alexa", "Milk")
-    assert live.messages == [("shopping", 1)]
+    assert live.messages == [("alexa", "started"), ("shopping", 1)]
+
+
+def test_several_items_in_one_conversation(client: TestClient, store: FakeStore, live: FakeLive) -> None:
+    launch = post(client, body({"type": "LaunchRequest", "requestId": "r1"}, new=True))
+    eggs = post(client, body(add_item("eggs", "r2"), new=False))
+    bread = post(client, body(add_item("bread", "r3"), new=False))
+    done = post(client, body(intent("DoneIntent", "r4"), new=False))
+
+    assert speech(launch) == "What should I add to the Shopping list?"
+    assert listening(launch)
+    assert speech(eggs) == "Added Eggs. Anything else?"
+    assert listening(eggs)
+    assert speech(bread) == "Added Bread. Anything else?"
+    assert listening(bread)
+    assert ended(done)
+    assert speech(done) == "Okay, bye."
+    assert sorted(to_get(store)) == ["Bread", "Eggs"]
+    assert [(d["type"], d["text"], d["sentBy"]) for d in store.shopping.log()] == [
+        ("add", "Eggs", "alexa"),
+        ("add", "Bread", "alexa"),
+    ]
+    assert live.messages == [("alexa", "started"), ("shopping", 1), ("shopping", 2), ("alexa", "ended")]
+
+
+@pytest.mark.parametrize(
+    "name", ["DoneIntent", "AMAZON.NoIntent", "AMAZON.StopIntent", "AMAZON.CancelIntent"]
+)
+def test_thats_all_no_stop_and_cancel_say_goodbye_and_end(
+    client: TestClient, store: FakeStore, live: FakeLive, name: str
+) -> None:
+    response = post(client, body(intent(name), new=False))
+
+    assert response.status_code == 200
+    assert ended(response)
+    assert speech(response) == "Okay, bye."
+    assert store.shopping.docs == {}
+    assert live.messages == [("alexa", "ended")]
+
+
+@pytest.mark.parametrize("heard", ["that's all", "No", "nothing else", "stop"])
+def test_a_goodbye_heard_as_an_item_ends_without_adding(
+    client: TestClient, store: FakeStore, live: FakeLive, heard: str
+) -> None:
+    response = post(client, body(add_item(heard), new=False))
+
+    assert ended(response)
+    assert speech(response) == "Okay, bye."
+    assert store.shopping.docs == {}
+
+
+def test_the_session_ending_on_its_own_says_so_on_the_live_channel(
+    client: TestClient, live: FakeLive
+) -> None:
+    response = post(
+        client, body({"type": "SessionEndedRequest", "reason": "EXCEEDED_MAX_REPROMPTS"}, new=False)
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"version": "1.0", "response": {}}
+    assert live.messages == [("alexa", "ended")]
+
+
+def test_live_announcements_failing_dont_stop_the_add(
+    client: TestClient, store: FakeStore, live: FakeLive
+) -> None:
+    live.fail = True
+
+    response = post(client, body(add_item("milk")))
+
+    assert speech(response) == "Added Milk. Anything else?"
+    assert to_get(store) == ["Milk"]
 
 
 def test_the_item_is_stored_as_heard_trimmed_and_capitalised(client: TestClient, store: FakeStore) -> None:
@@ -284,7 +378,7 @@ def test_the_same_request_twice_adds_one_item(client: TestClient, store: FakeSto
     first = post(client, raw)
     second = post(client, raw)
 
-    assert speech(first) == speech(second) == "Added Milk to the Shopping list."
+    assert speech(first) == speech(second) == "Added Milk. Anything else?"
     assert to_get(store) == ["Milk"]
     assert len(store.shopping.log()) == 1
 
@@ -295,8 +389,8 @@ def test_an_item_already_to_get_isnt_added_again(client: TestClient, store: Fake
     response = post(client, body(add_item("milk.")))
 
     assert response.status_code == 200
-    assert speech(response) == "Milk's already on the Shopping list."
-    assert response.json()["response"]["shouldEndSession"] is True
+    assert speech(response) == "Milk's already on the list. Anything else?"
+    assert listening(response)
     assert to_get(store) == ["Milk"]
 
 
@@ -307,7 +401,7 @@ def test_an_item_only_ticked_off_is_added(client: TestClient, store: FakeStore) 
 
     response = post(client, body(add_item("milk")))
 
-    assert speech(response) == "Added Milk to the Shopping list."
+    assert speech(response) == "Added Milk. Anything else?"
     assert to_get(store) == ["Milk"]
     assert len([d for d in store.shopping.docs.values() if d["kind"] == "item"]) == 2
 
@@ -318,12 +412,12 @@ def test_an_add_with_no_item_asks_for_one(client: TestClient, store: FakeStore) 
 
         assert response.status_code == 200
         assert "What should I add" in speech(response)
-        assert response.json()["response"]["shouldEndSession"] is False
+        assert listening(response)
     assert store.shopping.docs == {}
 
 
 def test_when_cosmos_fails_alexa_says_so_and_logs_nothing_personal(
-    client: TestClient, store: FakeStore, caplog: pytest.LogCaptureFixture
+    client: TestClient, store: FakeStore, live: FakeLive, caplog: pytest.LogCaptureFixture
 ) -> None:
     def failing(_writes: object) -> None:
         raise CosmosHttpResponseError(status_code=503, message="Service unavailable")
@@ -335,7 +429,8 @@ def test_when_cosmos_fails_alexa_says_so_and_logs_nothing_personal(
 
     assert response.status_code == 200
     assert speech(response) == "Sorry, I couldn't reach the Shopping list. Try again in a minute."
-    assert response.json()["response"]["shouldEndSession"] is True
+    assert ended(response)
+    assert live.messages == [("alexa", "started"), ("alexa", "ended")]
     assert caplog.records, "the failure is logged"
     assert "biscuits" not in caplog.text.lower()
     assert USER_ID not in caplog.text
@@ -344,36 +439,28 @@ def test_when_cosmos_fails_alexa_says_so_and_logs_nothing_personal(
 # Other requests
 
 
-def test_launch_asks_what_to_add_and_keeps_listening(client: TestClient) -> None:
+def test_launch_asks_what_to_add_keeps_listening_and_says_its_started(
+    client: TestClient, live: FakeLive
+) -> None:
     response = post(client, body({"type": "LaunchRequest"}))
 
     assert response.status_code == 200
     assert speech(response) == "What should I add to the Shopping list?"
-    assert response.json()["response"]["shouldEndSession"] is False
-    assert "reprompt" in response.json()["response"]
+    assert listening(response)
+    assert live.messages == [("alexa", "started")]
 
 
-@pytest.mark.parametrize(
-    "name", ["AMAZON.HelpIntent", "AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.FallbackIntent"]
-)
-def test_the_built_in_intents_answer_briefly(client: TestClient, store: FakeStore, name: str) -> None:
-    response = post(client, body(intent(name)))
+@pytest.mark.parametrize("name", ["AMAZON.HelpIntent", "AMAZON.FallbackIntent"])
+def test_help_and_fallback_answer_briefly_and_keep_listening(
+    client: TestClient, store: FakeStore, live: FakeLive, name: str
+) -> None:
+    response = post(client, body(intent(name), new=False))
 
     assert response.status_code == 200
     assert 0 < len(speech(response)) <= 100
+    assert listening(response)
     assert store.shopping.docs == {}
-
-
-def test_stop_and_cancel_end_the_session(client: TestClient) -> None:
-    for name in ("AMAZON.StopIntent", "AMAZON.CancelIntent"):
-        assert post(client, body(intent(name))).json()["response"]["shouldEndSession"] is True
-
-
-def test_session_ended_gets_an_empty_answer(client: TestClient) -> None:
-    response = post(client, body({"type": "SessionEndedRequest", "reason": "USER_INITIATED"}))
-
-    assert response.status_code == 200
-    assert response.json() == {"version": "1.0", "response": {}}
+    assert live.messages == []
 
 
 # Who may call it
@@ -593,11 +680,20 @@ def test_the_interaction_model_is_ready_for_the_console() -> None:
         "AMAZON.CancelIntent",
         "AMAZON.FallbackIntent",
         "AMAZON.NavigateHomeIntent",
+        "AMAZON.NoIntent",
     ):
         assert built_in in intents
     add_intent = intents["AddItemIntent"]
-    assert add_intent["slots"] == [{"name": "item", "type": "AMAZON.SearchQuery"}]
+    assert [(s["name"], s["type"]) for s in add_intent["slots"]] == [("item", "AMAZON.SearchQuery")]
     assert {"add {item}", "put {item} on the list", "add {item} to the list"} <= set(add_intent["samples"])
+    assert "and {item}" in add_intent["samples"]
+    # While the skill keeps listening it asks for the item slot, so a bare "eggs" fills it.
+    [slot] = add_intent["slots"]
+    assert "{item}" in slot["samples"]
+    assert {"that's all", "no thanks"} <= set(intents["DoneIntent"]["samples"])
+    [dialog] = json.loads(MODEL.read_text(encoding="utf-8"))["interactionModel"]["dialog"]["intents"]
+    assert dialog["name"] == "AddItemIntent"
+    assert dialog["slots"][0]["name"] == "item"
     for sample in add_intent["samples"]:
         # A SearchQuery slot needs a carrier phrase alongside it.
         assert "{item}" in sample

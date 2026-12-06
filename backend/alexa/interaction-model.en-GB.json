@@ -8,19 +8,44 @@
           "slots": [
             {
               "name": "item",
-              "type": "AMAZON.SearchQuery"
+              "type": "AMAZON.SearchQuery",
+              "samples": [
+                "{item}",
+                "and {item}",
+                "add {item}",
+                "some {item}"
+              ]
             }
           ],
           "samples": [
             "add {item}",
+            "and {item}",
             "add {item} to the list",
             "add {item} to the shopping list",
-            "add {item} to the shopping",
             "put {item} on the list",
             "put {item} on the shopping list",
             "we need {item}",
-            "we're out of {item}"
+            "we're out of {item}",
+            "also {item}"
           ]
+        },
+        {
+          "name": "DoneIntent",
+          "slots": [],
+          "samples": [
+            "that's all",
+            "that's it",
+            "nothing else",
+            "no thanks",
+            "no thank you",
+            "I'm done",
+            "done",
+            "finished"
+          ]
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
         },
         {
           "name": "AMAZON.HelpIntent",
@@ -44,6 +69,27 @@
         }
       ],
       "types": []
-    }
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "AddItemIntent",
+          "delegationStrategy": "SKILL_RESPONSE",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "item",
+              "type": "AMAZON.SearchQuery",
+              "confirmationRequired": false,
+              "elicitationRequired": false,
+              "prompts": {}
+            }
+          ]
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    },
+    "prompts": []
   }
 }

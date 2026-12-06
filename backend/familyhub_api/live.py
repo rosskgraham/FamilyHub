@@ -4,6 +4,10 @@ Clients connect to Web PubSub, with a URL from GET /live, and the API tells ever
 changed: {"list": "shopping", "seq": 12}. Never the change itself, so a missed message costs nothing: the
 client catches up from its last seq when it next asks. Every list's messages go to every connection, through
 one hub.
+
+When someone starts or stops adding to the Shopping list by voice, every connection hears
+{"alexa": "started"} or {"alexa": "ended"} (#161), so the wall can show the list while they do. Clients
+that don't know it ignore it, as it has no list or seq.
 """
 
 import os
@@ -30,6 +34,10 @@ class Live(Protocol):
 
     def changed(self, list_id: str, seq: int) -> None:
         """Tells every connection the list changed, up to seq. Raises if it couldn't."""
+        ...
+
+    def alexa(self, state: str) -> None:
+        """Tells every connection an Alexa conversation has started or ended. Raises if it couldn't."""
         ...
 
 
@@ -65,3 +73,6 @@ class WebPubSubLive:
 
     def changed(self, list_id: str, seq: int) -> None:
         self._service().send_to_all({"list": list_id, "seq": seq}, content_type="application/json")
+
+    def alexa(self, state: str) -> None:
+        self._service().send_to_all({"alexa": state}, content_type="application/json")
