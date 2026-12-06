@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Alarm } from '#lib/alarms.ts';
 import type { Timer } from '#lib/timers.ts';
 
 // GET /api/screen tells the Pi's screen service whether to darken the screen. A timer that runs or rings keeps it lit
@@ -6,6 +7,7 @@ import type { Timer } from '#lib/timers.ts';
 
 let at = new Date('2026-10-28T01:00:00Z'); // inside Lights out, 00:00 to 06:00
 let timers: Timer[] = [];
+let alarms: Alarm[] = [];
 
 vi.mock('#lib/server/now.ts', () => ({ now: () => at }));
 vi.mock('#lib/server/screen.ts', () => ({ screenTouched: () => {}, screenTouches: () => 3 }));
@@ -16,10 +18,19 @@ vi.mock('#lib/server/settings.ts', () => ({
 		lightsOutOn: true
 	})
 }));
+vi.mock('#lib/server/alarms/index.ts', () => ({ hubAlarms: () => ({ list: () => alarms }) }));
 vi.mock('#lib/server/timers/index.ts', () => ({ hubTimers: () => ({ list: () => timers }) }));
 
 const { GET } = await import('./+server.ts');
 const answer = async () => (await GET({} as Parameters<typeof GET>[0])).json();
+const alarm = (nextAt: string | null, enabled = true): Alarm => ({
+	id: 1,
+	time: '01:10',
+	days: [],
+	name: null,
+	enabled,
+	nextAt
+});
 const timer = (endsAt: string): Timer => ({ id: 1, minutes: 10, name: null, endsAt });
 
 beforeEach(() => {
@@ -49,5 +60,28 @@ describe('GET /api/screen', () => {
 		expect((await answer()).lightsOut).toBe(false);
 		timers = [];
 		expect((await answer()).lightsOut).toBe(true);
+	});
+
+	describe('alarms (AB#153)', () => {
+		it('says lights out until a minute before an alarm, then not', async () => {
+			alarms = [alarm('2026-10-28T01:10:00Z')]; // rings at 01:10
+			at = new Date('2026-10-28T01:08:59Z');
+			expect((await answer()).lightsOut).toBe(true);
+			at = new Date('2026-10-28T01:09:00Z');
+			expect((await answer()).lightsOut).toBe(false);
+		});
+
+		it('stays lit while it rings, and goes dark again once it is stopped', async () => {
+			alarms = [alarm('2026-10-28T01:10:00Z')];
+			at = new Date('2026-10-28T01:12:00Z');
+			expect((await answer()).lightsOut).toBe(false);
+			alarms = [alarm('2026-10-29T01:10:00Z')]; // Stop moved it to tomorrow
+			expect((await answer()).lightsOut).toBe(true);
+		});
+
+		it('ignores one that is switched off', async () => {
+			alarms = [alarm(null, false)];
+			expect((await answer()).lightsOut).toBe(true);
+		});
 	});
 });

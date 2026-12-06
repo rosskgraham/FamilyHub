@@ -1,0 +1,201 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { NOW, TIMERS_URL } from '../playwright.config.ts';
+
+// Alarms at a time of day (AB#153): the Alarms tab of the Timers panel, and an alarm ringing. They run on the Hub the
+// timer tests use, in order, each test clearing the alarms the one before set. That Hub's clock is fixed at NOW,
+// Wednesday 28 October 2026, 08:15 in the UK, and the page's clock is moved on to ring one. The next-ring times, the
+// clock changes and the store, including a restart, are tested in src/lib/alarms.test.ts and src/lib/server/alarms.
+
+test.use({ baseURL: TIMERS_URL });
+test.describe.configure({ mode: 'serial' });
+
+const at = (minutes: number) => new Date(new Date(NOW).getTime() + minutes * 60_000);
+const origin = { origin: TIMERS_URL };
+
+test.beforeEach(async ({ page, request }) => {
+	const { alarms } = (await (await request.get('/api/alarms')).json()) as { alarms: { id: number }[] };
+	for (const { id } of alarms)
+		expect((await request.delete(`/api/alarms/${id}`, { headers: origin })).status()).toBe(200);
+	await page.clock.setFixedTime(new Date(NOW));
+});
+
+const add = async (request: APIRequestContext, data: { time: string; days?: number[]; name?: string }) => {
+	const response = await request.post('/api/alarms', { data, headers: origin });
+	expect(response.status()).toBe(201);
+	return (await response.json()) as { id: number };
+};
+
+const openAlarms = async (page: Page) => {
+	await page.locator('header .timer').click();
+	await page.getByRole('tab', { name: 'Alarms' }).click();
+	const panel = page.getByRole('dialog', { name: 'Alarms' });
+	await expect(panel).toBeVisible();
+	return panel;
+};
+
+test('+ and − set the time in 5-minute steps, the days and a name are chosen, and Save lists the alarm', async ({
+	page
+}) => {
+	await page.goto('/');
+	const panel = await openAlarms(page);
+	await expect(panel.getByTestId('alarm-time')).toHaveText('08:20');
+	await panel.getByRole('button', { name: 'Later' }).click();
+	await panel.getByRole('button', { name: 'Later' }).click();
+	await panel.getByRole('button', { name: 'Earlier' }).click();
+	await expect(panel.getByTestId('alarm-time')).toHaveText('08:25');
+	for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'])
+		await panel.getByRole('button', { name: day, exact: true }).click();
+	await panel.getByRole('button', { name: 'Leave for school' }).click();
+	await panel.getByRole('button', { name: 'Save alarm' }).click();
+	const row = panel.getByTestId('alarm');
+	await expect(row).toHaveCount(1);
+	await expect(row).toContainText('08:25');
+	await expect(row).toContainText('Leave for school');
+	await expect(row).toContainText('Mon–Fri · next today');
+	// Saved: it survives a reload.
+	await page.reload();
+	await openAlarms(page);
+	await expect(page.getByTestId('alarm')).toContainText('Leave for school');
+});
+
+test('with no days chosen it is once, and a typed name shows', async ({ page }) => {
+	await page.goto('/');
+	const panel = await openAlarms(page);
+	await panel.getByRole('button', { name: 'Type…' }).click();
+	await page.getByRole('textbox', { name: 'Alarm name' }).fill('Swimming bag');
+	await page.getByRole('dialog', { name: 'Name the alarm' }).getByRole('button', { name: 'Done' }).click();
+	await page.getByRole('button', { name: 'Save alarm' }).click();
+	await expect(page.getByTestId('alarm')).toContainText('Swimming bag');
+	await expect(page.getByTestId('alarm')).toContainText('Once · next today');
+});
+
+test('the switch turns an alarm off without losing it, and on again; tapping it edits it; Delete removes it', async ({
+	page,
+	request
+}) => {
+	await add(request, { time: '19:00', days: [2], name: 'Bins out' });
+	await page.goto('/');
+	const panel = await openAlarms(page);
+	const row = panel.getByTestId('alarm');
+	const toggle = row.getByRole('switch');
+	await expect(toggle).toBeChecked();
+	await toggle.click();
+	await expect(toggle).not.toBeChecked();
+	await expect(row).toContainText('Wednesdays · off');
+	await toggle.click();
+	await expect(toggle).toBeChecked();
+	await expect(row).toContainText('Wednesdays · next today');
+
+	await row.getByRole('button', { name: /^Change Bins out/ }).click();
+	await expect(panel.getByTestId('alarm-time')).toHaveText('19:00');
+	await panel.getByRole('button', { name: 'Later' }).click();
+	await panel.getByRole('button', { name: 'Save changes' }).click();
+	await expect(row).toContainText('19:05');
+	await expect(row).toContainText('Bins out');
+
+	await row.getByRole('button', { name: /^Change Bins out/ }).click();
+	await panel.getByRole('button', { name: 'Delete' }).click();
+	await expect(panel.getByTestId('alarm')).toHaveCount(0);
+	await expect(panel).toContainText('No alarms set');
+});
+
+test('the Alarms tab, in the Day and Evening themes, as in mockup F', async ({ page, request }) => {
+	await add(request, { time: '08:15', days: [0, 1, 2, 3, 4], name: 'Leave for school' });
+	await add(request, { time: '19:00', days: [2], name: 'Bins out' });
+	await page.goto('/');
+	await openAlarms(page);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('alarm-panel.png');
+	await page.goto('/?theme=evening');
+	await openAlarms(page);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('alarm-panel-evening.png');
+});
+
+test('an alarm is a time, days 0 to 6 and a name of 20 characters at most', async ({ request }) => {
+	const post = (data: unknown) => request.post('/api/alarms', { data, headers: origin });
+	for (const data of [
+		{},
+		{ time: '8:15' },
+		{ time: '24:00' },
+		{ time: '08:15', days: [7] },
+		{ time: '08:15', days: 'x' }
+	])
+		expect((await post(data)).status()).toBe(400);
+	expect((await post({ time: '08:15', name: 'x'.repeat(21) })).status()).toBe(400);
+	expect((await request.delete('/api/alarms/99999', { headers: origin })).status()).toBe(404);
+});
+
+test.describe('an alarm rings', () => {
+	const ringingScreen = (page: Page) => page.getByRole('alertdialog');
+
+	test('at its time over everything, with a bell, Alarm and the time, +5 min and Stop; Stop switches a once alarm off', async ({
+		page,
+		request
+	}) => {
+		await add(request, { time: '08:30', name: 'Bins out' });
+		await page.goto('/');
+		await expect(ringingScreen(page)).toBeHidden();
+		await page.clock.setFixedTime(at(15 + 0.2));
+		const ringing = ringingScreen(page);
+		await expect(ringing).toContainText('Alarm 08:30');
+		await expect(ringing).toContainText('Bins out · rang 0:12 ago');
+		await expect(ringing.getByRole('button', { name: '+5 min' })).toBeVisible();
+		expect(await ringing.boundingBox()).toMatchObject({ x: 0, y: 0, width: 1920, height: 1080 });
+		await page.evaluate(() => document.fonts.ready);
+		await expect(page).toHaveScreenshot('alarm-ringing.png');
+		await ringing.getByRole('button', { name: 'Stop' }).click();
+		await expect(ringing).toBeHidden();
+		// A once alarm is off now, but still listed.
+		await page.reload();
+		await openAlarms(page);
+		await expect(page.getByTestId('alarm').getByRole('switch')).not.toBeChecked();
+	});
+
+	test('a repeating alarm waits for its next day after Stop; +5 min rings it again later', async ({
+		page,
+		request
+	}) => {
+		await add(request, { time: '08:16', days: [0, 1, 2, 3, 4] });
+		await page.goto('/');
+		await page.clock.setFixedTime(at(2));
+		await ringingScreen(page).getByRole('button', { name: '+5 min' }).click();
+		await expect(ringingScreen(page)).toBeHidden();
+		// The server's clock stands at NOW, so +5 min rings it again at 08:20.
+		await page.clock.setFixedTime(at(5.5));
+		await expect(ringingScreen(page)).toContainText('Alarm 08:16');
+		await ringingScreen(page).getByRole('button', { name: 'Stop' }).click();
+		await expect(ringingScreen(page)).toBeHidden();
+		await page.reload();
+		await openAlarms(page);
+		await expect(page.getByTestId('alarm')).toContainText('Mon–Fri · next tomorrow');
+	});
+
+	test('clears itself 30 minutes after it rang', async ({ page, request }) => {
+		await add(request, { time: '08:16', days: [0, 1, 2, 3, 4] });
+		await page.goto('/');
+		await page.clock.setFixedTime(at(10));
+		await expect(ringingScreen(page)).toBeVisible();
+		await page.clock.setFixedTime(at(1 + 30));
+		await expect(ringingScreen(page)).toBeHidden();
+	});
+
+	test('a switched-off alarm does not ring', async ({ page, request }) => {
+		const { id } = await add(request, { time: '08:16' });
+		expect((await request.patch(`/api/alarms/${id}`, { data: { enabled: false }, headers: origin })).status()).toBe(
+			200
+		);
+		await page.goto('/');
+		await page.clock.setFixedTime(at(10));
+		await page.waitForTimeout(1500);
+		await expect(ringingScreen(page)).toBeHidden();
+	});
+
+	test('rings in the Sleep colours over Sleep', async ({ page, request }) => {
+		await add(request, { time: '23:30' });
+		await page.goto('/');
+		await page.clock.setFixedTime(new Date('2026-10-28T23:30:12Z'));
+		await expect(ringingScreen(page)).toContainText('Alarm 23:30');
+		await expect(page.locator('#ringing')).toHaveClass(/night/);
+	});
+});

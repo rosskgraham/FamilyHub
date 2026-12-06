@@ -2,6 +2,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { clock } from '#lib/clock.svelte.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
+	import AlarmsTab from './AlarmsTab.svelte';
+	import { MAX_NAME as MAX_ALARM_NAME, type Alarm } from '#lib/alarms.ts';
 	import { timerPanel } from '#lib/timer-panel.svelte.ts';
 	import {
 		MAX_NAME,
@@ -19,7 +21,12 @@
 	// The Timers panel (mockup C in design/mockups/timers/), opened by the Timer button in the header. It looks and
 	// closes like the Heating panel. The timers are the Hub's server's (AB#151); each change asks it, then loads again.
 
-	let { timers }: { timers: Timer[] } = $props();
+	let { timers, alarms = [] }: { timers: Timer[]; alarms?: Alarm[] } = $props();
+
+	// Two tabs (AB#153): Timers, and Alarms at a time of day. Naming one, with the keyboard, is the same small card.
+	let tab = $state<'timers' | 'alarms'>('timers');
+	let alarmName = $state<string | null>(null);
+	let namingAlarm = $state(false);
 
 	const running = $derived(soonestFirst(timers));
 	const full = $derived(timers.length >= MAX_TIMERS);
@@ -65,12 +72,32 @@
 <!-- Tapping anywhere outside the card closes it, as does Close. -->
 <div
 	class="backdrop"
-	class:naming
+	class:naming={naming || namingAlarm}
 	role="presentation"
 	onclick={(e) => e.target === e.currentTarget && timerPanel.close()}
 >
-	<div class="card" class:small={naming} role="dialog" aria-modal="true" aria-labelledby="timers-title">
-		{#if naming}
+	<div class="card" class:small={naming || namingAlarm} role="dialog" aria-modal="true" aria-labelledby="timers-title">
+		{#if namingAlarm}
+			<div class="top">
+				<h2 id="timers-title">Name the alarm</h2>
+			</div>
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					alarmName = alarmName?.trim() || null;
+					namingAlarm = false;
+				}}
+			>
+				<input
+					aria-label="Alarm name"
+					bind:value={() => alarmName ?? '', (v) => (alarmName = v)}
+					maxlength={MAX_ALARM_NAME}
+					autocomplete="off"
+					use:focus
+				/>
+				<button type="submit" class="go">Done</button>
+			</form>
+		{:else if naming}
 			<div class="top">
 				<h2 id="timers-title">Name the timer</h2>
 			</div>
@@ -92,89 +119,107 @@
 			</form>
 		{:else}
 			<div class="top">
-				<h2 id="timers-title">Timers</h2>
+				<h2 id="timers-title">{tab === 'alarms' ? 'Alarms' : 'Timers'}</h2>
+				<div class="tabs" role="tablist" aria-label="Timers or alarms">
+					<button
+						role="tab"
+						aria-selected={tab === 'timers'}
+						class:on={tab === 'timers'}
+						onclick={() => (tab = 'timers')}>Timers</button
+					>
+					<button
+						role="tab"
+						aria-selected={tab === 'alarms'}
+						class:on={tab === 'alarms'}
+						onclick={() => (tab = 'alarms')}>Alarms</button
+					>
+				</div>
 				<button class="close" bind:this={close} onclick={() => timerPanel.close()}>Close</button>
 			</div>
 
-			<div class="columns">
-				<div class="start">
-					<h3>Start a timer</h3>
-					<div class="presets">
-						{#each PRESETS as preset (preset)}
-							<button class="preset" disabled={full} onclick={() => start(preset)}>
-								<span class="n">{preset}</span><span class="u">min</span>
-							</button>
-						{/each}
-					</div>
-					<div class="own-label">Or set your own</div>
-					<div class="own">
-						<button
-							class="step"
-							aria-label="Fewer minutes"
-							disabled={minutes <= 1}
-							onclick={() => (minutes = stepMinutes(minutes, -1))}>−</button
-						>
-						<div class="length tabular" aria-live="polite">{minutes}<small>min</small></div>
-						<button
-							class="step"
-							aria-label="More minutes"
-							disabled={minutes >= 180}
-							onclick={() => (minutes = stepMinutes(minutes, 1))}>+</button
-						>
-						<button class="start-button" disabled={full} onclick={() => start(minutes)}>Start</button>
-					</div>
-					<div class="chips" role="group" aria-label="Name">
-						<button class="chip" class:on={name === null} aria-pressed={name === null} onclick={() => (name = null)}
-							>No name</button
-						>
-						{#each NAME_CHIPS as chip (chip)}
-							<button class="chip" class:on={name === chip} aria-pressed={name === chip} onclick={() => (name = chip)}
-								>{chip}</button
-							>
-						{/each}
-						<button class="chip" class:on={typed} aria-pressed={typed} onclick={() => (naming = true)}>
-							{typed ? name : 'Type…'}
-						</button>
-					</div>
-				</div>
-
-				<div class="running">
-					<h3>Running</h3>
-					{#each running as timer (timer.id)}
-						{@const left = timeLeft(timer, clock.now)}
-						<div class="row" data-testid="running-timer">
-							<div class="time tabular" class:done={left === 0}>{left === 0 ? 'Done' : formatLeft(left)}</div>
-							<div class="what">
-								<div class="name">{timerLabel(timer)}</div>
-								<div class="sub">{timer.minutes} min · done at {showTime(new Date(timer.endsAt))}</div>
-							</div>
-							<button
-								class="small-button"
-								aria-label="Add a minute to {timerLabel(timer)}"
-								onclick={() => ask(`/api/timers/${timer.id}/minute`, 'POST')}>+1 min</button
-							>
-							<button
-								class="small-button"
-								aria-label="Stop {timerLabel(timer)}"
-								onclick={() => ask(`/api/timers/${timer.id}`, 'DELETE')}>Stop</button
-							>
+			{#if tab === 'alarms'}
+				<AlarmsTab {alarms} bind:name={alarmName} ontype={() => (namingAlarm = true)} />
+			{:else}
+				<div class="columns">
+					<div class="start">
+						<h3>Start a timer</h3>
+						<div class="presets">
+							{#each PRESETS as preset (preset)}
+								<button class="preset" disabled={full} onclick={() => start(preset)}>
+									<span class="n">{preset}</span><span class="u">min</span>
+								</button>
+							{/each}
 						</div>
-					{:else}
-						<div class="none">Nothing running</div>
-					{/each}
-				</div>
-			</div>
+						<div class="own-label">Or set your own</div>
+						<div class="own">
+							<button
+								class="step"
+								aria-label="Fewer minutes"
+								disabled={minutes <= 1}
+								onclick={() => (minutes = stepMinutes(minutes, -1))}>−</button
+							>
+							<div class="length tabular" aria-live="polite">{minutes}<small>min</small></div>
+							<button
+								class="step"
+								aria-label="More minutes"
+								disabled={minutes >= 180}
+								onclick={() => (minutes = stepMinutes(minutes, 1))}>+</button
+							>
+							<button class="start-button" disabled={full} onclick={() => start(minutes)}>Start</button>
+						</div>
+						<div class="chips" role="group" aria-label="Name">
+							<button class="chip" class:on={name === null} aria-pressed={name === null} onclick={() => (name = null)}
+								>No name</button
+							>
+							{#each NAME_CHIPS as chip (chip)}
+								<button class="chip" class:on={name === chip} aria-pressed={name === chip} onclick={() => (name = chip)}
+									>{chip}</button
+								>
+							{/each}
+							<button class="chip" class:on={typed} aria-pressed={typed} onclick={() => (naming = true)}>
+								{typed ? name : 'Type…'}
+							</button>
+						</div>
+					</div>
 
-			{#if full}
-				<div class="limit" role="status">{MAX_TIMERS} timers is the most. Stop one to start another.</div>
+					<div class="running">
+						<h3>Running</h3>
+						{#each running as timer (timer.id)}
+							{@const left = timeLeft(timer, clock.now)}
+							<div class="row" data-testid="running-timer">
+								<div class="time tabular" class:done={left === 0}>{left === 0 ? 'Done' : formatLeft(left)}</div>
+								<div class="what">
+									<div class="name">{timerLabel(timer)}</div>
+									<div class="sub">{timer.minutes} min · done at {showTime(new Date(timer.endsAt))}</div>
+								</div>
+								<button
+									class="small-button"
+									aria-label="Add a minute to {timerLabel(timer)}"
+									onclick={() => ask(`/api/timers/${timer.id}/minute`, 'POST')}>+1 min</button
+								>
+								<button
+									class="small-button"
+									aria-label="Stop {timerLabel(timer)}"
+									onclick={() => ask(`/api/timers/${timer.id}`, 'DELETE')}>Stop</button
+								>
+							</div>
+						{:else}
+							<div class="none">Nothing running</div>
+						{/each}
+					</div>
+				</div>
+
+				{#if full}
+					<div class="limit" role="status">{MAX_TIMERS} timers is the most. Stop one to start another.</div>
+				{/if}
+				{#if problem}
+					<div class="limit" role="alert">{problem}</div>
+				{/if}
+				<div class="foot">
+					A finished timer shows Done until someone taps Stop. Set on the Hub only: the Kitchen Echo’s timers don’t show
+					here.
+				</div>
 			{/if}
-			{#if problem}
-				<div class="limit" role="alert">{problem}</div>
-			{/if}
-			<div class="foot">
-				A finished timer shows Done until someone taps Stop. Set on the Hub only: the Kitchen Echo’s timers don’t show
-				here.
-			</div>
 		{/if}
 	</div>
 </div>
@@ -224,6 +269,29 @@
 		margin: 0 0 16px;
 		font-size: 30px;
 		font-weight: 700;
+	}
+	.tabs {
+		display: flex;
+		gap: 6px;
+		padding: 6px;
+		border-radius: 24px;
+		background: var(--soft);
+		margin-right: auto;
+		margin-left: 40px;
+	}
+	.tabs button {
+		height: 60px;
+		padding: 0 30px;
+		border: 0;
+		border-radius: 18px;
+		background: none;
+		color: var(--dim);
+		font-size: 28px;
+		font-weight: 700;
+	}
+	.tabs button.on {
+		background: var(--card);
+		color: var(--ink);
 	}
 	.close {
 		height: 72px;

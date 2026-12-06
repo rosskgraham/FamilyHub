@@ -1,20 +1,49 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { clock } from '#lib/clock.svelte.ts';
+	import { alarmLabel, type Alarm } from '#lib/alarms.ts';
 	import { ring } from '#lib/ring.ts';
+	import { showTime } from '#lib/show-time.svelte.ts';
+	import { ukTime, dayKey } from '#lib/time.ts';
 	import { finishedAgo, formatLeft, soundDue, soonestFirst, timeLeft, timerLabel, type Timer } from '#lib/timers.ts';
 	import BellIcon from './BellIcon.svelte';
 	import TimerIcon from './TimerIcon.svelte';
 
 	// A finished timer rings (mockups D and E in design/mockups/timers/): the whole screen over any view, panel, the
 	// keyboard and Sleep, with the ring sound every few seconds for 2 minutes. The earliest finished shows first; Stop
-	// shows the next. `night` draws it in the Sleep colours, so it isn't a glare in the dark (AB#152).
+	// shows the next. An alarm at a time of day rings the same way (AB#153), with a bell and its time, and +5 min where
+	// a timer has +1 min. `night` draws it in the Sleep colours, so it isn't a glare in the dark (AB#152).
 
-	let { ringing, timers, night }: { ringing: Timer[]; timers: Timer[]; night: boolean } = $props();
+	let {
+		ringing,
+		timers,
+		alarms = [],
+		night
+	}: { ringing: Timer[]; timers: Timer[]; alarms?: Alarm[]; night: boolean } = $props();
 
-	const first = $derived(ringing[0]);
+	// What's ringing, the earliest first.
+	type Item = { kind: 'timer'; at: string; timer: Timer } | { kind: 'alarm'; at: string; alarm: Alarm };
+	const items = $derived<Item[]>(
+		[
+			...ringing.map((timer): Item => ({ kind: 'timer', at: timer.endsAt, timer })),
+			...alarms.map((alarm): Item => ({ kind: 'alarm', at: alarm.nextAt!, alarm }))
+		].sort((a, b) => a.at.localeCompare(b.at))
+	);
+
+	const first = $derived(items[0]);
+	const title = $derived(
+		!first
+			? ''
+			: first.kind === 'timer'
+				? `${timerLabel(first.timer)} is done`
+				: `Alarm ${showTime(ukTime(dayKey(new Date(first.at)), first.alarm.time))}`
+	);
 	const sub = $derived(
-		first ? `${first.name ? `${first.minutes} min timer · ` : ''}finished ${finishedAgo(first, clock.now)} ago` : ''
+		!first
+			? ''
+			: first.kind === 'timer'
+				? `${first.timer.name ? `${first.timer.minutes} min timer · ` : ''}finished ${finishedAgo(first.timer, clock.now)} ago`
+				: `${first.alarm.name ? `${alarmLabel(first.alarm)} · ` : ''}rang ${finishedAgo({ endsAt: first.at }, clock.now)} ago`
 	);
 	// The others still counting down, along the bottom.
 	const others = $derived(soonestFirst(timers).filter((t) => !ringing.includes(t) && timeLeft(t, clock.now) > 0));
@@ -24,7 +53,13 @@
 	let lastRang: Date | null = null;
 	$effect(() => {
 		const at = clock.now;
-		if (soundDue(ringing, at, lastRang)) {
+		if (
+			soundDue(
+				items.map((i) => ({ endsAt: i.at })),
+				at,
+				lastRang
+			)
+		) {
 			lastRang = at;
 			ring();
 		}
@@ -43,17 +78,22 @@
 {#if first}
 	<div id="ringing" class="ringing" class:night role="alertdialog" aria-modal="true" aria-labelledby="ringing-title">
 		<div class="icon">
-			{#if night}<BellIcon size={112} />{:else}<TimerIcon size={112} />{/if}
+			{#if night || first.kind === 'alarm'}<BellIcon size={112} />{:else}<TimerIcon size={112} />{/if}
 		</div>
-		<h2 id="ringing-title" class="what">{timerLabel(first)} is done</h2>
+		<h2 id="ringing-title" class="what">{title}</h2>
 		<div class="sub tabular">{sub}</div>
 		<div class="acts">
-			<button class="plus" onclick={() => ask(`/api/timers/${first.id}/minute`, 'POST')}>+1 min</button>
-			<button class="stop" onclick={() => ask(`/api/timers/${first.id}`, 'DELETE')}>Stop</button>
+			{#if first.kind === 'timer'}
+				<button class="plus" onclick={() => ask(`/api/timers/${first.timer.id}/minute`, 'POST')}>+1 min</button>
+				<button class="stop" onclick={() => ask(`/api/timers/${first.timer.id}`, 'DELETE')}>Stop</button>
+			{:else}
+				<button class="plus" onclick={() => ask(`/api/alarms/${first.alarm.id}/snooze`, 'POST')}>+5 min</button>
+				<button class="stop" onclick={() => ask(`/api/alarms/${first.alarm.id}/stop`, 'POST')}>Stop</button>
+			{/if}
 		</div>
-		{#if ringing.length > 1 || others.length > 0}
+		{#if items.length > 1 || others.length > 0}
 			<div class="also">
-				{#if ringing.length > 1}<span>{ringing.length - 1} more finished</span>{/if}
+				{#if items.length > 1}<span>{items.length - 1} more finished</span>{/if}
 				{#each others as other (other.id)}
 					<span>{timerLabel(other)} · <span class="tabular">{formatLeft(timeLeft(other, clock.now))}</span> left</span>
 				{/each}

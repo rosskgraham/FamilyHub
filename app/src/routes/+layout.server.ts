@@ -4,6 +4,7 @@ import { loadHeating } from '#lib/server/nest/index.ts';
 import { loadWeather, sunTimes } from '#lib/server/weather/index.ts';
 import { now } from '#lib/server/now.ts';
 import { screenAsked } from '#lib/server/screen-asks.ts';
+import { hubAlarms } from '#lib/server/alarms/index.ts';
 import { hubTimers } from '#lib/server/timers/index.ts';
 import { shoppingIsLive } from '#lib/server/shopping/index.ts';
 import { readClockFormat, readSleepHours, readThemeChoice } from '#lib/server/settings.ts';
@@ -36,6 +37,8 @@ export const load: LayoutServerLoad = async ({ url }) => {
 		heating,
 		// The kitchen timers, running or finished, kept by the Hub's server (AB#151).
 		timers: hubTimers().list(),
+		// Alarms at a time of day, kept the same way (AB#153).
+		alarms: hubAlarms().list(),
 		theme,
 		themeChoice,
 		clockFormat,

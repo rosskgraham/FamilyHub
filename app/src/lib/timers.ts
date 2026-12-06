@@ -102,7 +102,7 @@ export function ringing(timers: Timer[], now: Date): Timer[] {
 }
 
 /** Whether to play the ring now: a timer finished in the last 2 minutes, and the last ring was at least 5 seconds ago. */
-export function soundDue(timers: Timer[], now: Date, lastRang: Date | null): boolean {
+export function soundDue(timers: Pick<Timer, 'endsAt'>[], now: Date, lastRang: Date | null): boolean {
 	if (lastRang && now.getTime() - lastRang.getTime() < RING_REPEAT_MS) return false;
 	return timers.some((t) => {
 		const since = sinceEnd(t, now);
