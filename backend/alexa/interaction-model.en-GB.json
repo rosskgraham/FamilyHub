@@ -82,14 +82,26 @@
               "name": "item",
               "type": "AMAZON.SearchQuery",
               "confirmationRequired": false,
-              "elicitationRequired": false,
-              "prompts": {}
+              "elicitationRequired": true,
+              "prompts": {
+                "elicitation": "Elicit.Slot.AddItemIntent.item"
+              }
             }
           ]
         }
       ],
       "delegationStrategy": "SKILL_RESPONSE"
     },
-    "prompts": []
+    "prompts": [
+      {
+        "id": "Elicit.Slot.AddItemIntent.item",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "What would you like to add?"
+          }
+        ]
+      }
+    ]
   }
 }
