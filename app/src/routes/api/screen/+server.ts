@@ -1,4 +1,6 @@
 import { json } from '@sveltejs/kit';
+import { hubAlarms } from '#lib/server/alarms/index.ts';
+import { litForAlarm } from '#lib/alarms.ts';
 import { now } from '#lib/server/now.ts';
 import { screenTouched, screenTouches } from '#lib/server/screen.ts';
 import { readSleepHours } from '#lib/server/settings.ts';
@@ -10,10 +12,14 @@ import type { RequestHandler } from './$types';
 // The Pi's screen service asks this every half a minute, and darkens the screen in Lights out hours once it's been
 // left alone for two minutes. The touches are the service's to count, as it sees them while the screen is dark, and the
 // page asks for them while it's asleep.
-// While a timer runs or rings the screen stays lit, as sound stops when the HDMI is dark (AB#152).
+// While a timer runs or rings the screen stays lit, as sound stops when the HDMI is dark (AB#152); an alarm lights it a
+// minute before it rings (AB#153).
 export const GET: RequestHandler = async () => {
 	const at = now();
-	const lightsOut = inLightsOut(at, await readSleepHours()) && !keepsScreenLit(hubTimers().list(), at);
+	const lightsOut =
+		inLightsOut(at, await readSleepHours()) &&
+		!keepsScreenLit(hubTimers().list(), at) &&
+		!litForAlarm(hubAlarms().list(), at);
 	return json({ lightsOut, touches: screenTouches() });
 };
 

@@ -23,6 +23,7 @@
 	import { IDLE_MS } from '#lib/idle.ts';
 	import { reloadsForRelease, returnsToToday } from '#lib/idle.ts';
 	import { isAsleep, sleepPalette } from '#lib/sleep.ts';
+	import { ringingAlarms } from '#lib/alarms.ts';
 	import { isCleared, ringing as ringingTimers } from '#lib/timers.ts';
 	import { cssVariables, palettes } from '#lib/theme.ts';
 	import { browser } from '$app/env';
@@ -37,6 +38,8 @@
 	// says so, without waiting for the server to be asked again.
 	const timers = $derived(data.timers.filter((t) => !isCleared(t, clock.now)));
 	const ringing = $derived(ringingTimers(timers, clock.now));
+	// An alarm rings from its time, and clears itself after 30 minutes, the same way (AB#153).
+	const alarmsRinging = $derived(ringingAlarms(data.alarms, clock.now));
 
 	// The Hub is designed at 1920×1080 and scaled to fit whatever window it's in.
 	const WIDTH = 1920;
@@ -171,13 +174,13 @@
 		{#if eventDetail.shown}<EventDetail shown={eventDetail.shown} />{/if}
 		{#if heatingPanel.open && data.heating}<HeatingPanel heating={data.heating} />{/if}
 		{#if weatherPanel.open && data.weather}<WeatherPanel weather={data.weather} />{/if}
-		{#if timerPanel.open}<TimerPanel {timers} />{/if}
+		{#if timerPanel.open}<TimerPanel {timers} alarms={data.alarms} />{/if}
 		<Keyboard bind:lift />
 		{#if asleep}
 			<Sleep events={data.sleep.events} owners={data.sleep.owners} onwake={() => (lastTouch = new Date())} />
 		{/if}
 		<!-- Over everything, Sleep and the keyboard too; in Sleep it's drawn in the Sleep colours. -->
-		<Ringing {ringing} {timers} night={asleep} />
+		<Ringing {ringing} {timers} alarms={alarmsRinging} night={asleep} />
 	</div>
 </div>
 

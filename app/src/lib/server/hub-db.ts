@@ -104,6 +104,16 @@ export const MIGRATIONS = [
 		minutes INTEGER NOT NULL,
 		name TEXT,
 		ends_at TEXT NOT NULL
+	);`,
+	// Alarms (AB#153): a UK wall-clock time, the days it repeats on (0 Monday to 6 Sunday, none meaning once), a name,
+	// whether it's on, and when it next rings.
+	`CREATE TABLE alarms (
+		id INTEGER PRIMARY KEY,
+		time TEXT NOT NULL,
+		days TEXT NOT NULL,
+		name TEXT,
+		enabled INTEGER NOT NULL,
+		next_at TEXT
 	);`
 ];
 

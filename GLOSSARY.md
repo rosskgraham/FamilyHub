@@ -90,7 +90,11 @@ _Avoid_: Setpoint (the API's word), boost
 
 **Timer**:
 A kitchen countdown started at the Hub from the Timer button in the header: a preset or 1 to 180 minutes, with an optional name, up to 4 at once. Kept by the Hub's server in its database, so a reload doesn't lose it; the page works out what's left from its end time. The soonest shows in the header, and a finished one rings until it's stopped (see Ringing). The Kitchen Echo's own timers aren't shown.
-_Avoid_: Alarm (a time of day, a later story), stopwatch
+_Avoid_: Alarm (a time of day, see Alarm), stopwatch
+
+**Alarm**:
+A reminder at a time of day, set from the Alarms tab of the Timers panel: the time in 5-minute steps, the days of the week it repeats on (none chosen means once, the next time it comes round) and an optional name. Kept by the Hub's server in its database; times are UK wall-clock times, so 08:15 rings at 08:15 either side of a clock change. A switch turns it off without losing it, and a once Alarm switches itself off after it rings. It rings like a finished Timer (see Ringing), with +5 min and Stop. Not a wake-up alarm.
+_Avoid_: Wake-up alarm, reminder (a To-do's word)
 
 **Quick action**:
 A one- or two-tap change made at the Hub: switching view or Section, or adding, ticking off or removing a Shopping item. Creating or editing Events is not a Quick action; that happens on phones.
@@ -283,4 +287,4 @@ Electricity the house drew from the grid, less Car charging.
 _Avoid_: Home usage, consumption, base load
 
 **Ringing**:
-A finished Timer taking over the whole screen, above every view, panel, the keyboard and Sleep (in Sleep's dim colours), with Stop and +1 min. The ring sound repeats every few seconds for 2 minutes, then it stays on screen silently until Stop, clearing itself after 30 minutes. While a Timer runs or rings, Lights out keeps the screen lit.
+A finished Timer, or an Alarm whose time has come, taking over the whole screen, above every view, panel, the keyboard and Sleep (in Sleep's dim colours), with Stop and +1 min (+5 min for an Alarm). The ring sound repeats every few seconds for 2 minutes, then it stays on screen silently until Stop, clearing itself after 30 minutes. While a Timer runs or rings, Lights out keeps the screen lit; for an Alarm it lights from a minute before.
