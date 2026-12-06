@@ -20,8 +20,9 @@ from test_lists import START, Clock, FakeStore, add, send
 from test_live import FakeLive
 from test_sign_in import MEMBER_OID, SETTINGS, TENANT_KEY, FakeAccounts
 
-from familyhub_api.alexa import Verifier, trusted_roots, valid_cert_url
+from familyhub_api.alexa import GOODBYES, Verifier, trusted_roots, valid_cert_url
 from familyhub_api.auth import TokenChecker
+from familyhub_api.lists import match_name
 from familyhub_api.main import create_app
 
 SKILL_ID = "amzn1.ask.skill.00000000-0000-0000-0000-000000000001"
@@ -705,3 +706,11 @@ def test_the_trusted_roots_include_the_roots_amazons_chain_ends_in() -> None:
     names = {root.subject.rfc4514_string() for root in trusted_roots()}
 
     assert "CN=Amazon Root CA 1,O=Amazon,C=US" in names
+
+
+def test_every_done_phrase_also_ends_when_heard_as_the_item() -> None:
+    # While the item slot is asked for, a DoneIntent phrase can come as the item instead.
+    model = json.loads(MODEL.read_text(encoding="utf-8"))["interactionModel"]["languageModel"]
+    [done] = [i for i in model["intents"] if i["name"] == "DoneIntent"]
+
+    assert {match_name(sample) for sample in done["samples"]} <= GOODBYES

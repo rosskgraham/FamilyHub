@@ -48,7 +48,8 @@ ASK_WHAT = "What should I add to the Shopping list?"
 COULDNT_REACH = "Sorry, I couldn't reach the Shopping list. Try again in a minute."
 ANYTHING_ELSE = "Anything else?"
 GOODBYE = "Okay, bye."
-# What ends the conversation when Alexa hears it as the item, in match_name's form.
+# What ends the conversation when Alexa hears it as the item, in match_name's form: at least every DoneIntent
+# sample in the interaction model.
 GOODBYES = frozenset(
     [
         "that's all",
@@ -63,6 +64,7 @@ GOODBYES = frozenset(
         "i'm done",
         "im done",
         "done",
+        "finished",
         "stop",
         "cancel",
         "goodbye",
