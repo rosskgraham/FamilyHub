@@ -42,6 +42,9 @@ param appClientId string = ''
 @description('Whether devops-ideas-token, the Azure DevOps personal access token for the Household\'s ideas (ADR 0018), is in the Key Vault yet (the ideas runbook).')
 param ideasTokenReady bool = false
 
+@description('The ID of the private "Family Hub" Alexa skill (amzn1.ask.skill...) from the Alexa developer console (ADR 0020). Not a secret. The API answers only that skill, and while it is empty, /alexa says 503.')
+param alexaSkillId string = ''
+
 resource group 'Microsoft.Resources/resourceGroups@2025-04-01' = {
   name: 'rg-familyhub'
   location: location
@@ -63,6 +66,7 @@ module resources 'resources.bicep' = {
     apiClientId: apiClientId
     appClientId: appClientId
     ideasTokenReady: ideasTokenReady
+    alexaSkillId: alexaSkillId
   }
 }
 

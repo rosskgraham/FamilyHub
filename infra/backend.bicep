@@ -42,6 +42,9 @@ param ideasTokenReady bool = false
 @description('The family app\'s address on Static Web Apps, such as https://lively-beach-0.azurestaticapps.net. The API answers CORS for it.')
 param familyAppUrl string = ''
 
+@description('The ID of the private "Family Hub" Alexa skill (amzn1.ask.skill...) from the Alexa developer console (ADR 0020). Not a secret. The API answers only that skill, and while it is empty, /alexa says 503.')
+param alexaSkillId string = ''
+
 var tags = {
   project: 'familyhub'
 }
@@ -395,6 +398,11 @@ resource api 'Microsoft.Web/sites@2025-03-01' = {
         {
           name: 'PHOTOS_BLOB_URL'
           value: photos.properties.primaryEndpoints.blob
+        }
+        // The Alexa skill the API answers (ADR 0020). Empty until it's made in the developer console.
+        {
+          name: 'ALEXA_SKILL_ID'
+          value: alexaSkillId
         }
       ]
     }

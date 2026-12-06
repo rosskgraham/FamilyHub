@@ -35,6 +35,9 @@ param appClientId string = ''
 @description('Whether devops-ideas-token, the Azure DevOps personal access token for the Household\'s ideas (ADR 0018), is in the Key Vault yet (the ideas runbook).')
 param ideasTokenReady bool = false
 
+@description('The ID of the private "Family Hub" Alexa skill (amzn1.ask.skill...) from the Alexa developer console (ADR 0020). Not a secret. The API answers only that skill, and while it is empty, /alexa says 503.')
+param alexaSkillId string = ''
+
 // Key Vault, function app and storage account names are global, so a short suffix from the resource group
 // keeps them unique.
 var suffix = take(uniqueString(resourceGroup().id), 6)
@@ -135,6 +138,7 @@ module backend 'backend.bicep' = {
     apiClientId: apiClientId
     appClientId: appClientId
     ideasTokenReady: ideasTokenReady
+    alexaSkillId: alexaSkillId
     keyVaultName: vault.name
     familyAppUrl: 'https://${familyApp.properties.defaultHostname}'
   }
