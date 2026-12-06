@@ -1,0 +1,95 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "family hub",
+      "intents": [
+        {
+          "name": "AddItemIntent",
+          "slots": [
+            {
+              "name": "item",
+              "type": "AMAZON.SearchQuery",
+              "samples": [
+                "{item}",
+                "and {item}",
+                "add {item}",
+                "some {item}"
+              ]
+            }
+          ],
+          "samples": [
+            "add {item}",
+            "and {item}",
+            "add {item} to the list",
+            "add {item} to the shopping list",
+            "put {item} on the list",
+            "put {item} on the shopping list",
+            "we need {item}",
+            "we're out of {item}",
+            "also {item}"
+          ]
+        },
+        {
+          "name": "DoneIntent",
+          "slots": [],
+          "samples": [
+            "that's all",
+            "that's it",
+            "nothing else",
+            "no thanks",
+            "no thank you",
+            "I'm done",
+            "done",
+            "finished"
+          ]
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "AddItemIntent",
+          "delegationStrategy": "SKILL_RESPONSE",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "item",
+              "type": "AMAZON.SearchQuery",
+              "confirmationRequired": false,
+              "elicitationRequired": false,
+              "prompts": {}
+            }
+          ]
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    },
+    "prompts": []
+  }
+}

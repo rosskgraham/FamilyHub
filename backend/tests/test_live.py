@@ -18,7 +18,7 @@ from familyhub_api.main import create_app
 
 class FakeLive:
     def __init__(self) -> None:
-        self.messages: list[tuple[str, int]] = []
+        self.messages: list[tuple[str, int | str]] = []
         self.fail = False
 
     def client_url(self) -> str:
@@ -30,6 +30,11 @@ class FakeLive:
         if self.fail:
             raise TimeoutError("Web PubSub took too long")
         self.messages.append((list_id, seq))
+
+    def alexa(self, state: str) -> None:
+        if self.fail:
+            raise TimeoutError("Web PubSub took too long")
+        self.messages.append(("alexa", state))
 
 
 @pytest.fixture

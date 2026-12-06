@@ -138,6 +138,21 @@ The Household's ideas and bug reports from the wall, on the private Azure DevOps
 
 It signs in to Azure DevOps with a personal access token, Work Items (Read & write) only, from the Key Vault (`DEVOPS_TOKEN`, a Key Vault reference), on the board at `DEVOPS_ORGANIZATION_URL` and `DEVOPS_PROJECT`. Until the token is there ([the ideas runbook](../docs/runbooks/ideas-setup.md)), these say 503, "Ideas aren't set up yet". If Azure DevOps can't be reached, or refuses the token, as when it's expired, it's a 503 and the log says why.
 
+## Alexa
+
+`POST /alexa` answers the private "Family Hub" Alexa skill ([ADR 0020](../docs/adr/0020-alexa-through-a-private-custom-skill-on-the-backend.md)), so "Alexa, ask Family Hub to add milk", or "Alexa, open Family Hub", then "eggs", "and bread", "that's all", puts them on the Shopping list. It needs no sign-in, as Alexa can't give one; instead every request is checked as Amazon's "Host a custom skill as a web service" requires:
+
+- The `SignatureCertChainUrl` header must be https, host `s3.amazonaws.com` (any case), port 443 if given, and a path that, once normalised, starts `/echo.api/` (case-sensitive). Only then is the chain fetched. Its certificate must be in date, carry `echo-api.amazon.com`, and chain to a root in certifi's bundle. Verified certificates are kept by URL until they run out.
+- The `Signature-256` header must be the base64 RSA SHA-256 signature of the raw body by that certificate.
+- The request's `timestamp` must be within 150 seconds of now, either way.
+- Any of those failing is a 400. Then, until the app setting `ALEXA_SKILL_ID` is set (the Bicep parameter `alexaSkillId`, from the pipeline variable `FAMILYHUB_ALEXA_SKILL_ID`), it's a 503, "Alexa isn't set up yet". A request for another skill (`context.System.application.applicationId`) is a 403.
+
+It's a conversation: after each add, Alexa says so briefly ("Added Eggs. Anything else?") and keeps listening, asking for `AddItemIntent`'s `item` slot (`Dialog.ElicitSlot`), so a bare "eggs" is the next item. It ends, with "Okay, bye.", on `DoneIntent` ("that's all", "nothing else", "no thanks"), `AMAZON.NoIntent`, stop or cancel, on one of those heard as the item, or when Alexa ends the session itself (`SessionEndedRequest`). When a conversation starts (the session's first request) and ends, every live connection hears `{"alexa": "started"}` or `{"alexa": "ended"}`, so the wall can show the list while someone adds by voice; clients that don't know it ignore it.
+
+`AddItemIntent` adds its `item` slot as an add operation by `alexa`, through the Shopping list's own operations, so the wall and phones hear of it live. The item is kept as Alexa heard it, trimmed, its first letter capitalised and cut to 200 characters. Its operation and item ids are made from Alexa's `requestId`, so a retried request is the same operation and adds nothing more. If a matching name (as Shops match them) is still to get, nothing is added, and Alexa says it's already there. The launch phrase asks what to add; help and fallback answer briefly and keep listening; `SessionEndedRequest` gets an empty answer. Alexa speaks every answer, so Cosmos DB failing is a 200 that says so, and ends the conversation. Logs never carry the request body, the item or the Alexa user id.
+
+The skill's interaction model, en-GB, is [alexa/interaction-model.en-GB.json](alexa/interaction-model.en-GB.json), to paste into the developer console.
+
 ## Live updates
 
 Devices hear about a change made elsewhere within about a second, through Azure Web PubSub, rather than asking over and over.
@@ -154,7 +169,7 @@ Web PubSub's keys are off, so the API makes each token through Web PubSub's own 
 
 ## What's here
 
-- `familyhub_api/`: the FastAPI app, with no Azure Functions in sight, so it runs and is tested as a plain FastAPI service. `main.py` has the routes, `auth.py` checks tokens, `sessions.py` signs Members in and keeps their sessions, `accounts.py` reads the Household's accounts from Cosmos DB, `lists.py` has the lists' operations and rules, `meals.py`, `todos.py` and `photos.py` the Meals', the To-dos' and the photos', `cosmos_lists.py` keeps them in Cosmos DB, `photo_blobs.py` signs the photos' SAS URLs and checks their blobs, and `live.py` sends live updates through Web PubSub.
+- `familyhub_api/`: the FastAPI app, with no Azure Functions in sight, so it runs and is tested as a plain FastAPI service. `main.py` has the routes, `auth.py` checks tokens, `sessions.py` signs Members in and keeps their sessions, `accounts.py` reads the Household's accounts from Cosmos DB, `lists.py` has the lists' operations and rules, `meals.py`, `todos.py` and `photos.py` the Meals', the To-dos' and the photos', `cosmos_lists.py` keeps them in Cosmos DB, `photo_blobs.py` signs the photos' SAS URLs and checks their blobs, and `live.py` sends live updates through Web PubSub. `alexa.py` checks and answers the Alexa skill's requests.
 - `function_app.py`: the Azure Functions entry point. `AsgiFunctionApp` hands every HTTP request to the FastAPI app, and a timer purges the photos deleted more than 30 days ago, every day.
 - `host.json`: the Functions host's settings. Routes have no `/api` prefix, so it's `/health`, not `/api/health`.
 - `tests/`: pytest tests, run with FastAPI's test client. Sign-in's tests sign their own tokens with a key made for the test. The tests use stand-ins for Cosmos DB, the lists' one refusing clashing writes as a transactional batch would.

@@ -1,13 +1,14 @@
 """The FastAPI app. It runs as a plain FastAPI service locally and in the tests, and on Azure Functions Flex
 Consumption through function_app.py (ADR 0011)."""
 
+import json
 import logging
 import os
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import parse_qs, urlencode
 
 from azure.cosmos.exceptions import CosmosHttpResponseError
@@ -17,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from familyhub_api import alexa
 from familyhub_api.accounts import CosmosAccounts
 from familyhub_api.auth import (
     SESSION_PREFIX,
@@ -170,6 +172,8 @@ def create_app(
     public_url: str | None = None,
     board: Board | None = None,
     photo_blobs: PhotoBlobs | None = None,
+    alexa_skill_id: str | None = None,
+    alexa_verifier: alexa.Verifier | None = None,
 ) -> FastAPI:
     """The app. Without a checker, accounts, store, live updates, sessions or the photos account, it makes
     them from the app settings, as in Azure."""
@@ -191,6 +195,10 @@ def create_app(
         board = board_from_environment()
     if photo_blobs is None:
         photo_blobs = AzurePhotoBlobs.from_environment()
+    if alexa_skill_id is None:
+        alexa_skill_id = os.environ.get("ALEXA_SKILL_ID", "").strip()
+    if alexa_verifier is None:
+        alexa_verifier = alexa.Verifier(clock=clock)
     signed_in = SignIn(checker, accounts, sessions)
     lists = Lists(store, clock) if store is not None else None
     meals = Meals(store, clock) if store is not None else None
@@ -335,6 +343,48 @@ def create_app(
             # Even when the batch failed partway, what was saved is worth telling the other devices about.
             if changes:
                 _tell(live, SHOPPING, max(changes))
+
+    @app.post("/alexa")
+    async def alexa_request(request: Request) -> dict[str, Any]:
+        """Answers the private "Family Hub" Alexa skill (ADR 0020). Anyone can reach it, so every request
+        must be signed by Alexa, sent in the last 150 seconds and for the Household's skill (ALEXA_SKILL_ID):
+        unsigned or out of date is a 400, another skill a 403. Alexa speaks the answer, so even Cosmos DB
+        failing is a 200 that says so."""
+        raw = await request.body()
+        try:
+            # The certificate may be fetched from Amazon, so off the event loop.
+            await run_in_threadpool(
+                alexa_verifier.check_signature,
+                request.headers.get("SignatureCertChainUrl"),
+                request.headers.get("Signature-256"),
+                raw,
+            )
+            envelope = json.loads(raw)
+            if not isinstance(envelope, dict):
+                raise alexa.NotFromAlexa("The body isn't a request.")
+            alexa_verifier.check_timestamp((envelope.get("request") or {}).get("timestamp"))
+        except (alexa.NotFromAlexa, ValueError) as error:
+            # The reason only, never the body.
+            reason = str(error) if isinstance(error, alexa.NotFromAlexa) else "The body isn't JSON."
+            logger.warning("Refused an Alexa request: %s", reason)
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "That isn't a request from Alexa.") from error
+        if not alexa_skill_id:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Alexa isn't set up yet.")
+        if alexa.application_id(envelope) != alexa_skill_id:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't the Household's skill.")
+        lists = shared_lists()
+        # The wall can show the Shopping list while someone adds to it by voice.
+        if alexa.starts_session(envelope):
+            await run_in_threadpool(_announce_alexa, live, "started")
+        changes: list[int] = []
+        try:
+            answered = await run_in_threadpool(alexa.answer, envelope, lists, SHOPPING, changes)
+        finally:
+            if changes:
+                await run_in_threadpool(_tell, live, SHOPPING, max(changes))
+        if alexa.ends_session(envelope, answered):
+            await run_in_threadpool(_announce_alexa, live, "ended")
+        return answered
 
     @app.get("/live")
     def live_connection(caller: Annotated[Caller, Depends(signed_in)]) -> LiveConnection:
@@ -608,6 +658,17 @@ def _tell(live: Live | None, list_id: str, seq: int) -> None:
     except Exception:
         # The message carries no item text, so neither does the failure.
         logger.warning("Couldn't tell clients the %s list changed, up to %s.", list_id, seq, exc_info=True)
+
+
+def _announce_alexa(live: Live | None, state: str) -> None:
+    """Tells the devices an Alexa conversation started or ended. Missing it costs no more than the wall not
+    switching to the Shopping list."""
+    if live is None:
+        return
+    try:
+        live.alexa(state)
+    except Exception:
+        logger.warning("Couldn't tell clients an Alexa conversation %s.", state, exc_info=True)
 
 
 @contextmanager
