@@ -577,7 +577,7 @@ def test_something_ticked_off_over_10_minutes_ago_isnt_on_the_list(
     tick(client, cheese)
     clock.now += timedelta(minutes=11)
 
-    response = post(client, body(remove_item("cheese")))
+    response = post(client, body(remove_item("cheese"), timestamp=clock.now))
 
     assert speech(response) == "Cheese isn't on the list. Anything else?"
 
@@ -956,3 +956,28 @@ def test_every_done_phrase_also_ends_when_heard_as_the_item() -> None:
     [done] = [i for i in model["intents"] if i["name"] == "DoneIntent"]
 
     assert {match_name(sample) for sample in done["samples"]} <= GOODBYES
+
+
+def test_every_remove_sample_is_recognised_as_a_removal_by_either_path() -> None:
+    # RemoveItemIntent's samples, and the same words heard as AddItemIntent's item, find the item.
+    model = json.loads(MODEL.read_text(encoding="utf-8"))["interactionModel"]["languageModel"]
+    [remove] = [i for i in model["intents"] if i["name"] == "RemoveItemIntent"]
+
+    assert [(s["name"], s["type"]) for s in remove["slots"]] == [("item", "AMAZON.SearchQuery")]
+    assert not remove["slots"][0].get("samples")
+    assert {"remove {item}", "delete {item}", "take {item} off the list", "cross off {item}"} <= set(
+        remove["samples"]
+    )
+    for sample in remove["samples"]:
+        assert "{item}" in sample
+        assert removal(sample.replace("{item}", "oat milk")) == "oat milk", sample
+        if not sample.startswith(("and ", "also ")):
+            assert removal("and " + sample.replace("{item}", "oat milk")) == "oat milk", sample
+
+
+def test_help_mentions_removing(client: TestClient) -> None:
+    response = post(client, body(intent("AMAZON.HelpIntent"), new=False))
+
+    assert speech(response) == (
+        "Say what to add, like milk, or remove milk to take it off. Say that's all when you're done."
+    )

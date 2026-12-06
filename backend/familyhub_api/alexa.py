@@ -1,6 +1,6 @@
 """The private "Family Hub" Alexa skill (#161, ADR 0020): checking a request came from Alexa, as Amazon's
 "Host a custom skill as a web service" requires, and answering it, adding to the Shopping list through its
-own operations.
+own operations: adding, and ticking off (#165).
 
 Nothing here logs the request body, the item, or the Alexa user id.
 """
@@ -8,6 +8,7 @@ Nothing here logs the request body, the item, or the Alexa user id.
 import base64
 import logging
 import posixpath
+import string
 import threading
 import urllib.request
 import warnings
@@ -25,7 +26,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.verification import PolicyBuilder, Store
 
-from familyhub_api.lists import Add, Lists, match_name
+from familyhub_api.lists import Add, Lists, Tick, match_name
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ MOST_CHAIN_BYTES = 64 * 1024
 _OPERATION_IDS = UUID("6f0f3c1e-8d5a-4b8e-9a51-1c6d5e0a1601")
 _ITEM_IDS = UUID("6f0f3c1e-8d5a-4b8e-9a51-1c6d5e0a1602")
 
-ASK_WHAT = "What should I add to the Shopping list?"
+ASK_WHAT = "What should I add to, or remove from, the Shopping list?"
 COULDNT_REACH = "Sorry, I couldn't reach the Shopping list. Try again in a minute."
 ANYTHING_ELSE = "Anything else?"
 GOODBYE = "Okay, bye."
@@ -70,6 +71,24 @@ GOODBYES = frozenset(
         "goodbye",
         "bye",
     ]
+)
+HELP = "Say what to add, like milk, or remove milk to take it off. Say that's all when you're done."
+REMOVE_HINT = f"Say remove and the item, like remove milk. {ANYTHING_ELSE}"
+# What a removal starts with, in lower case: a verb and, for some, "off" straight after it or after the
+# item ("take off cheese", "take cheese off"). An "and" or "also" may come first, and "from/off the
+# (shopping) list" after. The same words are recognised in RemoveItemIntent's item and in AddItemIntent's,
+# since while the skill asks for AddItemIntent's item, a whole "remove cheese" can arrive as the item.
+# Every RemoveItemIntent sample in the interaction model is one of these.
+REMOVE_VERBS = frozenset(["remove", "delete"])
+REMOVE_OFF_VERBS = frozenset(["take", "cross", "tick"])
+_LEADING = frozenset(["and", "also"])
+_LIST_ENDINGS = (
+    ("from", "the", "shopping", "list"),
+    ("from", "the", "list"),
+    ("from", "shopping", "list"),
+    ("off", "the", "shopping", "list"),
+    ("off", "the", "list"),
+    ("off", "shopping", "list"),
 )
 
 
@@ -235,7 +254,8 @@ def ends_session(envelope: dict[str, Any], answered: dict[str, Any]) -> bool:
 
 def answer(envelope: dict[str, Any], lists: Lists, list_id: str, changes: list[int]) -> dict[str, Any]:
     """Alexa's answer to a checked request. The conversation stays open, asking for the next item, until
-    that's all, no, stop or cancel. An add's sequence number goes in changes, to tell the devices."""
+    that's all, no, stop or cancel. The sequence numbers of adds and ticks go in changes, to tell the
+    devices."""
     request = envelope.get("request") or {}
     kind = request.get("type")
     if kind == "LaunchRequest":
@@ -247,8 +267,14 @@ def answer(envelope: dict[str, Any], lists: Lists, list_id: str, changes: list[i
     match (request.get("intent") or {}).get("name"):
         case "AddItemIntent":
             return _add(request, lists, list_id, changes)
+        case "RemoveItemIntent":
+            heard = _heard(request)
+            item = removal(heard)
+            return _remove(
+                request, item if item is not None else _without_list_ending(heard), lists, list_id, changes
+            )
         case "AMAZON.HelpIntent":
-            return _listen("Say what to add, like milk. Say that's all when you're done.")
+            return _listen(HELP)
         case (
             "DoneIntent"
             | "AMAZON.NoIntent"
@@ -261,15 +287,99 @@ def answer(envelope: dict[str, Any], lists: Lists, list_id: str, changes: list[i
             return _listen("Sorry, what should I add? Or say that's all.")
 
 
-def _add(request: dict[str, Any], lists: Lists, list_id: str, changes: list[int]) -> dict[str, Any]:
+def removal(heard: str) -> str | None:
+    """The item a removal phrase names ("and take cheese off the list" is "cheese", "remove" alone is ""), or
+    None if heard isn't a removal."""
+    words = heard.split()
+    keys = [word.lower().strip(string.punctuation) for word in words]
+    if keys and keys[0] in _LEADING:
+        words, keys = words[1:], keys[1:]
+    if not keys:
+        return None
+    if keys[0] in REMOVE_VERBS:
+        rest, needs_off = words[1:], False
+    elif keys[0] in REMOVE_OFF_VERBS and keys[1:2] == ["off"]:
+        rest, needs_off = words[2:], False
+    elif keys[0] in REMOVE_OFF_VERBS and "off" in keys[2:]:
+        rest, needs_off = words[1:], True
+    else:
+        return None
+    item, ending = _split_list_ending(" ".join(rest))
+    if needs_off and ending[:1] != ("off",):
+        # "take cheese off": without "off the list", the off comes last.
+        *before, last = item.split() or [""]
+        if last.lower().strip(string.punctuation) != "off":
+            return None
+        item = " ".join(before)
+    return item.rstrip(string.punctuation).strip()
+
+
+def _without_list_ending(heard: str) -> str:
+    """heard without a "from the list" or "off the shopping list" at the end, or trailing punctuation."""
+    return _split_list_ending(heard)[0].rstrip(string.punctuation).strip()
+
+
+def _split_list_ending(heard: str) -> tuple[str, tuple[str, ...]]:
+    """heard without a list ending, and the ending, if there was one."""
+    words = heard.split()
+    keys = tuple(word.lower().strip(string.punctuation) for word in words)
+    for ending in _LIST_ENDINGS:
+        if len(keys) >= len(ending) and keys[-len(ending) :] == ending:
+            return " ".join(words[: -len(ending)]), ending
+    return " ".join(words), ()
+
+
+def _heard(request: dict[str, Any]) -> str:
+    """The item slot's value, trimmed and cut to the longest an item can be."""
     slot = ((request.get("intent") or {}).get("slots") or {}).get("item") or {}
     heard = slot.get("value")
-    text = heard.strip()[:MOST_CHARACTERS].strip() if isinstance(heard, str) else ""
+    return heard.strip()[:MOST_CHARACTERS].strip() if isinstance(heard, str) else ""
+
+
+def _remove(
+    request: dict[str, Any], text: str, lists: Lists, list_id: str, changes: list[int]
+) -> dict[str, Any]:
+    """Ticks off every item still to get named text, as alexa."""
+    if not text:
+        return _listen(REMOVE_HINT)
+    name = match_name(text)
+    request_id = str(request.get("requestId", ""))
+    try:
+        matches = [
+            item
+            for item in lists.changed_since(list_id, 0).items
+            if not item.removed and match_name(item.text) == name
+        ]
+        still_to_get = [item for item in matches if not item.ticked_off]
+        if not still_to_get:
+            spoken = text[0].upper() + text[1:]
+            if matches:
+                return _listen(f"{spoken} is already ticked off. {ANYTHING_ELSE}")
+            return _listen(f"{spoken} isn't on the list. {ANYTHING_ELSE}")
+        # One id per request and item, so a retried request ticks nothing more.
+        ticks = [
+            Tick(id=uuid5(_OPERATION_IDS, f"{request_id}/{item.id}"), item_id=item.id, type="tick")
+            for item in still_to_get
+        ]
+        lists.apply(list_id, ticks, BY, changes)
+    except Exception as error:
+        # The error's type only: its message could carry the item.
+        logger.warning("Alexa couldn't reach the Shopping list (%s).", type(error).__name__)
+        return _speak(COULDNT_REACH)
+    return _listen(f"Ticked off {still_to_get[0].text}. {ANYTHING_ELSE}")
+
+
+def _add(request: dict[str, Any], lists: Lists, list_id: str, changes: list[int]) -> dict[str, Any]:
+    text = _heard(request)
     if not text:
         return _listen("What should I add?")
     # While Alexa listens for the item, a goodbye can come as the item itself.
     if match_name(text) in GOODBYES:
         return _goodbye()
+    # And so can a removal.
+    item = removal(text)
+    if item is not None:
+        return _remove(request, item, lists, list_id, changes)
     text = text[0].upper() + text[1:]
     request_id = str(request.get("requestId", ""))
     item_id = uuid5(_ITEM_IDS, request_id)
