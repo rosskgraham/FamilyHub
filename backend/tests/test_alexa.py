@@ -508,6 +508,35 @@ def test_a_remove_phrase_heard_as_the_item_ticks_off_and_adds_nothing(
     assert [d["type"] for d in store.shopping.log()] == ["add", "tick"]
 
 
+@pytest.mark.parametrize(
+    "heard", ["Add coffee", "and add coffee", "put coffee on the list", "add coffee to the list."]
+)
+def test_an_add_phrase_heard_as_the_item_adds_only_the_item(
+    client: TestClient, store: FakeStore, heard: str
+) -> None:
+    response = post(client, body(add_item(heard)))
+
+    assert speech(response) == "Added Coffee. Anything else?"
+    assert to_get(store) == ["Coffee"]
+
+
+@pytest.mark.parametrize("heard", ["add", "and add"])
+def test_add_alone_heard_as_the_item_asks_for_one(client: TestClient, store: FakeStore, heard: str) -> None:
+    response = post(client, body(add_item(heard)))
+
+    assert "What should I add" in speech(response)
+    assert store.shopping.docs == {}
+
+
+@pytest.mark.parametrize("heard", ["added sugar", "putty", "address labels"])
+def test_an_item_merely_starting_like_add_is_added_whole(
+    client: TestClient, store: FakeStore, heard: str
+) -> None:
+    post(client, body(add_item(heard)))
+
+    assert to_get(store) == [heard[0].upper() + heard[1:]]
+
+
 @pytest.mark.parametrize("heard", ["removal boxes", "take away pizza", "nail polish remover"])
 def test_an_item_merely_containing_remove_words_is_added(
     client: TestClient, store: FakeStore, heard: str

@@ -82,6 +82,13 @@ REMOVE_HINT = f"Say remove and the item, like remove milk. {ANYTHING_ELSE}"
 REMOVE_VERBS = frozenset(["remove", "delete"])
 REMOVE_OFF_VERBS = frozenset(["take", "cross", "tick"])
 _LEADING = frozenset(["and", "also"])
+ADD_VERBS = frozenset(["add", "put"])
+_ADD_ENDINGS = (
+    ("to", "the", "shopping", "list"),
+    ("to", "the", "list"),
+    ("on", "the", "shopping", "list"),
+    ("on", "the", "list"),
+)
 _LIST_ENDINGS = (
     ("from", "the", "shopping", "list"),
     ("from", "the", "list"),
@@ -314,6 +321,23 @@ def removal(heard: str) -> str | None:
     return item.rstrip(string.punctuation).strip()
 
 
+def addition(heard: str) -> str:
+    """heard without a leading "and add" or "put" and a trailing "to the list" ("add coffee to the list" is
+    "coffee"); heard itself when it has neither."""
+    words = heard.split()
+    keys = [word.lower().strip(string.punctuation) for word in words]
+    if keys and keys[0] in _LEADING:
+        words, keys = words[1:], keys[1:]
+    if not keys or keys[0] not in ADD_VERBS:
+        return heard
+    words, keys = words[1:], keys[1:]
+    for ending in _ADD_ENDINGS:
+        if len(keys) >= len(ending) and tuple(keys[-len(ending) :]) == ending:
+            words = words[: -len(ending)]
+            break
+    return " ".join(words).rstrip(string.punctuation).strip()
+
+
 def _without_list_ending(heard: str) -> str:
     """heard without a "from the list" or "off the shopping list" at the end, or trailing punctuation."""
     return _split_list_ending(heard)[0].rstrip(string.punctuation).strip()
@@ -380,6 +404,10 @@ def _add(request: dict[str, Any], lists: Lists, list_id: str, changes: list[int]
     item = removal(text)
     if item is not None:
         return _remove(request, item, lists, list_id, changes)
+    # And "add coffee", when someone says the verb while Alexa listens for the item.
+    text = addition(text)
+    if not text:
+        return _listen("What should I add?")
     text = text[0].upper() + text[1:]
     request_id = str(request.get("requestId", ""))
     item_id = uuid5(_ITEM_IDS, request_id)
