@@ -30,6 +30,35 @@
           ]
         },
         {
+          "name": "RemoveItemIntent",
+          "slots": [
+            {
+              "name": "item",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "remove {item}",
+            "remove {item} from the list",
+            "remove {item} from the shopping list",
+            "delete {item}",
+            "delete {item} from the list",
+            "delete {item} from the shopping list",
+            "take {item} off",
+            "take {item} off the list",
+            "take {item} off the shopping list",
+            "take off {item}",
+            "cross off {item}",
+            "cross {item} off",
+            "cross {item} off the list",
+            "tick off {item}",
+            "tick {item} off",
+            "tick {item} off the list",
+            "and remove {item}",
+            "also remove {item}"
+          ]
+        },
+        {
           "name": "DoneIntent",
           "slots": [],
           "samples": [
