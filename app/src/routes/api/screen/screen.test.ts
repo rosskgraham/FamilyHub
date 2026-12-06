@@ -21,6 +21,7 @@ vi.mock('#lib/server/settings.ts', () => ({
 vi.mock('#lib/server/alarms/index.ts', () => ({ hubAlarms: () => ({ list: () => alarms }) }));
 vi.mock('#lib/server/timers/index.ts', () => ({ hubTimers: () => ({ list: () => timers }) }));
 
+const { announceAlexa } = await import('#lib/server/changes.ts');
 const { GET } = await import('./+server.ts');
 const answer = async () => (await GET({} as Parameters<typeof GET>[0])).json();
 const alarm = (nextAt: string | null, enabled = true): Alarm => ({
@@ -39,6 +40,13 @@ beforeEach(() => {
 });
 
 describe('GET /api/screen', () => {
+	it('stays dark in Lights out while someone talks to Alexa (AB#164)', async () => {
+		announceAlexa('started');
+		expect(await answer()).toEqual({ lightsOut: true, touches: 3 });
+		announceAlexa('ended');
+		expect(await answer()).toEqual({ lightsOut: true, touches: 3 });
+	});
+
 	it('says lights out in Lights out hours with no timers', async () => {
 		expect(await answer()).toMatchObject({ lightsOut: true, touches: 3 });
 	});

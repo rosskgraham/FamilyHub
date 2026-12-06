@@ -1,3 +1,4 @@
+import { HUB_CHANGES_STREAM } from '$app/env/private';
 import { loadAttention } from '#lib/server/attention.ts';
 import { loadCalendar } from '#lib/server/calendar/index.ts';
 import { loadHeating } from '#lib/server/nest/index.ts';
@@ -45,8 +46,8 @@ export const load: LayoutServerLoad = async ({ url }) => {
 		sleepHours,
 		calendarStatus: calendar.status,
 		sleep: { events: calendar.events, owners: calendar.household },
-		// Only then does the screen listen for changes made on phones.
-		liveUpdates: shoppingIsLive(),
+		// Only then does the screen listen for changes made on phones, and for Alexa conversations (AB#164).
+		liveUpdates: shoppingIsLive() || HUB_CHANGES_STREAM,
 		// What needs Ross: the count on the Settings cog, and the first card in Settings (AB#71).
 		attention
 	};

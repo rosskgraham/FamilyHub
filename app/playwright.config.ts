@@ -18,6 +18,8 @@ export const HEATING_URL = 'http://localhost:4175';
 export const SLOW_GOOGLE_URL = 'http://localhost:4176';
 /** A fifth Hub with sample data, whose kitchen timers the tests start and stop (AB#151), apart from the others' headers. */
 export const TIMERS_URL = 'http://localhost:4177';
+/** A sixth Hub with sample data, whose Shopping list, timers and Sleep hours the Alexa conversation tests change (AB#164). */
+export const VOICE_URL = 'http://localhost:4178';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -197,6 +199,35 @@ export default defineConfig({
 				HUB_CONFIG_DIR: join(HOME, 'timers', 'config'),
 				HUB_DATA_DIR: join(HOME, 'timers', 'data'),
 				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
+			}
+		},
+		{
+			// The same build again, with sample data and a database of its own. The screen listens to /api/changes, into
+			// which the tests play the backend's Alexa messages (AB#164).
+			command: 'npm run preview -- --port 4178 --strictPort',
+			url: VOICE_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				CALENDAR_SOURCE: 'sample',
+				GOOGLE_CLIENT_ID: '',
+				GOOGLE_CLIENT_SECRET: '',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: '',
+				OCTOPUS_API_KEY: '',
+				ZAPPI_GLO_SN: '',
+				ZAPPI_GLO_API_KEY: '',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'voice', 'config'),
+				HUB_DATA_DIR: join(HOME, 'voice', 'data'),
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS,
+				HUB_CHANGES_STREAM: 'true'
 			}
 		}
 	]
