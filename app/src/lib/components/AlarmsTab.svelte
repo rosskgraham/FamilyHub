@@ -30,7 +30,6 @@
 		return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 	}
 
-	// svelte-ignore state_referenced_locally
 	let time = $state(nextMark());
 	let days = $state<number[]>([]);
 	let editing = $state<Alarm | null>(null);
