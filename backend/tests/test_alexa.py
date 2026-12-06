@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from azure.cosmos.exceptions import CosmosHttpResponseError
@@ -20,7 +21,7 @@ from test_lists import START, Clock, FakeStore, add, send
 from test_live import FakeLive
 from test_sign_in import MEMBER_OID, SETTINGS, TENANT_KEY, FakeAccounts
 
-from familyhub_api.alexa import GOODBYES, Verifier, trusted_roots, valid_cert_url
+from familyhub_api.alexa import GOODBYES, Verifier, removal, trusted_roots, valid_cert_url
 from familyhub_api.auth import TokenChecker
 from familyhub_api.lists import match_name
 from familyhub_api.main import create_app
@@ -295,7 +296,7 @@ def test_several_items_in_one_conversation(client: TestClient, store: FakeStore,
     bread = post(client, body(add_item("bread", "r3"), new=False))
     done = post(client, body(intent("DoneIntent", "r4"), new=False))
 
-    assert speech(launch) == "What should I add to the Shopping list?"
+    assert speech(launch) == "What should I add to, or remove from, the Shopping list?"
     assert listening(launch)
     assert speech(eggs) == "Added Eggs. Anything else?"
     assert listening(eggs)
@@ -437,6 +438,242 @@ def test_when_cosmos_fails_alexa_says_so_and_logs_nothing_personal(
     assert USER_ID not in caplog.text
 
 
+# Removing
+
+
+def remove_item(item: str | None, request_id: str = "amzn1.echo-api.request.1") -> dict[str, Any]:
+    request = add_item(item, request_id)
+    request["intent"]["name"] = "RemoveItemIntent"
+    return request
+
+
+def ticked_off(store: FakeStore) -> list[str]:
+    return [
+        doc["text"]
+        for doc in store.shopping.docs.values()
+        if doc["kind"] == "item" and doc["tickedOff"] and not doc["removed"]
+    ]
+
+
+def tick(client: TestClient, item: dict[str, Any]) -> None:
+    send(client, {"id": str(uuid4()), "type": "tick", "item_id": item["item_id"]})
+
+
+def snapshot(store: FakeStore) -> str:
+    return json.dumps(store.shopping.docs, sort_keys=True, default=str)
+
+
+def test_remove_item_intent_ticks_the_item_off_and_keeps_listening(
+    client: TestClient, store: FakeStore, live: FakeLive
+) -> None:
+    send(client, add("Cheese"), add("Milk"))
+    live.messages.clear()
+
+    response = post(client, body(remove_item("cheese")))
+
+    assert response.status_code == 200, response.text
+    assert speech(response) == "Ticked off Cheese. Anything else?"
+    assert listening(response)
+    assert ticked_off(store) == ["Cheese"]
+    assert to_get(store) == ["Milk"]
+    ticks = [d for d in store.shopping.log() if d["type"] == "tick"]
+    assert [d["sentBy"] for d in ticks] == ["alexa"]
+    assert live.messages == [("alexa", "started"), ("shopping", 3)]
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        "remove cheese",
+        "and take cheese off the list",
+        "delete cheese from the shopping list",
+        "cross off cheese",
+        "also tick off cheese",
+        "take off cheese",
+        "take cheese off",
+        "Remove cheese.",
+    ],
+)
+def test_a_remove_phrase_heard_as_the_item_ticks_off_and_adds_nothing(
+    client: TestClient, store: FakeStore, heard: str
+) -> None:
+    send(client, add("Cheese"))
+
+    response = post(client, body(add_item(heard)))
+
+    assert speech(response) == "Ticked off Cheese. Anything else?"
+    assert listening(response)
+    assert ticked_off(store) == ["Cheese"]
+    assert to_get(store) == []
+    assert [d["type"] for d in store.shopping.log()] == ["add", "tick"]
+
+
+@pytest.mark.parametrize("heard", ["removal boxes", "take away pizza", "nail polish remover"])
+def test_an_item_merely_containing_remove_words_is_added(
+    client: TestClient, store: FakeStore, heard: str
+) -> None:
+    response = post(client, body(add_item(heard)))
+
+    assert speech(response).startswith("Added ")
+    assert len(to_get(store)) == 1
+
+
+def test_removing_matches_by_name_and_ticks_every_match(client: TestClient, store: FakeStore) -> None:
+    send(client, add("Cheese"), add("cheese"), add("Apples"))
+
+    response = post(client, body(remove_item("CHEESE.")))
+
+    assert speech(response) == "Ticked off Cheese. Anything else?"
+    assert sorted(ticked_off(store)) == ["Cheese", "cheese"]
+    assert to_get(store) == ["Apples"]
+
+
+def test_removing_doesnt_merge_plurals(client: TestClient, store: FakeStore) -> None:
+    send(client, add("Apples"))
+    before = snapshot(store)
+
+    response = post(client, body(remove_item("apple")))
+
+    assert speech(response) == "Apple isn't on the list. Anything else?"
+    assert listening(response)
+    assert snapshot(store) == before
+
+
+def test_removing_something_not_on_the_list_says_so_and_changes_nothing(
+    client: TestClient, store: FakeStore, live: FakeLive
+) -> None:
+    send(client, add("Milk"))
+    before = snapshot(store)
+    live.messages.clear()
+
+    response = post(client, body(add_item("remove cheese"), new=False))
+
+    assert speech(response) == "Cheese isn't on the list. Anything else?"
+    assert listening(response)
+    assert snapshot(store) == before
+    assert live.messages == []
+
+
+def test_removing_something_already_ticked_off_says_so_and_changes_nothing(
+    client: TestClient, store: FakeStore
+) -> None:
+    cheese = add("Cheese")
+    send(client, cheese)
+    tick(client, cheese)
+    before = snapshot(store)
+
+    response = post(client, body(remove_item("cheese")))
+
+    assert speech(response) == "Cheese is already ticked off. Anything else?"
+    assert listening(response)
+    assert snapshot(store) == before
+
+
+def test_something_ticked_off_over_10_minutes_ago_isnt_on_the_list(
+    client: TestClient, store: FakeStore, clock: Clock
+) -> None:
+    cheese = add("Cheese")
+    send(client, cheese)
+    tick(client, cheese)
+    clock.now += timedelta(minutes=11)
+
+    response = post(client, body(remove_item("cheese")))
+
+    assert speech(response) == "Cheese isn't on the list. Anything else?"
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        remove_item(None),
+        remove_item("   "),
+        add_item("remove"),
+        add_item("and delete"),
+        add_item("take off"),
+        add_item("remove from the list"),
+    ],
+)
+def test_remove_with_no_item_gives_a_hint_and_adds_nothing(
+    client: TestClient, store: FakeStore, request_: dict[str, Any]
+) -> None:
+    response = post(client, body(request_))
+
+    assert speech(response) == "Say remove and the item, like remove milk. Anything else?"
+    assert listening(response)
+    assert store.shopping.docs == {}
+
+
+def test_the_same_removal_twice_ticks_once(client: TestClient, store: FakeStore) -> None:
+    send(client, add("Cheese"))
+    raw = body(remove_item("cheese"))
+
+    post(client, raw)
+    post(client, raw)
+
+    assert ticked_off(store) == ["Cheese"]
+    assert [d["type"] for d in store.shopping.log()] == ["add", "tick"]
+
+
+def test_a_retried_removal_finishes_what_the_first_started(client: TestClient, store: FakeStore) -> None:
+    send(client, add("Cheese"), add("Cheese"))
+    raw = body(remove_item("cheese"))
+    commits = 0
+    real_commit = store.shopping.commit
+
+    def fail_the_second_tick(writes: Any) -> None:
+        nonlocal commits
+        commits += 1
+        if commits == 2:
+            raise CosmosHttpResponseError(status_code=503, message="Service unavailable")
+        real_commit(writes)
+
+    store.shopping.commit = fail_the_second_tick  # type: ignore[method-assign]
+    failed = post(client, raw)
+    store.shopping.commit = real_commit  # type: ignore[method-assign]
+    post(client, raw)
+
+    assert ended(failed)
+    assert ticked_off(store) == ["Cheese", "Cheese"]
+    assert [d["type"] for d in store.shopping.log()] == ["add", "add", "tick", "tick"]
+
+
+def test_when_cosmos_fails_during_a_removal_alexa_says_so_and_logs_nothing_personal(
+    client: TestClient, store: FakeStore, live: FakeLive, caplog: pytest.LogCaptureFixture
+) -> None:
+    send(client, add("Secret biscuits"))
+    live.messages.clear()
+
+    def failing(_writes: object) -> None:
+        raise CosmosHttpResponseError(status_code=503, message="Service unavailable")
+
+    store.shopping.commit = failing  # type: ignore[method-assign]
+
+    with caplog.at_level(logging.DEBUG):
+        response = post(client, body(remove_item("secret biscuits")))
+
+    assert response.status_code == 200
+    assert speech(response) == "Sorry, I couldn't reach the Shopping list. Try again in a minute."
+    assert ended(response)
+    assert live.messages == [("alexa", "started"), ("alexa", "ended")]
+    assert caplog.records, "the failure is logged"
+    assert "biscuits" not in caplog.text.lower()
+    assert USER_ID not in caplog.text
+
+
+def test_a_conversation_can_add_then_remove(client: TestClient, store: FakeStore, live: FakeLive) -> None:
+    post(client, body({"type": "LaunchRequest", "requestId": "r1"}, new=True))
+    milk = post(client, body(add_item("milk", "r2"), new=False))
+    removed = post(client, body(add_item("remove milk", "r3"), new=False))
+    done = post(client, body(intent("DoneIntent", "r4"), new=False))
+
+    assert speech(milk) == "Added Milk. Anything else?"
+    assert speech(removed) == "Ticked off Milk. Anything else?"
+    assert listening(removed)
+    assert ended(done)
+    assert ticked_off(store) == ["Milk"]
+    assert live.messages == [("alexa", "started"), ("shopping", 1), ("shopping", 2), ("alexa", "ended")]
+
+
 # Other requests
 
 
@@ -446,7 +683,7 @@ def test_launch_asks_what_to_add_keeps_listening_and_says_its_started(
     response = post(client, body({"type": "LaunchRequest"}))
 
     assert response.status_code == 200
-    assert speech(response) == "What should I add to the Shopping list?"
+    assert speech(response) == "What should I add to, or remove from, the Shopping list?"
     assert listening(response)
     assert live.messages == [("alexa", "started")]
 
