@@ -695,6 +695,10 @@ def test_the_interaction_model_is_ready_for_the_console() -> None:
     [dialog] = json.loads(MODEL.read_text(encoding="utf-8"))["interactionModel"]["dialog"]["intents"]
     assert dialog["name"] == "AddItemIntent"
     assert dialog["slots"][0]["name"] == "item"
+    # The console only accepts slot samples alongside a dialog model that elicits the slot with a prompt.
+    assert dialog["slots"][0]["elicitationRequired"] is True
+    prompt_ids = {p["id"] for p in json.loads(MODEL.read_text(encoding="utf-8"))["interactionModel"]["prompts"]}
+    assert dialog["slots"][0]["prompts"]["elicitation"] in prompt_ids
     for sample in add_intent["samples"]:
         # A SearchQuery slot needs a carrier phrase alongside it.
         assert "{item}" in sample
