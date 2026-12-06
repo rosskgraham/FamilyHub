@@ -20,8 +20,9 @@
 	import { weatherPanel } from '#lib/weather-panel.svelte.ts';
 	import { timerPanel } from '#lib/timer-panel.svelte.ts';
 	import { hubAnswers } from '#lib/hub-answers.ts';
-	import { IDLE_MS } from '#lib/idle.ts';
-	import { reloadsForRelease, returnsToToday } from '#lib/idle.ts';
+	import { IDLE_MS, latest, reloadsForRelease, returnsToToday } from '#lib/idle.ts';
+	import { takesTyping } from '#lib/keyboard.ts';
+	import { nextConversation, parseChange, RETURN_AFTER_ENDED_MS, returnTarget, type Conversation } from '#lib/voice.ts';
 	import { isAsleep, sleepPalette } from '#lib/sleep.ts';
 	import { ringingAlarms } from '#lib/alarms.ts';
 	import { isCleared, ringing as ringingTimers } from '#lib/timers.ts';
@@ -53,7 +54,12 @@
 	// Overnight the Hub sleeps until it's touched, and goes back to Sleep two minutes after the last touch.
 	// Only in the browser, which has the real clock and the touches.
 	let lastTouch: Date | null = $state(null);
-	const asleep = $derived(browser && isAsleep(clock.now, lastTouch, data.sleepHours.sleep));
+	// Someone adding by voice counts as being there too, for Sleep, the idle return and the release reload, but isn't a
+	// touch: a touch during the conversation is how it knows to stay put afterwards (AB#164).
+	let lastVoice: Date | null = $state(null);
+	let conversation: Conversation | null = null;
+	const lastActivity = $derived(latest(lastTouch, lastVoice));
+	const asleep = $derived(browser && isAsleep(clock.now, lastActivity, data.sleepHours.sleep));
 	const theme = $derived(asleep ? 'evening' : data.theme);
 	function touched() {
 		if (!asleep) lastTouch = new Date();
@@ -84,9 +90,12 @@
 	let goingHome = false;
 	$effect(() => {
 		// The clock is read first, so this runs again each second even while an answer is awaited.
-		if (!browser || !returnsToToday(page.url.pathname, clock.now, lastTouch ?? loadedAt, asleep) || goingHome) return;
+		if (!browser || !returnsToToday(page.url.pathname, clock.now, lastActivity ?? loadedAt, asleep) || goingHome)
+			return;
 		const theme = page.url.searchParams.get('theme');
 		goingHome = true;
+		// Whether or not its "ended" ever came, this conversation is over.
+		conversation = null;
 		void hubAnswers()
 			.then(async (answers) => {
 				if (answers) await goto(theme ? `/?theme=${theme}` : '/');
@@ -101,7 +110,7 @@
 	// to sleep, or on leaving the page they were opened from.
 	$effect(() => {
 		if (!eventDetail.shown && !heatingPanel.open && !weatherPanel.open && !timerPanel.open) return;
-		if (asleep || clock.now.getTime() - (lastTouch ?? loadedAt).getTime() >= IDLE_MS) {
+		if (asleep || clock.now.getTime() - (lastActivity ?? loadedAt).getTime() >= IDLE_MS) {
 			eventDetail.close();
 			heatingPanel.close();
 			weatherPanel.close();
@@ -123,7 +132,14 @@
 	$effect(() => {
 		if (
 			browser &&
-			reloadsForRelease(updated.current, page.url.pathname, clock.now, lastTouch ?? loadedAt, ringing.length > 0)
+			reloadsForRelease(
+				updated.current,
+				page.url.pathname,
+				clock.now,
+				lastActivity ?? loadedAt,
+				ringing.length > 0,
+				conversation !== null && lastVoice !== null && clock.now.getTime() - lastVoice.getTime() < IDLE_MS
+			)
 		)
 			location.reload();
 	});
@@ -141,9 +157,45 @@
 	onMount(() => {
 		if (!data.liveUpdates) return;
 		const changes = new EventSource('/api/changes');
-		changes.onmessage = () => invalidateAll();
-		return () => changes.close();
+		changes.onmessage = ({ data }) => {
+			const change = parseChange(String(data));
+			if ('alexa' in change) return change.alexa === 'started' ? conversationStarted() : conversationEnded();
+			// A change heard during a conversation keeps the screen on Shopping, as a started does.
+			if (conversation && change.list === 'shopping') lastVoice = new Date();
+			void invalidateAll();
+		};
+		return () => {
+			changes.close();
+			clearTimeout(returnTimer);
+		};
 	});
+
+	// Someone starts talking to the Alexa skill: show the Shopping list, so whoever is in the kitchen can watch items
+	// arrive, and go back afterwards (AB#164). Not while someone is typing at the wall. Ringing stays over everything,
+	// so Stop shows the Shopping list beneath it.
+	let returnTimer: ReturnType<typeof setTimeout> | undefined;
+	function conversationStarted() {
+		if (takesTyping(document.activeElement)) return;
+		clearTimeout(returnTimer);
+		const now = new Date();
+		conversation = nextConversation(conversation, now, page.url.pathname + page.url.search, lastTouch);
+		lastVoice = now;
+		eventDetail.close();
+		heatingPanel.close();
+		weatherPanel.close();
+		timerPanel.close();
+		if (page.url.pathname !== '/shopping') void goto('/shopping');
+	}
+	function conversationEnded() {
+		if (!conversation) return;
+		clearTimeout(returnTimer);
+		// A short pause, so the last item is seen.
+		returnTimer = setTimeout(() => {
+			const target = returnTarget(conversation, page.url.pathname, lastTouch);
+			conversation = null;
+			if (target) void goto(target);
+		}, RETURN_AFTER_ENDED_MS);
+	}
 </script>
 
 <svelte:head>

@@ -99,6 +99,11 @@ export const variables = defineEnvVars({
 			'Set to `true` to offer Check for updates on a development build, as on a release. Only for the e2e tests.',
 		schema: (value) => value === 'true'
 	},
+	HUB_CHANGES_STREAM: {
+		description:
+			'Set to `true` to have the screen listen to /api/changes even without the backend, as it does with live updates. Only for the e2e tests, which play the events.',
+		schema: (value) => value === 'true'
+	},
 	HUB_NOW: {
 		description: 'Pretend it is this moment (an ISO time) on the server. Only for the screenshot tests.',
 		schema: optional

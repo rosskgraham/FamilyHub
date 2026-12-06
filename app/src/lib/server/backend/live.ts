@@ -1,5 +1,7 @@
 // The Hub's live connection to the backend (backend/README.md, Live updates): one WebSocket to Web PubSub, from a URL
-// GET /live gives, whose token lasts 60 minutes. After each change the backend sends {"list": "shopping", "seq": N}.
+// GET /live gives, whose token lasts 60 minutes. After each change the backend sends {"list": "shopping", "seq": N},
+// and {"alexa": "started"} or {"alexa": "ended"} as a conversation with the Family Hub skill opens and closes
+// (AB#161, AB#164).
 // When the connection closes, the Hub gets a new URL and connects again. Each open and close is logged with how long it
 // was open, to find out whether an open connection outlives its token (AB#82).
 import type { BackendRequest } from './auth.ts';
@@ -24,6 +26,8 @@ export interface LiveOptions {
 	request: BackendRequest;
 	/** Told the list each message names, and its sequence number. */
 	onMessage: (list: string, seq: number) => void;
+	/** Told when a conversation with the Alexa skill starts or ends. */
+	onAlexa?: (state: 'started' | 'ended') => void;
 	/** Told each time the connection opens: the first time, and after every reconnect. */
 	onConnected?: () => void;
 	connect?: (url: string) => LiveSocket;
@@ -45,9 +49,12 @@ export function duration(ms: number): string {
 	return h > 0 ? `${h}h ${two(m)}m ${two(s % 60)}s` : m > 0 ? `${m}m ${two(s % 60)}s` : `${s}s`;
 }
 
-function parse(data: unknown): { list: string; seq: number } | null {
+type Message = { list: string; seq: number } | { alexa: 'started' | 'ended' };
+
+function parse(data: unknown): Message | null {
 	try {
-		const message = JSON.parse(String(data)) as { list?: unknown; seq?: unknown };
+		const message = JSON.parse(String(data)) as { list?: unknown; seq?: unknown; alexa?: unknown };
+		if (message.alexa === 'started' || message.alexa === 'ended') return { alexa: message.alexa };
 		return typeof message.list === 'string' && typeof message.seq === 'number'
 			? { list: message.list, seq: message.seq }
 			: null;
@@ -95,7 +102,9 @@ export function connectLive(options: LiveOptions): Live {
 		};
 		ws.onmessage = ({ data }) => {
 			const message = parse(data);
-			if (message) options.onMessage(message.list, message.seq);
+			if (!message) return;
+			if ('alexa' in message) options.onAlexa?.(message.alexa);
+			else options.onMessage(message.list, message.seq);
 		};
 		// A close always follows an error, and says why.
 		ws.onerror = () => {};
@@ -132,7 +141,7 @@ let current: Live | null = null;
 
 /** Starts the Hub's live connection once it has the backend's settings. Without them, it doesn't connect. */
 export function startLiveUpdates(
-	handlers: Pick<LiveOptions, 'onMessage' | 'onConnected'>,
+	handlers: Pick<LiveOptions, 'onMessage' | 'onAlexa' | 'onConnected'>,
 	api: { request: BackendRequest } | null = backend()
 ): Live | null {
 	if (!api) return null;

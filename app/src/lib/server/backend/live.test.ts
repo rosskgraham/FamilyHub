@@ -53,6 +53,7 @@ let sockets: FakeSocket[];
 let urls: number;
 let failGetLive: boolean;
 let messages: [string, number][];
+let alexa: string[];
 let connects: number;
 let live: Live;
 let logs: string[];
@@ -68,6 +69,7 @@ function start() {
 	live = connectLive({
 		request,
 		onMessage: (list, seq) => messages.push([list, seq]),
+		onAlexa: (state) => alexa.push(state),
 		onConnected: () => connects++,
 		connect: (url) => {
 			const socket = new FakeSocket(url);
@@ -85,7 +87,7 @@ const openSockets = () => sockets.filter((s) => !s.closed).length;
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(new Date('2026-11-26T09:00:00Z'));
-	[sockets, urls, failGetLive, messages, connects, logs] = [[], 0, false, [], 0, []];
+	[sockets, urls, failGetLive, messages, alexa, connects, logs] = [[], 0, false, [], [], 0, []];
 	const log = (...args: unknown[]) => void logs.push(args.join(' '));
 	vi.spyOn(console, 'log').mockImplementation(log);
 	vi.spyOn(console, 'error').mockImplementation(log);
@@ -94,6 +96,30 @@ afterEach(() => {
 	live?.stop();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
+});
+
+describe('connectLive: Alexa conversations (AB#164)', () => {
+	it('passes on {"alexa": "started"} and {"alexa": "ended"}, and none of it as a list message', async () => {
+		start();
+		await settle();
+		latest().open();
+		latest().send({ alexa: 'started' });
+		latest().send({ alexa: 'ended' });
+		expect(alexa).toEqual(['started', 'ended']);
+		expect(messages).toEqual([]);
+	});
+
+	it('ignores any other alexa message, and still passes on list messages', async () => {
+		start();
+		await settle();
+		latest().open();
+		latest().send({ alexa: 'listening' });
+		latest().send({ alexa: 1 });
+		latest().send({ other: 'started' });
+		latest().send({ list: 'shopping', seq: 4 });
+		expect(alexa).toEqual([]);
+		expect(messages).toEqual([['shopping', 4]]);
+	});
 });
 
 describe('connectLive', () => {
