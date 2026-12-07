@@ -322,15 +322,16 @@ def removal(heard: str) -> str | None:
 
 
 def addition(heard: str) -> str:
-    """heard without a leading "and add" or "put" and a trailing "to the list" ("add coffee to the list" is
-    "coffee"); heard itself when it has neither."""
+    """heard without a leading "and" or "also", then a leading "add" or "put" and after it a trailing "to the
+    list" ("and add coffee to the list" is "coffee"), and without trailing punctuation."""
     words = heard.split()
     keys = [word.lower().strip(string.punctuation) for word in words]
     if keys and keys[0] in _LEADING:
         words, keys = words[1:], keys[1:]
-    if not keys or keys[0] not in ADD_VERBS:
-        return heard
-    words, keys = words[1:], keys[1:]
+    if keys and keys[0] in ADD_VERBS:
+        words, keys = words[1:], keys[1:]
+    else:
+        return " ".join(words).rstrip(string.punctuation).strip()
     for ending in _ADD_ENDINGS:
         if len(keys) >= len(ending) and tuple(keys[-len(ending) :]) == ending:
             words = words[: -len(ending)]
