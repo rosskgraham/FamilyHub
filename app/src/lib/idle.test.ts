@@ -28,6 +28,17 @@ describe('returnsToToday', () => {
 	});
 });
 
+describe('a pinned photo (AB#166)', () => {
+	const touched = new Date('2026-10-28T08:15:00Z');
+	const later = new Date(touched.getTime() + 3600_000);
+
+	it('stays up however long it is untouched, even in Sleep hours', () => {
+		expect(returnsToToday('/photos', later, touched, false, true)).toBe(false);
+		expect(returnsToToday('/photos', later, touched, true, true)).toBe(false);
+		expect(returnsToToday('/photos', later, touched, false, false)).toBe(true);
+	});
+});
+
 describe('reloadsForRelease', () => {
 	const touched = new Date('2026-10-28T08:15:00Z');
 	const after = (seconds: number) => new Date(touched.getTime() + seconds * 1000);

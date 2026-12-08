@@ -2,6 +2,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { addedLine, photoDate, SLIDESHOW_PATH, UNDO_MS } from '#lib/photos.ts';
+	import { pinnedPhoto } from '#lib/pinned-photo.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { PageProps } from './$types';
 
@@ -88,6 +89,9 @@
 				<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
 				Slideshow from here
 			</button>
+			<button class="pill quiet" onclick={() => pinnedPhoto.pin(shown.src, `Photo from ${photoDate(shown, now)}`)}
+				>Full screen</button
+			>
 			<button class="pill quiet" onclick={() => remove(shown.id)}>Delete</button>
 			<button class="pill" onclick={() => (open = null)}>Close</button>
 		</aside>
