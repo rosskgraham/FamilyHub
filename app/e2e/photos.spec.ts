@@ -97,6 +97,20 @@ test.describe('on the main test Hub', () => {
 		await expect(grid(page)).toHaveCount(18);
 	});
 
+	test('Full screen pins a photo until it is closed, by the X or by a tap on it (AB#166)', async ({ page }) => {
+		await page.goto('/photos');
+		const pinned = page.getByRole('dialog', { name: 'Pinned photo' });
+		for (const close of ['Close photo', 'Tap to close']) {
+			await grid(page).nth(1).getByRole('button').click();
+			await viewer(page).getByRole('button', { name: 'Full screen' }).click();
+			await expect(pinned.getByRole('img')).toHaveAttribute('alt', /Sunday 25 October/);
+			await pinned.getByRole('button', { name: close }).click();
+			await expect(pinned).toHaveCount(0);
+			await expect(viewer(page)).toBeVisible();
+			await viewer(page).getByRole('button', { name: 'Close', exact: true }).click();
+		}
+	});
+
 	test('a tap pauses the slideshow and shows Close and Play; Close goes back to the tab', async ({ page }) => {
 		await page.clock.install({ time: new Date(NOW) });
 		await page.goto('/photos');

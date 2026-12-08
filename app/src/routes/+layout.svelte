@@ -19,6 +19,7 @@
 	import { heatingPanel } from '#lib/heating-panel.svelte.ts';
 	import { weatherPanel } from '#lib/weather-panel.svelte.ts';
 	import { timerPanel } from '#lib/timer-panel.svelte.ts';
+	import { pinnedPhoto } from '#lib/pinned-photo.svelte.ts';
 	import { hubAnswers } from '#lib/hub-answers.ts';
 	import { IDLE_MS, latest, reloadsForRelease, returnsToToday } from '#lib/idle.ts';
 	import { takesTyping } from '#lib/keyboard.ts';
@@ -90,7 +91,11 @@
 	let goingHome = false;
 	$effect(() => {
 		// The clock is read first, so this runs again each second even while an answer is awaited.
-		if (!browser || !returnsToToday(page.url.pathname, clock.now, lastActivity ?? loadedAt, asleep) || goingHome)
+		if (
+			!browser ||
+			!returnsToToday(page.url.pathname, clock.now, lastActivity ?? loadedAt, asleep, !!pinnedPhoto.shown) ||
+			goingHome
+		)
 			return;
 		const theme = page.url.searchParams.get('theme');
 		goingHome = true;
@@ -137,7 +142,7 @@
 				page.url.pathname,
 				clock.now,
 				lastActivity ?? loadedAt,
-				ringing.length > 0,
+				ringing.length > 0 || !!pinnedPhoto.shown,
 				conversation !== null && lastVoice !== null && clock.now.getTime() - lastVoice.getTime() < IDLE_MS
 			)
 		)
@@ -171,11 +176,11 @@
 	});
 
 	// Someone starts talking to the Alexa skill: show the Shopping list, so whoever is in the kitchen can watch items
-	// arrive, and go back afterwards (AB#164). Not while someone is typing at the wall. Ringing stays over everything,
+	// arrive, and go back afterwards (AB#164). Not while someone is typing at the wall, or a photo is pinned (AB#166). Ringing stays over everything,
 	// so Stop shows the Shopping list beneath it.
 	let returnTimer: ReturnType<typeof setTimeout> | undefined;
 	function conversationStarted() {
-		if (takesTyping(document.activeElement)) return;
+		if (takesTyping(document.activeElement) || pinnedPhoto.shown) return;
 		clearTimeout(returnTimer);
 		const now = new Date();
 		conversation = nextConversation(conversation, now, page.url.pathname + page.url.search, lastTouch);
@@ -227,6 +232,17 @@
 		{#if heatingPanel.open && data.heating}<HeatingPanel heating={data.heating} />{/if}
 		{#if weatherPanel.open && data.weather}<WeatherPanel weather={data.weather} />{/if}
 		{#if timerPanel.open}<TimerPanel {timers} alarms={data.alarms} />{/if}
+		{#if pinnedPhoto.shown}
+			<!-- A photo pinned full screen: a tap on it, or the X, closes it. Under Sleep and Ringing. -->
+			<div class="pinned" role="dialog" aria-label="Pinned photo">
+				<button class="photo" aria-label="Tap to close" onclick={() => pinnedPhoto.close()}>
+					<img src={pinnedPhoto.shown.src} alt={pinnedPhoto.shown.alt} />
+				</button>
+				<button class="x" aria-label="Close photo" onclick={() => pinnedPhoto.close()}>
+					<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg>
+				</button>
+			</div>
+		{/if}
 		<Keyboard bind:lift />
 		{#if asleep}
 			<Sleep events={data.sleep.events} owners={data.sleep.owners} onwake={() => (lastTouch = new Date())} />
@@ -269,6 +285,45 @@
 	.lifted > main,
 	.lifted > :global(footer) {
 		translate: 0 var(--lift);
+	}
+	.pinned {
+		position: absolute;
+		inset: 0;
+		z-index: 9;
+		background: #000;
+	}
+	.pinned .photo {
+		width: 100%;
+		height: 100%;
+		padding: 0;
+		border: none;
+		background: none;
+		display: block;
+	}
+	.pinned img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		display: block;
+	}
+	.pinned .x {
+		position: absolute;
+		top: 32px;
+		right: 32px;
+		width: 88px;
+		height: 88px;
+		border-radius: 44px;
+		border: none;
+		background: rgba(0, 0, 0, 0.6);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.pinned .x path {
+		stroke: #fff;
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		fill: none;
 	}
 	main {
 		flex: 1;

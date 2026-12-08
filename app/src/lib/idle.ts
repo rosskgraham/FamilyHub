@@ -10,10 +10,10 @@ export function latest(...times: (Date | null)[]): Date | null {
 
 /**
  * Whether to go back to the Today view. Never partway through signing in to Google, and never from a slideshow until
- * Sleep starts, which ends it (AB#146).
+ * Sleep starts, which ends it (AB#146), and never while a photo is pinned full screen (AB#166).
  */
-export function returnsToToday(path: string, now: Date, lastTouch: Date, asleep = false): boolean {
-	if (path === '/' || path.startsWith('/auth')) return false;
+export function returnsToToday(path: string, now: Date, lastTouch: Date, asleep = false, pinned = false): boolean {
+	if (path === '/' || path.startsWith('/auth') || pinned) return false;
 	if (path === SLIDESHOW_PATH && !asleep) return false;
 	return now.getTime() - lastTouch.getTime() >= IDLE_MS;
 }
