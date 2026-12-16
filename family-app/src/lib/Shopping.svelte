@@ -3,11 +3,15 @@
 	// change them in the row; swipe the item either way to remove it (AB#79). The add box sits at the bottom, where a
 	// thumb reaches it, and stays open after adding so several items go in one after another. With a Shop picked
 	// (AB#86), the items it hasn't placed come first, under "Not placed yet", then the rest in its walking order, and
-	// each item to get has a handle to drag it into place, which teaches the Shop.
+	// each item to get has a handle to drag it into place, which teaches the Shop. Regulars, just above the add box,
+	// opens the usual items to add in a few taps (AB#111).
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Banner from './Banner.svelte';
 	import { draggable } from './drag.ts';
 	import ItemEdit from './ItemEdit.svelte';
 	import Me from './Me.svelte';
+	import Regulars from './Regulars.svelte';
 	import ShopPicker from './ShopPicker.svelte';
 	import { MOST_TEXT, type ShoppingList } from './shopping.svelte.ts';
 	import { swipeable } from './swipe.ts';
@@ -21,6 +25,7 @@
 		unsent,
 		menuOpen = $bindable(false),
 		pickerOpen = $bindable(false),
+		regularsOpen = $bindable(false),
 		editing = $bindable(null)
 	}: {
 		list: ShoppingList;
@@ -34,6 +39,8 @@
 		menuOpen?: boolean;
 		/** The Shop picker is open (screen K). */
 		pickerOpen?: boolean;
+		/** Regulars are open (screen AH). */
+		regularsOpen?: boolean;
 		/** The id of the item whose text is being changed. */
 		editing?: string | null;
 	} = $props();
@@ -56,6 +63,16 @@
 		[9, y],
 		[15, y]
 	]);
+
+	// Fetched once the list shows, so the phone's copy has them for when there's no signal.
+	$effect(() => void list.loadRegulars());
+
+	/** Opens Regulars, with an entry in the history for Back to close, and fetches them afresh. */
+	function openRegulars() {
+		regularsOpen = true;
+		if (!page.state.regulars) void goto(page.url.href, { state: { regulars: true }, shallow: true, reset: false });
+		void list.loadRegulars();
+	}
 
 	let adding = $state('');
 	// The item just added, picked out for a moment so the eye finds it.
@@ -154,11 +171,19 @@
 
 	{#if list.undoable}
 		<div class="toast" role="status">
-			<span>{list.undoable} removed</span>
+			<span>{list.stopped ? `Stopped suggesting ${list.stopped}` : `${list.undoable} removed`}</span>
 			<button onclick={() => list.undo()}>Undo</button>
 		</div>
 	{/if}
 
+	<div class="quick">
+		<button class="regulars" onclick={openRegulars}>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" />
+			</svg>
+			Regulars
+		</button>
+	</div>
 	<form class="add" onsubmit={add}>
 		<input
 			class="field"
@@ -173,6 +198,10 @@
 		<button class="button primary" onpointerdown={(event) => event.preventDefault()}>Add</button>
 	</form>
 </div>
+
+{#if regularsOpen}
+	<Regulars {list} bind:open={regularsOpen} />
+{/if}
 
 <style>
 	/* Above the tabs (Tabs.svelte), which take the bottom of the phone. */
@@ -405,12 +434,42 @@
 		padding: 4px 0 4px 12px;
 	}
 
+	/* Regulars sits just above the add box (board AH), in the same band. */
+	.quick {
+		flex: none;
+		padding: 10px 16px 0;
+		border-top: 1px solid var(--line);
+		background: var(--bg);
+	}
+
+	.regulars {
+		height: 40px;
+		padding: 0 14px 0 10px;
+		border-radius: 20px;
+		border: 2px solid var(--line);
+		background: var(--card);
+		color: var(--ink);
+		font-size: 16px;
+		font-weight: 700;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.regulars svg {
+		width: 18px;
+		height: 18px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+
 	.add {
 		flex: none;
 		display: flex;
 		gap: 10px;
-		padding: 12px 16px;
-		border-top: 1px solid var(--line);
+		padding: 10px 16px 12px;
 		background: var(--bg);
 	}
 

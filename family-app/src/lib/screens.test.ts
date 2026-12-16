@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeTodos } from './fakes.ts';
 import Problem from './Problem.svelte';
 import Refused from './Refused.svelte';
+import Regulars from './Regulars.svelte';
 import Shopping from './Shopping.svelte';
 import { ShoppingList, SignedOut, type ServerItem } from './shopping.svelte.ts';
 import SignIn from './SignIn.svelte';
@@ -66,7 +67,10 @@ function item(id: string, text: string, addedSeq: number, tickedOff = false): Se
 }
 
 async function shopping(...items: ServerItem[]) {
-	const list = new ShoppingList({ send: async () => {}, changes: async () => ({ items, seq: items.length }) }, {});
+	const list = new ShoppingList(
+		{ send: async () => {}, changes: async () => ({ items, seq: items.length }), regulars: async () => [] },
+		{}
+	);
 	await list.load();
 	list.stop();
 	return list;
@@ -81,7 +85,8 @@ async function waiting(error: Error) {
 			send: async () => {
 				throw error;
 			},
-			changes: async () => ({ items: [item('1', 'Milk', 1), item('2', 'Eggs', 2)], seq: 2 })
+			changes: async () => ({ items: [item('1', 'Milk', 1), item('2', 'Eggs', 2)], seq: 2 }),
+			regulars: async () => []
 		},
 		{}
 	);
@@ -97,7 +102,7 @@ describe('the Shopping list screens', () => {
 		const list = await shopping(item('1', 'Milk', 1), item('2', 'Wholemeal bread', 2, true), item('3', 'Eggs', 3));
 		const body = render(Shopping, { props: { list, ...signedIn } }).body;
 
-		expect(text(body)).toMatch(/Shopping 2 to get Newest first R Eggs Milk ✓ Wholemeal bread Add/);
+		expect(text(body)).toMatch(/Shopping 2 to get Newest first R Eggs Milk ✓ Wholemeal bread Regulars Add/);
 		expect(body).toMatch(/<li class="[^"]*done[^"]*">.*Wholemeal bread/s);
 		expect(body).toContain('aria-checked="true"');
 		expect(body).toContain('placeholder="Add an item"');
@@ -199,7 +204,8 @@ describe('sorted for a Shop (AB#86)', () => {
 		const list = new ShoppingList(
 			{
 				send: async () => {},
-				changes: async () => ({ items, shops: [aldi, { id: 'lidl', name: 'Lidl', order: [], seq: 5 }], seq: 5 })
+				changes: async () => ({ items, shops: [aldi, { id: 'lidl', name: 'Lidl', order: [], seq: 5 }], seq: 5 }),
+				regulars: async () => []
 			},
 			{}
 		);
@@ -367,5 +373,62 @@ describe('the To-dos screens (AB#120)', () => {
 		expect(text(body)).toBe('Shopping To-dos Photos');
 		expect(body).toMatch(/aria-current="page"[^>]*>.*To-dos/s);
 		expect(body.match(/aria-current/g)).toHaveLength(1);
+	});
+});
+
+describe('Regulars (AB#111)', () => {
+	/** A list with the regulars last fetched, as the phone's copy keeps them. */
+	function withRegulars(...items: ServerItem[]) {
+		const list = new ShoppingList(
+			{ send: async () => {}, changes: async () => ({ items, seq: items.length }), regulars: async () => [] },
+			{}
+		);
+		list.restore({
+			seq: 0,
+			known: {},
+			queue: [],
+			gone: [],
+			regulars: ['Bread', 'Milk', 'Cheddar', 'Apples', 'Yoghurts', 'Butter', 'Orange juice', 'Kitchen roll']
+		});
+		list.stop();
+		return list;
+	}
+
+	it('a Regulars button sits just above the add box', async () => {
+		const body = render(Shopping, { props: { list: await shopping(item('1', 'Milk', 1)), ...signedIn } }).body;
+
+		expect(text(body)).toMatch(/Milk Regulars Add$/);
+		expect(body).toMatch(/<button class="regulars[^"]*">.*Regulars.*<\/button>.*<form class="add/s);
+	});
+
+	it('AH: the regulars, best first, nothing ticked, with Add at the bottom, disabled until one is ticked', () => {
+		const body = render(Regulars, { props: { list: withRegulars(), open: true } }).body;
+
+		expect(body).toContain('role="dialog" aria-label="Regulars"');
+		expect(text(body)).toBe(
+			'Regulars Long press to stop suggesting one ' +
+				'Bread Milk Cheddar Apples Yoghurts Butter Orange juice Kitchen roll Add to Shopping'
+		);
+		expect(body).not.toContain('aria-checked="true"');
+		expect(body).toMatch(/<button class="button primary[^"]*" disabled/);
+	});
+
+	it('AI: one stopped, with Undo, gone from the list', () => {
+		const list = withRegulars();
+		list.stopSuggesting('Kitchen roll');
+		const body = render(Regulars, { props: { list, open: true } }).body;
+		list.stop();
+
+		expect(text(body)).toContain('Orange juice Stopped suggesting Kitchen roll Undo Add to Shopping');
+	});
+
+	it('nothing to suggest yet', () => {
+		const list = new ShoppingList(
+			{ send: async () => {}, changes: async () => ({ items: [], seq: 0 }), regulars: async () => [] },
+			{}
+		);
+		const body = render(Regulars, { props: { list, open: true } }).body;
+
+		expect(text(body)).toContain("Nothing to suggest Regulars come from what's been bought in the last 12 weeks.");
 	});
 });

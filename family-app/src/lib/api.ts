@@ -51,6 +51,12 @@ export function backendList(apiUrl: string, token: Token, fetchFn: typeof fetch 
 		},
 		async changes(after: number): Promise<Changes> {
 			return (await call(`/lists/shopping/items?after=${after}`)).json();
+		},
+		async regulars(limit: number): Promise<string[]> {
+			const { regulars } = (await (await call(`/lists/shopping/regulars?limit=${limit}`)).json()) as {
+				regulars: { name: string }[];
+			};
+			return regulars.map(({ name }) => name);
 		}
 	};
 }

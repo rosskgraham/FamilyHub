@@ -129,6 +129,17 @@
 	.toast { position: absolute; left: 16px; right: 16px; bottom: 96px; background: var(--ink); color: var(--on-ink);
 		border-radius: 14px; padding: 14px 16px; font-size: 16px; display: flex; justify-content: space-between; }
 	.toast b { text-decoration: underline; }
+	/* Regulars (#111) */
+	.reg-head { display: flex; align-items: center; gap: 8px; padding: 18px 16px 8px 8px; }
+	.reg-head .back { width: 48px; height: 48px; display: grid; place-items: center; font-size: 30px; color: var(--ink); }
+	.reg-head h1 { margin: 0; font-size: 30px; line-height: 1.1; }
+	.reg-head p { margin: 0; font-size: 15px; font-weight: 600; color: var(--dim); }
+	.reg-rows { flex: 1; min-height: 0; overflow: hidden; padding: 4px 20px 0; }
+	.reg-rows div { height: 56px; display: flex; align-items: center; gap: 16px; font-size: 18px; font-weight: 600; }
+	.reg-rows .on .box { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-size: 18px; display: grid; place-items: center; }
+	.reg-foot { padding: 14px 16px; border-top: 1px solid var(--line); }
+	.reg-foot .btn { width: 100%; justify-content: center; }
+	.reg-toast { position: absolute; left: 16px; right: 16px; bottom: 96px; }
 	/* Shop order (#86) */
 	.shop { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; height: 36px; padding: 0 14px; border-radius: 18px;
 		border: 2px solid var(--line); font-size: 16px; font-weight: 700; color: var(--ink); background: var(--card); box-sizing: border-box; }
@@ -778,6 +789,32 @@
 				'<div class="every"><span class="step">−</span><span class="n">60</span><span class="step">+</span><span class="units"><span class="on">days</span><span>weeks</span><span>months</span></span></div>' +
 				'<div class="quick">' + ['28 days', '30 days', '56 days', '60 days', '90 days'].map((q) => '<span class="' + (q === '60 days' ? 'on' : '') + '">' + q + '</span>').join('') + '</div></div>' +
 				'<button class="btn primary wide">Done</button></div>'
+		}
+	);
+
+	// Regulars (#111): approved as boards D and E of the Regulars mockups (27 Nov 2026).
+	const regularRows = (names, ticked) =>
+		'<div class="reg-rows">' +
+		names.map((n) => '<div class="' + (ticked.includes(n) ? 'on' : '') + '"><span class="box">' + (ticked.includes(n) ? '✓' : '') + '</span>' + n + '</div>').join('') +
+		'</div>';
+	const regularsPage = (names, toast) =>
+		'<div class="reg-head"><span class="back">‹</span><div><h1>Regulars</h1><p>Long press to stop suggesting one</p></div></div>' +
+		regularRows(names, ['Bread', 'Yoghurts']) +
+		(toast ? '<div class="toast reg-toast"><span>' + toast + '</span><b>Undo</b></div>' : '') +
+		'<div class="reg-foot"><button class="btn primary">Add 2 to Shopping</button></div>';
+	const usual = ['Bread', 'Cheddar', 'Apples', 'Yoghurts', 'Butter', 'Orange juice', 'Kitchen roll', 'Toilet roll', 'Pasta', 'Cereal', 'Ham'];
+	screens.push(
+		{
+			id: 'AH',
+			title: 'AH · Regulars (#111)',
+			note: 'Regulars, a button just above the add box on the list, opens the usual items full screen: up to 20, best first, from what the Household has bought in the last 12 weeks, leaving out anything on the list. Nothing starts ticked. Add 2 to Shopping, at the bottom where a thumb reaches, adds each ticked one as its own item, goes back to the list and shows them at the top. Back, or Back on the phone, adds nothing. With no signal it shows the regulars last fetched, and the adds wait with the other changes.',
+			body: () => regularsPage(usual)
+		},
+		{
+			id: 'AI',
+			title: 'AI · Stopped suggesting, with Undo (#111)',
+			note: 'A long press stops suggesting one at once, with Undo for 5 seconds, as a swipe-remove does on the list. The backend is told once the Undo has gone, and it comes back when anyone adds it again.',
+			body: () => regularsPage(usual.filter((n) => n !== 'Kitchen roll'), 'Stopped suggesting Kitchen roll')
 		}
 	);
 
