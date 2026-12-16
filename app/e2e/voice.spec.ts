@@ -3,7 +3,9 @@ import { NOW, VOICE_URL } from '../playwright.config.ts';
 
 // The wall shows the Shopping list while someone adds by voice (AB#164). The backend's Alexa messages reach the screen
 // on /api/changes; these tests play them in through a fake EventSource, with no backend. They run on a Hub of their own,
-// in order, as they change its Shopping list and timers. The decisions are unit tested in src/lib/voice.test.ts.
+// in order, as they change its Shopping list and timers. Each runs at a set time, Wednesday 08:15 unless it tests the
+// night, since in Sleep hours the sleep screen covers the Hub (AB#172). The decisions are unit tested in
+// src/lib/voice.test.ts.
 
 test.use({ baseURL: VOICE_URL });
 test.describe.configure({ mode: 'serial' });
@@ -47,6 +49,7 @@ const unique = () => Math.random().toString(36).slice(2, 7);
 const row = (page: Page, text: string) => page.locator('section.shopping li').filter({ hasText: text });
 
 test('started shows the Shopping list from Today, Week, Settings and the Photos slideshow', async ({ page }) => {
+	await page.clock.install({ time: new Date(NOW) });
 	for (const path of ['/', '/week', '/settings', '/photos/slideshow']) {
 		await page.goto(path);
 		await started(page);
@@ -56,6 +59,7 @@ test('started shows the Shopping list from Today, Week, Settings and the Photos 
 });
 
 test('started closes an open panel', async ({ page }) => {
+	await page.clock.install({ time: new Date(NOW) });
 	await page.goto('/');
 	await page.locator('header .timer').click();
 	const panel = page.getByRole('dialog', { name: 'Timers' });
@@ -72,6 +76,7 @@ test('started closes an open panel', async ({ page }) => {
 });
 
 test('an item added during the conversation appears and flashes, with no touch', async ({ page, request }) => {
+	await page.clock.install({ time: new Date(NOW) });
 	await page.goto('/week');
 	await started(page);
 	await expect(page).toHaveURL(/\/shopping$/);
@@ -119,6 +124,7 @@ test('with no ended, it returns to Today two minutes after the last Shopping cha
 });
 
 test('a ringing timer stays on top, and Stop shows the Shopping list beneath', async ({ page, request }) => {
+	await page.clock.install({ time: new Date(NOW) });
 	await request.post('/api/timers', { data: { minutes: 1, name: 'Tea' }, headers: origin });
 	await page.clock.setFixedTime(new Date(NOW));
 	await page.goto('/');
@@ -148,6 +154,7 @@ test('in Sleep hours it wakes to the Shopping list, and sleeps again two minutes
 });
 
 test('with the on-screen keyboard open, started leaves the view and the typing alone', async ({ page }) => {
+	await page.clock.install({ time: new Date(NOW) });
 	await page.goto('/todos');
 	await page.getByRole('button', { name: 'Add to-do' }).click();
 	const keyboard = page.getByRole('group', { name: 'On-screen keyboard' });
@@ -161,6 +168,7 @@ test('with the on-screen keyboard open, started leaves the view and the typing a
 });
 
 test('on a list longer than 21 items, an item added by voice is scrolled into view', async ({ page, request }) => {
+	await page.clock.install({ time: new Date(NOW) });
 	const tag = unique();
 	for (let i = 0; i < 24; i++) await add(request, `Bulk ${tag} ${String(i).padStart(2, '0')}`);
 	await page.goto('/week');
