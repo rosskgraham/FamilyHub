@@ -179,6 +179,15 @@
 	.dot { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--box); flex: none; }
 	.choice.on .dot { border: 7px solid var(--ink); }
 	.days { display: flex; gap: 5px; padding-left: 36px; }
+	.every { display: flex; align-items: center; gap: 8px; padding-left: 36px; flex-wrap: wrap; }
+	.every .step { width: 38px; height: 38px; border-radius: 19px; background: var(--card); display: grid; place-items: center; font-size: 22px; font-weight: 700; }
+	.every .n { min-width: 44px; height: 38px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); display: grid; place-items: center; font-size: 18px; font-weight: 700; box-sizing: border-box; }
+	.every .units { display: flex; border-radius: 19px; background: var(--card); padding: 3px; }
+	.every .units span, .quick span { height: 32px; padding: 0 11px; border-radius: 16px; display: grid; place-items: center; font-size: 14px; font-weight: 700; color: var(--dim); }
+	.every .units span.on, .quick span.on { background: var(--ink); color: var(--on-ink); }
+	.quick { display: flex; gap: 6px; padding-left: 36px; flex-wrap: wrap; }
+	.quick span { border: 2px solid var(--line); background: var(--card); color: var(--ink); box-sizing: border-box; }
+	.quick span.on { border-color: var(--ink); }
 	.days span { width: 34px; height: 34px; box-sizing: border-box; border-radius: 17px; border: 2px solid var(--line); background: var(--card); color: var(--dim); font-size: 14px; font-weight: 700; display: grid; place-items: center; }
 	.skip { height: 56px; border-radius: 16px; background: var(--ink); color: var(--on-ink); padding: 0 18px; display: flex; flex-direction: column; justify-content: center; font-size: 17px; font-weight: 700; }
 	.skip small { font-size: 13px; font-weight: 600; opacity: 0.8; }
@@ -754,6 +763,21 @@
 				photosPage('17 on the Hub', hubGrid(many.slice(0, 15).filter((_, i) => i !== 4), -1, 8)) +
 				'<div class="toast" style="bottom:150px"><span>Photo deleted</span><b>Undo</b></div>',
 			offline: true
+		},
+		{
+			id: 'AG',
+			title: 'AG · Every N days, weeks or months (#171)',
+			note: 'Below the presets in Q, one more choice: "Every …". Picked, it shows a number with − and + (tap the number to type it), days, weeks or months, and quick picks. It counts from the date: every 60 days from Mon 7 Dec is Fri 5 Feb, then Tue 6 Apr. Weeks repeat on the weekday of the date ("Every 3 weeks on Monday"), months on its day of the month ("Every 2 months on the 7th"). A number a preset already covers picks that preset (every 2 weeks, every 1 month).',
+			body: () =>
+				todosScreen() +
+				'<div class="shade"></div><div class="sheet"><div class="head"><div><h3>Repeat</h3><span class="small">From Mon 7 Dec</span></div><span class="quiet">Back</span></div>' +
+				['Doesn’t repeat', 'Every day', 'Every week on Monday', 'Every 2 weeks on Monday', 'Every month on the 7th', 'Every month on the first Monday', 'Every year on 7 December']
+					.map((label) => '<div class="choice" style="min-height:38px"><span class="label"><span class="dot"></span>' + label + '</span></div>')
+					.join('') +
+				'<div class="choice on"><span class="label"><span class="dot"></span>Every 60 days</span>' +
+				'<div class="every"><span class="step">−</span><span class="n">60</span><span class="step">+</span><span class="units"><span class="on">days</span><span>weeks</span><span>months</span></span></div>' +
+				'<div class="quick">' + ['28 days', '30 days', '56 days', '60 days', '90 days'].map((q) => '<span class="' + (q === '60 days' ? 'on' : '') + '">' + q + '</span>').join('') + '</div></div>' +
+				'<button class="btn primary wide">Done</button></div>'
 		}
 	);
 

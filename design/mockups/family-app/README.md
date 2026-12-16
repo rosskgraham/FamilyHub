@@ -36,6 +36,7 @@ The family app on a phone (AB#10, slice 3). `phone.html` draws each screen at 39
 | `phone-ad.png` | AD · Deleted, with Undo                       | AB#147    |
 | `phone-ae.png` | AE · No photos on the Hub yet                 | AB#147    |
 | `phone-af.png` | AF · No signal, a delete waiting              | AB#147    |
+| `phone-ag.png` | AG · Every N days, weeks or months            | AB#171    |
 
 ## Decided (23 November 2026, with Ross)
 
