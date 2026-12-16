@@ -3,6 +3,7 @@ import type { HubPhoto, HubPhotoApi, PhotoOperation, PhotosCaughtUp } from './hu
 import { nextDue, todayOf } from './repeats.ts';
 import type { ServerTodo, TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 import {
+	matchName,
 	placeIn,
 	type Changes,
 	type ItemOperation,
@@ -21,6 +22,21 @@ export class FakeBackend implements ListApi {
 	sent: Operation[][] = [];
 	failing: Error | null = null;
 	failChanges: Error | null = null;
+	/** The regulars, best first, as the backend works them out from the log (#109), and every limit asked for. */
+	regularNames: string[] = [];
+	regularsAsked: number[] = [];
+	notSuggested = new Set<string>();
+
+	async regulars(limit: number): Promise<string[]> {
+		this.regularsAsked.push(limit);
+		if (this.failChanges) throw this.failChanges;
+		const onList = new Set(
+			[...this.items.values()].filter((item) => !item.removed && !item.ticked_off).map((item) => matchName(item.text))
+		);
+		return this.regularNames
+			.filter((name) => !onList.has(matchName(name)) && !this.notSuggested.has(matchName(name)))
+			.slice(0, limit);
+	}
 
 	async send(operations: Operation[]): Promise<void> {
 		this.sent.push(operations);
@@ -40,6 +56,10 @@ export class FakeBackend implements ListApi {
 	apply(op: Operation): void {
 		if (this.applied.has(op.id)) return;
 		this.applied.add(op.id);
+		if (op.type === 'dont_suggest') {
+			this.notSuggested.add(matchName(op.name));
+			return;
+		}
 		const seq = ++this.seq;
 		if (op.type === 'add_shop') {
 			if (!this.shops.has(op.shop_id)) this.shops.set(op.shop_id, { id: op.shop_id, name: op.name, order: [], seq });
@@ -53,6 +73,7 @@ export class FakeBackend implements ListApi {
 		}
 		const item = this.items.get(op.item_id);
 		if (op.type === 'add') {
+			this.notSuggested.delete(matchName(op.text));
 			if (!item) {
 				this.items.set(op.item_id, {
 					id: op.item_id,

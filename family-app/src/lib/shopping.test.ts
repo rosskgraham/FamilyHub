@@ -99,7 +99,9 @@ describe('changes made on the phone', () => {
 		expect(texts(list)).toEqual(['Milk']);
 		await settle();
 
-		expect(backend.sent.flat().map((op) => [op.type, 'item_id' in op ? op.item_id : op.shop_id])).toEqual([
+		expect(
+			backend.sent.flat().map((op) => [op.type, 'item_id' in op ? op.item_id : 'shop_id' in op ? op.shop_id : op.name])
+		).toEqual([
 			['tick', 'start-Milk'],
 			['untick', 'start-Milk']
 		]);
@@ -423,5 +425,102 @@ describe('live updates (AB#59)', () => {
 		await list.heard(2);
 		expect(changes).toHaveBeenCalledWith(1);
 		expect(texts(list)).toEqual(['Plasters', 'Milk']);
+	});
+});
+
+describe('regulars (AB#111)', () => {
+	async function withRegulars(...start: string[]) {
+		const set = await setUp(...start);
+		set.backend.regularNames = ['Bread', 'Milk', 'Cheddar', 'Yoghurts', 'Kitchen roll'];
+		return set;
+	}
+
+	it('fetches up to 20, best first, leaving out what is on the list', async () => {
+		const { list, backend } = await withRegulars('Milk');
+		backend.regularNames.push(...Array.from({ length: 30 }, (_, n) => `Thing ${n}`));
+
+		await list.loadRegulars();
+
+		expect(list.regulars.slice(0, 4)).toEqual(['Bread', 'Cheddar', 'Yoghurts', 'Kitchen roll']);
+		expect(list.regulars).toHaveLength(20);
+		expect(backend.regularsAsked).toEqual([20]);
+	});
+
+	it('adds each one ticked as its own item, at the top in the order they were offered, in one batch', async () => {
+		const { list, backend } = await withRegulars('Eggs');
+		await list.loadRegulars();
+
+		list.addRegulars(['Yoghurts', 'Bread']);
+		await settle();
+
+		expect(texts(list)).toEqual(['Bread', 'Yoghurts', 'Eggs']);
+		expect(backend.sent.at(-1)!.map((op) => op.type === 'add' && op.text)).toEqual(['Yoghurts', 'Bread']);
+		expect(list.regulars).toEqual(['Milk', 'Cheddar', 'Kitchen roll']);
+	});
+
+	it('stops suggesting one at once, and Undo puts it back and sends nothing', async () => {
+		const { list, backend } = await withRegulars();
+		await list.loadRegulars();
+
+		list.stopSuggesting('Kitchen roll');
+		expect(list.regulars).not.toContain('Kitchen roll');
+		expect(list.stopped).toBe('Kitchen roll');
+
+		list.undo();
+		await vi.advanceTimersByTimeAsync(UNDO_FOR * 2);
+
+		expect(list.regulars).toContain('Kitchen roll');
+		expect(list.stopped).toBeNull();
+		expect(backend.sent).toEqual([]);
+	});
+
+	it('sends dont_suggest once the Undo has gone, and keeps it out of the list after', async () => {
+		const { list, backend } = await withRegulars();
+		await list.loadRegulars();
+
+		list.stopSuggesting('Kitchen roll');
+		await vi.advanceTimersByTimeAsync(UNDO_FOR - 100);
+		expect(backend.sent).toEqual([]);
+		await vi.advanceTimersByTimeAsync(200);
+
+		expect(backend.sent).toEqual([[{ id: 'id-1', type: 'dont_suggest', name: 'Kitchen roll' }]]);
+		expect(list.stopped).toBeNull();
+		expect(list.regulars).not.toContain('Kitchen roll');
+		await list.loadRegulars();
+		expect(list.regulars).not.toContain('Kitchen roll');
+	});
+
+	it("isn't a remove: the list's own Undo doesn't say removed", async () => {
+		const { list } = await withRegulars('Eggs');
+		await list.loadRegulars();
+
+		list.stopSuggesting('Bread');
+
+		expect(list.undoable).toBe('Bread');
+		expect(list.stopped).toBe('Bread');
+		list.remove('start-Eggs');
+		// Stopping was sent, as a remove sends one held before it.
+		expect(list.stopped).toBeNull();
+	});
+
+	it('with no signal, shows the last regulars fetched, minus anything on the list, and adds wait to send', async () => {
+		const { list, backend } = await withRegulars('Eggs');
+		await list.loadRegulars();
+		const saved = structuredClone(list.snapshot());
+		list.stop();
+
+		backend.failing = new TypeError('Failed to fetch');
+		backend.failChanges = new TypeError('Failed to fetch');
+		const again = new ShoppingList(backend, { newId: ids() });
+		again.restore(saved);
+		await again.loadRegulars();
+		again.add('Cheddar');
+		again.addRegulars(['Bread']);
+		await settle();
+
+		expect(again.regulars).toEqual(['Milk', 'Yoghurts', 'Kitchen roll']);
+		expect(texts(again).slice(0, 2)).toEqual(['Bread', 'Cheddar']);
+		expect(again.waiting).toBe(2);
+		again.stop();
 	});
 });

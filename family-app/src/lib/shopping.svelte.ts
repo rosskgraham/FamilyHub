@@ -1,9 +1,9 @@
 // The Shopping list on the phone (AB#57): the backend's items, with the phone's own changes shown on top straight
-// away, sorted for the Shop picked on this phone (AB#86). How changes are queued, sent, retried and caught up is
-// shared with To-dos, in synced.svelte.ts.
+// away, sorted for the Shop picked on this phone (AB#86), and the regulars to add in a few taps (AB#111). How changes
+// are queued, sent, retried and caught up is shared with To-dos, in synced.svelte.ts.
 
 import { SvelteSet } from 'svelte/reactivity';
-import { Synced, TICKED_OFF_SHOWN_FOR, validText, type SyncApi } from './synced.svelte.ts';
+import { Synced, TICKED_OFF_SHOWN_FOR, validText, type Options, type SyncApi } from './synced.svelte.ts';
 
 export {
 	MOST_TEXT,
@@ -18,6 +18,8 @@ export {
 
 /** The longest a Shop's name can be, as the backend allows. */
 export const MOST_SHOP_NAME = 50;
+/** How many regulars the phone offers (board D). */
+export const MOST_REGULARS = 20;
 
 /** An item as GET /lists/shopping/items gives it. */
 export interface ServerItem {
@@ -52,10 +54,13 @@ export type ShopOperation =
 	| { id: string; type: 'add_shop'; shop_id: string; name: string }
 	| { id: string; type: 'place'; shop_id: string; name: string; after: string | null };
 
-export type Operation = ItemOperation | ShopOperation;
+/** Stops a name being offered as a regular, for the Household, until it's added again (#109). */
+export type DontSuggest = { id: string; type: 'dont_suggest'; name: string };
 
-/** The backend's Shopping list. */
-export type ListApi = SyncApi<Operation, Changes>;
+export type Operation = ItemOperation | ShopOperation | DontSuggest;
+
+/** The backend's Shopping list, and its regulars: the names bought most, best first (#109). */
+export type ListApi = SyncApi<Operation, Changes> & { regulars(limit: number): Promise<string[]> };
 
 /** An item as the list shows it. */
 export interface Shown {
@@ -83,6 +88,8 @@ export interface SavedList {
 	/** The Shops the phone knows, and the one picked on this phone (AB#86). Copies saved before have neither. */
 	shops?: Record<string, ServerShop>;
 	shop?: string | null;
+	/** The regulars last fetched, for no signal (AB#111). Copies saved before have none. */
+	regulars?: string[];
 }
 
 interface Known {
@@ -128,6 +135,9 @@ export class ShoppingList extends Synced<Operation, Changes> {
 	#picked: string | null = $state(null);
 	// Removed for good, so an answer that arrives late can't bring an item back.
 	#gone = new SvelteSet<string>();
+	#api: ListApi;
+	// The regulars last fetched, best first (AB#111).
+	#regulars: string[] = $state([]);
 
 	/** The Shops, with the phone's own unsent changes to them on top: each one's walking order, by id. */
 	readonly #shopView: Record<string, ServerShop> = $derived.by(() => this.#viewShops());
@@ -147,6 +157,18 @@ export class ShoppingList extends Synced<Operation, Changes> {
 	 */
 	readonly items: Shown[] = $derived.by(() => this.#view());
 	readonly toGet: number = $derived(this.items.filter((item) => !item.tickedOff).length);
+	/**
+	 * The regulars to offer (board D): those last fetched, best first, leaving out anything on the list and any it's
+	 * stopping suggesting, up to 20.
+	 */
+	readonly regulars: string[] = $derived.by(() => this.#viewRegulars());
+	/** The regular just stopped, while its Undo shows (board E). */
+	readonly stopped: string | null = $derived(this.held?.op.type === 'dont_suggest' ? this.held.text : null);
+
+	constructor(api: ListApi, options: Options = {}) {
+		super(api, options);
+		this.#api = api;
+	}
 
 	/** Starts from the phone's copy, with no wait for the backend. refresh() then catches up and sends. */
 	restore(saved: SavedList): void {
@@ -157,6 +179,7 @@ export class ShoppingList extends Synced<Operation, Changes> {
 		this.#gone.clear();
 		for (const id of saved.gone) this.#gone.add(id);
 		this.seq = saved.seq;
+		this.#regulars = [...(saved.regulars ?? [])];
 		this.startClock();
 	}
 
@@ -168,7 +191,8 @@ export class ShoppingList extends Synced<Operation, Changes> {
 			queue: $state.snapshot(this.queue),
 			gone: [...this.#gone],
 			shops: $state.snapshot(this.#shops),
-			shop: this.#picked
+			shop: this.#picked,
+			regulars: $state.snapshot(this.#regulars)
 		};
 	}
 
@@ -235,6 +259,41 @@ export class ShoppingList extends Synced<Operation, Changes> {
 		this.hold({ id: this.newId(), type: 'remove', item_id: id }, item.text);
 	}
 
+	/** Fetches the regulars. With no signal, the last ones fetched stay, and are kept in the phone's copy. */
+	async loadRegulars(): Promise<void> {
+		try {
+			this.#regulars = await this.#api.regulars(MOST_REGULARS);
+			this.onchange();
+		} catch {
+			// The list's own sends and catch-ups say whether the backend can be reached.
+		}
+	}
+
+	/**
+	 * Adds each regular named as its own item, in one batch. They go on newest first, so the list shows them at the
+	 * top in the order they were offered.
+	 */
+	addRegulars(names: string[]): number {
+		const offered = this.regulars;
+		const picked = offered.filter((name) => names.includes(name));
+		this.pushAll(picked.toReversed().map((text) => ({ id: this.newId(), type: 'add', item_id: this.newId(), text })));
+		return picked.length;
+	}
+
+	/** Stops offering a regular straight away, and sends dont_suggest once its Undo has gone (board E). */
+	stopSuggesting(name: string): void {
+		this.hold({ id: this.newId(), type: 'dont_suggest', name }, name);
+	}
+
+	// A regular stopped stays out of the list after it's sent, before the next fetch leaves it out too.
+	protected sendHeld(): void {
+		const op = this.held?.op;
+		if (op?.type === 'dont_suggest') {
+			this.#regulars = this.#regulars.filter((name) => matchName(name) !== matchName(op.name));
+		}
+		super.sendHeld();
+	}
+
 	protected forget(): void {
 		this.#known = {};
 		this.#shops = {};
@@ -264,6 +323,14 @@ export class ShoppingList extends Synced<Operation, Changes> {
 		this.seq = Math.max(this.seq, changes.seq);
 	}
 
+	#viewRegulars(): string[] {
+		const left = [
+			...this.items.map((item) => matchName(item.text)),
+			...this.unsent().flatMap(({ op }) => (op.type === 'dont_suggest' ? [matchName(op.name)] : []))
+		];
+		return this.#regulars.filter((name) => !left.includes(matchName(name))).slice(0, MOST_REGULARS);
+	}
+
 	#viewShops(): Record<string, ServerShop> {
 		const shops: Record<string, ServerShop> = {};
 		for (const [id, shop] of Object.entries(this.#shops)) shops[id] = { ...shop, order: [...shop.order] };
@@ -282,7 +349,7 @@ export class ShoppingList extends Synced<Operation, Changes> {
 		const items: Record<string, Known> = {};
 		for (const [id, item] of Object.entries(this.#known)) items[id] = { ...item };
 		this.unsent().forEach(({ op, at }, index) => {
-			if (op.type === 'add_shop' || op.type === 'place') return;
+			if (op.type === 'add_shop' || op.type === 'place' || op.type === 'dont_suggest') return;
 			const item = items[op.item_id];
 			switch (op.type) {
 				case 'add':

@@ -38,6 +38,13 @@ describe("the backend's Shopping list", () => {
 		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/lists/shopping/items?after=5');
 	});
 
+	it('asks GET /lists/shopping/regulars for the regulars, best first, as names (AB#111)', async () => {
+		const fetchFn = answer(200, { regulars: [{ name: 'Milk' }, { name: 'Bread' }] });
+
+		expect(await backendList(API, async () => 'token-1', fetchFn).regulars(20)).toEqual(['Milk', 'Bread']);
+		expect(fetchFn.mock.calls[0]![0]).toBe('https://api.example/lists/shopping/regulars?limit=20');
+	});
+
 	it("is signed out when there's no token, or the backend says 401 or 403", async () => {
 		await expect(backendList(API, async () => null, answer(200)).changes(0)).rejects.toBeInstanceOf(SignedOut);
 		await expect(backendList(API, async () => 't', answer(401)).changes(0)).rejects.toBeInstanceOf(SignedOut);

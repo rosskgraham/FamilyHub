@@ -30,6 +30,9 @@ export class Backend {
 	shoppingItems: ServerItem[] = [];
 	shops: ServerShop[] = [];
 	shoppingSent: Operation[][] = [];
+	/** The regulars, best first (AB#111), and the names stopped with dont_suggest. Adds go on the list. */
+	regulars: string[] = [];
+	notSuggested = new Set<string>();
 	/** The photos, by the original's SHA-256, and the blobs uploaded, by name, as their bytes. */
 	photos = new Map<string, { id: string; deleted: boolean; added: boolean }>();
 	blobs = new Map<string, Buffer>();
@@ -179,6 +182,22 @@ export class Backend {
 	}
 
 	/** Blob storage: a PUT to an upload URL creates the blob, once. */
+	/** Applies a Shopping add, or a dont_suggest; other changes are only recorded. */
+	#applyShopping(op: Operation): void {
+		if (op.type === 'dont_suggest') this.notSuggested.add(op.name.toLowerCase());
+		if (op.type !== 'add' || this.shoppingItems.some((item) => item.id === op.item_id)) return;
+		const seq = Math.max(1, ...this.shoppingItems.map((item) => item.seq)) + 1;
+		this.shoppingItems.push({
+			id: op.item_id,
+			text: op.text,
+			ticked_off: false,
+			ticked_off_at: null,
+			removed: false,
+			seq,
+			added_seq: seq
+		});
+	}
+
 	async #blob(route: Route): Promise<void> {
 		if (this.down) return route.abort('internetdisconnected');
 		const request = route.request();
@@ -232,11 +251,25 @@ export class Backend {
 					}));
 				return json({ photos, seq: this.photoSeq });
 			}
-			case 'GET /lists/shopping/items':
-				return json({ items: this.shoppingItems, shops: this.shops, seq: 1 });
-			case 'POST /lists/shopping/operations':
-				this.shoppingSent.push((request.postDataJSON() as { operations: Operation[] }).operations);
+			case 'GET /lists/shopping/items': {
+				const seq = Math.max(1, ...this.shoppingItems.map((item) => item.seq));
+				return json({ items: this.shoppingItems, shops: this.shops, seq });
+			}
+			case 'POST /lists/shopping/operations': {
+				const { operations } = request.postDataJSON() as { operations: Operation[] };
+				this.shoppingSent.push(operations);
+				for (const op of operations) this.#applyShopping(op);
 				return json({ results: [] });
+			}
+			case 'GET /lists/shopping/regulars': {
+				const onList = new Set(
+					this.shoppingItems.filter((item) => !item.removed).map((item) => item.text.toLowerCase())
+				);
+				const regulars = this.regulars.filter(
+					(name) => !onList.has(name.toLowerCase()) && !this.notSuggested.has(name.toLowerCase())
+				);
+				return json({ regulars: regulars.slice(0, Number(url.searchParams.get('limit'))).map((name) => ({ name })) });
+			}
 			case 'GET /lists/todos/items': {
 				const after = Number(url.searchParams.get('after'));
 				const todos = [...this.todos.values()].filter((todo) => todo.seq > after && (after > 0 || !todo.removed));

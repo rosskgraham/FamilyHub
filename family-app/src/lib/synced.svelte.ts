@@ -200,7 +200,12 @@ export abstract class Synced<O extends Op, C extends { seq: number }> {
 
 	/** Queues a change, which shows straight away, and sends it. */
 	protected push(op: O, at = Date.now()): void {
-		this.queue.push({ op, at });
+		this.pushAll([op], at);
+	}
+
+	/** Queues several changes at once, so they go in one batch. */
+	protected pushAll(ops: O[], at = Date.now()): void {
+		this.queue.push(...ops.map((op) => ({ op, at })));
 		this.onchange();
 		void this.flush();
 	}
