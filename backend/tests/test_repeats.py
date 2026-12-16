@@ -74,6 +74,14 @@ def the_todo(client: TestClient) -> dict[str, Any]:
         ("FREQ=MONTHLY;BYDAY=+4TH", "FREQ=MONTHLY;BYDAY=4TH"),
         ("FREQ=MONTHLY;BYDAY=-1FR", "FREQ=MONTHLY;BYDAY=-1FR"),
         ("FREQ=YEARLY", "FREQ=YEARLY"),
+        # Every N days, weeks or months (#171).
+        ("FREQ=DAILY;INTERVAL=60", "FREQ=DAILY;INTERVAL=60"),
+        ("INTERVAL=2;FREQ=DAILY", "FREQ=DAILY;INTERVAL=2"),
+        ("FREQ=DAILY;INTERVAL=365", "FREQ=DAILY;INTERVAL=365"),
+        ("FREQ=WEEKLY;INTERVAL=3;BYDAY=MO", "FREQ=WEEKLY;INTERVAL=3;BYDAY=MO"),
+        ("FREQ=WEEKLY;INTERVAL=52;BYDAY=TU,MO", "FREQ=WEEKLY;INTERVAL=52;BYDAY=MO,TU"),
+        ("FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7", "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7"),
+        ("BYMONTHDAY=28;INTERVAL=12;FREQ=MONTHLY", "FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=28"),
     ],
 )
 def test_each_preset_is_accepted_and_stored_as_its_rrule(
@@ -95,10 +103,24 @@ def test_each_preset_is_accepted_and_stored_as_its_rrule(
     [
         "",
         "FREQ=HOURLY",
-        "FREQ=DAILY;INTERVAL=2",
         "FREQ=WEEKLY",
-        "FREQ=WEEKLY;INTERVAL=3;BYDAY=MO",
         "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
+        "FREQ=DAILY;INTERVAL=1",
+        "FREQ=DAILY;INTERVAL=0",
+        "FREQ=DAILY;INTERVAL=-2",
+        "FREQ=DAILY;INTERVAL=02",
+        "FREQ=DAILY;INTERVAL=+2",
+        "FREQ=DAILY;INTERVAL=366",
+        "FREQ=WEEKLY;INTERVAL=53;BYDAY=MO",
+        "FREQ=WEEKLY;INTERVAL=3",
+        "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=7",
+        "FREQ=MONTHLY;INTERVAL=13;BYMONTHDAY=7",
+        "FREQ=MONTHLY;INTERVAL=2",
+        # Every N months stops at the 28th (Ross, 16 Dec 2026): from the 31st, it would skip to August.
+        "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=29",
+        "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=31",
+        "FREQ=MONTHLY;INTERVAL=2;BYDAY=1MO",
+        "FREQ=YEARLY;INTERVAL=2",
         "FREQ=WEEKLY;BYDAY=MO,MO",
         "FREQ=WEEKLY;BYDAY=1MO",
         "FREQ=WEEKLY;BYDAY=XX",
@@ -236,6 +258,11 @@ def test_a_todo_ticked_ahead_of_time_moves_to_the_occurrence_after(client: TestC
         ("FREQ=MONTHLY;BYMONTHDAY=31", "2026-12-31", ["2027-01-31", "2027-03-31", "2027-05-31"]),
         ("FREQ=YEARLY", "2026-12-31", ["2027-12-31", "2028-12-31", "2029-12-31"]),
         ("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO", "2026-12-28", ["2027-01-11", "2027-01-25", "2027-02-08"]),
+        # Every N (#171), counted from the due date.
+        ("FREQ=DAILY;INTERVAL=60", "2026-12-07", ["2027-02-05", "2027-04-06", "2027-06-05"]),
+        ("FREQ=WEEKLY;INTERVAL=3;BYDAY=MO", "2026-12-07", ["2026-12-28", "2027-01-18", "2027-02-08"]),
+        ("FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7", "2026-12-07", ["2027-02-07", "2027-04-07", "2027-06-07"]),
+        ("FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28", "2026-11-28", ["2027-02-28", "2027-05-28", "2027-08-28"]),
     ],
 )
 def test_monthly_and_yearly_rules_give_the_right_dates_across_short_months_and_the_year_end(
@@ -247,6 +274,11 @@ def test_monthly_and_yearly_rules_give_the_right_dates_across_short_months_and_t
         due = next_due(rule, due, today)
         dates.append(due)
     assert dates == after
+
+
+def test_every_60_days_ticked_late_moves_to_the_next_date_in_its_series_not_60_days_after_the_tick() -> None:
+    # Ross's decision (16 Dec 2026, #171): it counts from the due date, as every repeat does.
+    assert next_due("FREQ=DAILY;INTERVAL=60", "2027-02-05", date(2027, 2, 10)) == "2027-04-06"
 
 
 def test_every_2_weeks_counts_from_the_due_date_when_it_isn_t_on_a_chosen_day() -> None:
