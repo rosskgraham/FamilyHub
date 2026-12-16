@@ -312,10 +312,35 @@ describe('the To-dos screens (AB#120)', () => {
 
 		expect(text(body)).toBe(
 			'Repeat From Mon 7 Dec Back Doesn’t repeat Every day Every week on Monday M T W T F S S ' +
-				'Every 2 weeks on Monday Every month on the 7th Every month on the first Monday Every year on 7 December Done'
+				'Every 2 weeks on Monday Every month on the 7th Every month on the first Monday Every year on 7 December ' +
+				'Every … days, weeks or months Done'
 		);
 		expect(body).toMatch(/aria-checked="true"[^>]*>.*Every month on the first Monday/s);
 		expect(body.match(/aria-checked="true"/g)).toHaveLength(1);
+	});
+
+	it('AG: every N days, weeks or months, open, with − and +, the unit and the quick picks', async () => {
+		const backend = new FakeTodos();
+		backend.elsewhere({
+			type: 'add_todo',
+			todo_id: 't6',
+			text: 'Reorder the prescription',
+			due: '2026-12-07',
+			repeat: 'FREQ=DAILY;INTERVAL=60'
+		});
+		const list = new TodoList(backend);
+		await list.load();
+		list.stop();
+		const body = render(TodoSheet, { props: { list, todo: list.find('t6')!, picking: true, onclose: noop } }).body;
+
+		expect(text(body)).toMatch(
+			/Every year on 7 December Every 60 days − \+ days weeks months 28 days 30 days 56 days 60 days 90 days 3 months Done$/
+		);
+		expect(body).toMatch(/<input[^>]*type="number"[^>]*aria-label="How many"[^>]*value="60"/);
+		expect(body).toMatch(/aria-checked="true"[^>]*>.*Every 60 days/s);
+		expect(body.match(/aria-checked="true"/g)).toHaveLength(1);
+		expect(body).toMatch(/aria-pressed="true"[^>]*>days</);
+		expect(body).toMatch(/aria-pressed="true"[^>]*>60 days</);
 	});
 
 	it('D: swiping a repeating To-do asks Skip this one, with the next date, or Stop repeating', async () => {

@@ -90,7 +90,7 @@ describe('parseTodoChange', () => {
 		['an edit to a date that isn’t a day', { action: 'edit', id: 't1', due: '7 December' }],
 		[
 			'an edit to a repeat that isn’t a preset',
-			{ action: 'edit', id: 't1', repeat: 'FREQ=WEEKLY;INTERVAL=3;BYDAY=MO' }
+			{ action: 'edit', id: 't1', repeat: 'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=30' }
 		],
 		['an edit taking the date off and keeping a repeat', { action: 'edit', id: 't1', due: null, repeat: 'FREQ=DAILY' }],
 		['a tick without tickedOff', { action: 'tick', id: 't1' }],

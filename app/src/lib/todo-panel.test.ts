@@ -5,6 +5,7 @@ import {
 	monthOf,
 	monthTitle,
 	pickDate,
+	pickEvery,
 	pickRepeat,
 	repeatChoices,
 	shiftMonth,
@@ -86,6 +87,29 @@ describe('the panel’s date and repeat, as the family app’s TodoSheet has the
 		});
 		// A weekly repeat on several days is the weekly row, with its days, not another choice.
 		expect(repeatChoices('2026-12-07', 'FREQ=WEEKLY;BYDAY=MO,TH')).toHaveLength(7);
+	});
+
+	it('leaves every N days, weeks or months to its own row, not another choice (AB#171)', () => {
+		expect(repeatChoices('2026-12-07', 'FREQ=DAILY;INTERVAL=60')).toHaveLength(7);
+		expect(repeatChoices('2026-12-07', 'FREQ=WEEKLY;INTERVAL=3;BYDAY=MO,TH')).toHaveLength(7);
+	});
+
+	it('picks every N days, weeks or months from the date, or today with none (AB#171)', () => {
+		expect(pickEvery(fields({ due: '2026-12-07' }), { n: 60, unit: 'days' }, TODAY)).toEqual(
+			fields({ due: '2026-12-07', repeat: 'FREQ=DAILY;INTERVAL=60' })
+		);
+		expect(pickEvery(fields(), { n: 3, unit: 'weeks' }, TODAY)).toEqual(
+			fields({ due: TODAY, repeat: 'FREQ=WEEKLY;INTERVAL=3;BYDAY=MO' })
+		);
+		expect(pickEvery(fields({ due: '2026-12-07' }), { n: 2, unit: 'months' }, TODAY).repeat).toBe(
+			'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7'
+		);
+	});
+
+	it('stops every N months when the date moves past the 28th (AB#171)', () => {
+		const everyTwo = fields({ due: '2026-12-07', repeat: 'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7' });
+		expect(pickDate(everyTwo, '2026-12-30')).toEqual(fields({ due: '2026-12-30' }));
+		expect(pickDate(everyTwo, '2026-12-10').repeat).toBe('FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=10');
 	});
 });
 

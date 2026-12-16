@@ -175,3 +175,38 @@ test("changing the date moves a weekly repeat to the new date's day", async ({ p
 		.poll(sent)
 		.toEqual([expect.objectContaining({ type: 'edit_todo', due: '2026-12-01', repeat: 'FREQ=WEEKLY;BYDAY=TU' })]);
 });
+
+test('every N days, weeks or months: a quick pick, a number typed and the unit, then Add sends its RRULE (board AG)', async ({
+	page
+}) => {
+	await open(page);
+
+	await page.getByRole('button', { name: 'Add a To-do' }).click();
+	await page.getByLabel('To-do', { exact: true }).fill('Reorder the prescription');
+	await page.getByRole('button', { name: /^Repeat/ }).click();
+	const every = page.locator('.every').getByRole('radio');
+	await every.click();
+	await expect(every).toHaveText('Every 30 days');
+	// With no date, it counts from today.
+	await expect(page.getByText('From Fri 27 Nov')).toBeVisible();
+	await page.getByRole('group', { name: 'Quick picks' }).getByRole('button', { name: '60 days' }).click();
+	await expect(every).toHaveText('Every 60 days');
+	await page.getByLabel('How many').fill('3');
+	await page.getByLabel('How many').blur();
+	await page.getByRole('group', { name: 'Unit' }).getByRole('button', { name: 'weeks' }).click();
+	await expect(every).toHaveText('Every 3 weeks on Friday');
+	await page.getByRole('group', { name: 'Quick picks' }).getByRole('button', { name: '60 days' }).click();
+	await page.getByRole('button', { name: 'Done' }).click();
+	await expect(page.getByRole('button', { name: /^Repeat/ })).toContainText('Every 60 days');
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+
+	await expect(group(page, 'Today')).toContainText(/Reorder the prescription\s*Every 60 days/);
+	await expect.poll(sent).toEqual([
+		expect.objectContaining({
+			type: 'add_todo',
+			text: 'Reorder the prescription',
+			due: '2026-11-27',
+			repeat: 'FREQ=DAILY;INTERVAL=60'
+		})
+	]);
+});
