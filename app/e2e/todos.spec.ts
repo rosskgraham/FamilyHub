@@ -185,6 +185,8 @@ test('the long press on a repeating To-do looks like board G', async ({ page }) 
 // Editing and adding at the Hub (AB#122): the long press's Edit, and the panel + Add to-do and Edit open (board H).
 const keyboard = (page: Page) => page.getByRole('group', { name: 'On-screen keyboard' });
 const panel = (page: Page) => page.getByRole('dialog', { name: /to-do$/ });
+// The Every … row, whose name is its repeat in words once picked.
+const everyChoice = (page: Page) => panel(page).locator('.every').getByRole('radio');
 const repeatChoice = (page: Page, name: string | RegExp) =>
 	panel(page).getByRole('radiogroup', { name: 'Repeat' }).getByRole('radio', { name });
 
@@ -356,6 +358,74 @@ test('picking a repeat with no date sets today', async ({ page }) => {
 	await expect(panel(page).getByText('Repeat · worded from Wednesday 28 October')).toBeVisible();
 });
 
+test('Every … opens on 30 days from today; a quick pick, − and + and the unit change it, and Add sends it (board I)', async ({
+	page
+}) => {
+	const { sent, letGo } = await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Add to-do' }).click();
+	await panel(page).getByRole('textbox', { name: 'New to-do' }).fill('Reorder the prescription');
+	// The keyboard covers the foot of the repeats until it's hidden.
+	await keyboard(page).getByRole('button', { name: 'Hide keyboard' }).click();
+	const every = everyChoice(page);
+	await every.click();
+	await expect(every).toHaveAttribute('aria-checked', 'true');
+	await expect(every).toHaveText('Every 30 days');
+	await expect(panel(page).getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+	const quick = panel(page).getByRole('group', { name: 'Quick picks' });
+	await quick.getByRole('button', { name: '60 days' }).click();
+	await expect(every).toHaveText('Every 60 days');
+	await expect(quick.getByRole('button', { name: '60 days' })).toHaveAttribute('aria-pressed', 'true');
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('todos-every.png');
+
+	await panel(page).getByRole('button', { name: 'More' }).click();
+	await expect(every).toHaveText('Every 61 days');
+	await panel(page).getByRole('button', { name: 'Fewer' }).click();
+	const units = panel(page).getByRole('group', { name: 'Unit' });
+	await units.getByRole('button', { name: 'weeks' }).click();
+	// 60 weeks is more than a repeat can be, so it's the most, 52.
+	await expect(every).toHaveText('Every 52 weeks on Wednesday');
+	await units.getByRole('button', { name: 'months' }).click();
+	await expect(every).toHaveText('Every 12 months on the 28th');
+	await quick.getByRole('button', { name: '60 days' }).click();
+
+	// A preset picked closes it; picking it again opens it as it was.
+	await repeatChoice(page, 'Every day').click();
+	await expect(every).toHaveAttribute('aria-checked', 'false');
+	await expect(panel(page).getByRole('group', { name: 'Quick picks' })).toHaveCount(0);
+	await every.click();
+	await expect(every).toHaveText('Every 60 days');
+
+	await panel(page).getByRole('button', { name: 'Add', exact: true }).click();
+	await expect
+		.poll(() => sent)
+		.toEqual([
+			{ action: 'add', text: 'Reorder the prescription', due: '2026-10-28', repeat: 'FREQ=DAILY;INTERVAL=60' }
+		]);
+	letGo();
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('Every … offers no months, and stops repeating every N months, for a date after the 28th', async ({ page }) => {
+	await catchChanges(page);
+	await page.goto('/todos');
+	await page.getByRole('button', { name: 'Add to-do' }).click();
+	await keyboard(page).getByRole('button', { name: 'Hide keyboard' }).click();
+	const every = everyChoice(page);
+	await every.click();
+	await panel(page).getByRole('group', { name: 'Unit' }).getByRole('button', { name: 'months' }).click();
+	await expect(every).toHaveText('Every 12 months on the 28th');
+	await panel(page).getByRole('button', { name: 'Thursday 29 October' }).click();
+	await expect(repeatChoice(page, 'Doesn’t repeat')).toHaveAttribute('aria-checked', 'true');
+	await every.click();
+	await expect(panel(page).getByRole('group', { name: 'Unit' }).getByRole('button')).toHaveText(['days', 'weeks']);
+	await expect(
+		panel(page).getByRole('group', { name: 'Quick picks' }).getByRole('button', { name: '3 months' })
+	).toHaveCount(0);
+});
+
 test.describe('on a Hub of its own', () => {
 	test.use({ baseURL: HEATING_URL });
 
@@ -382,5 +452,20 @@ test.describe('on a Hub of its own', () => {
 		const added = page.getByRole('button', { name: 'Tick off Change the water filter' });
 		await expect(added).toContainText('Every month on the first Monday');
 		await expect(page.locator('.group', { has: added }).locator('h3')).toHaveText('Monday 7 December');
+	});
+
+	test('a To-do repeating every 60 days shows with its repeat in words', async ({ page }) => {
+		await page.goto('/todos', { waitUntil: 'networkidle' });
+		await page.getByRole('button', { name: 'Add to-do' }).click();
+		await panel(page).getByRole('textbox', { name: 'New to-do' }).fill('Reorder the prescription');
+		// The keyboard covers the foot of the repeats until it's hidden.
+		await keyboard(page).getByRole('button', { name: 'Hide keyboard' }).click();
+		await repeatChoice(page, 'Every … days, weeks or months').click();
+		await panel(page).getByRole('group', { name: 'Quick picks' }).getByRole('button', { name: '60 days' }).click();
+		await panel(page).getByRole('button', { name: 'Add', exact: true }).click();
+		await expect(panel(page)).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Tick off Reorder the prescription' })).toContainText(
+			'Every 60 days'
+		);
 	});
 });

@@ -1,12 +1,25 @@
 <script lang="ts">
 	import { sendChange } from '#lib/quick-action.ts';
-	import { WEEKDAYS, weeklyDays, describeRepeat, type Weekday } from '#lib/repeats.ts';
+	import {
+		WEEKDAYS,
+		weeklyDays,
+		describeRepeat,
+		everyOf,
+		everyRepeat,
+		everyUnits,
+		everyWords,
+		keptEvery,
+		quickPicks,
+		type Every,
+		type Weekday
+	} from '#lib/repeats.ts';
 	import {
 		changeFor,
 		monthDays,
 		monthOf,
 		monthTitle,
 		pickDate,
+		pickEvery,
 		pickRepeat,
 		repeatChoices,
 		shiftMonth,
@@ -34,6 +47,12 @@
 	let fields: PanelFields = $state({ text: todo?.text ?? '', due: todo?.due ?? null, repeat: todo?.repeat ?? null });
 	// svelte-ignore state_referenced_locally
 	let month = $state(monthOf(todo?.due ?? null, today));
+	// Every N days, weeks or months (AB#171, board I): its own row, open while it's the repeat picked, with its number and
+	// unit kept as they're changed. It opens on 30 days.
+	// svelte-ignore state_referenced_locally
+	let every: Every = $state(everyOf(todo?.repeat ?? null) ?? { n: 30, unit: 'days' });
+	// svelte-ignore state_referenced_locally
+	let everyOpen = $state(everyOf(todo?.repeat ?? null) !== null);
 	let sending = $state(false);
 	let problem: string | null = $state(null);
 
@@ -42,6 +61,7 @@
 	const from = $derived(fields.due ?? today);
 	const choices = $derived(repeatChoices(from, fields.repeat));
 	const days = $derived(weeklyDays(fields.repeat) ?? []);
+	const everyOn = $derived(everyOpen && fields.repeat !== null);
 	const longDay = (date: DayKey) => `${formatWeekday(date, 'long')} ${formatDayMonth(date)}`;
 
 	const LETTERS: Record<Weekday, string> = { MO: 'M', TU: 'T', WE: 'W', TH: 'T', FR: 'F', SA: 'S', SU: 'S' };
@@ -61,11 +81,22 @@
 	}
 
 	function setRepeat(repeat: string | null) {
+		everyOpen = false;
 		fields = pickRepeat(fields, repeat, today);
 		month = monthOf(fields.due, today);
 	}
 
+	function setEvery(next: Every) {
+		every = keptEvery(
+			next.unit === 'months' && !everyUnits(from).includes('months') ? { ...next, unit: 'days' } : next
+		);
+		everyOpen = true;
+		fields = pickEvery(fields, every, today);
+		month = monthOf(fields.due, today);
+	}
+
 	function tapDay(day: Weekday) {
+		everyOpen = false;
 		fields = toggleDay(fields, day, today);
 		month = monthOf(fields.due, today);
 	}
@@ -155,7 +186,7 @@
 				<div class="choices" role="radiogroup" aria-label="Repeat">
 					{#each choices as choice (choice.label)}
 						{@const weekly = weeklyDays(choice.repeat) !== null}
-						{@const on = weekly ? days.length > 0 : fields.repeat === choice.repeat}
+						{@const on = !everyOn && (weekly ? days.length > 0 : fields.repeat === choice.repeat)}
 						<div class="choice" class:on>
 							<button
 								class="pick"
@@ -180,6 +211,42 @@
 							{/if}
 						</div>
 					{/each}
+					<div class="choice every" class:on={everyOn}>
+						<div class="every-head">
+							<button class="pick" role="radio" aria-checked={everyOn} onclick={() => setEvery(every)}>
+								<span class="dot" aria-hidden="true"></span>
+								{everyOn && fields.repeat ? describeRepeat(fields.repeat, from) : 'Every … days, weeks or months'}
+							</button>
+							{#if everyOn}
+								<div class="count" role="group" aria-label="How many">
+									<button class="step" aria-label="Fewer" onclick={() => setEvery({ ...every, n: every.n - 1 })}
+										>−</button
+									>
+									<span class="n">{every.n}</span>
+									<button class="step" aria-label="More" onclick={() => setEvery({ ...every, n: every.n + 1 })}
+										>+</button
+									>
+								</div>
+								<div class="units" role="group" aria-label="Unit">
+									{#each everyUnits(from) as unit (unit)}
+										<button aria-pressed={every.unit === unit} onclick={() => setEvery({ ...every, unit })}
+											>{unit}</button
+										>
+									{/each}
+								</div>
+							{/if}
+						</div>
+						{#if everyOn}
+							<div class="picks" role="group" aria-label="Quick picks">
+								<span>Quick:</span>
+								{#each quickPicks(from) as pick (everyWords(pick))}
+									<button aria-pressed={fields.repeat === everyRepeat(pick, from)} onclick={() => setEvery(pick)}
+										>{everyWords(pick)}</button
+									>
+								{/each}
+							</div>
+						{/if}
+					</div>
 				</div>
 			</section>
 		</div>
@@ -451,6 +518,92 @@
 		background: var(--card);
 		color: var(--dim);
 		font-size: 20px;
+		font-weight: 700;
+	}
+	/* Every N days, weeks or months (board I): open, it takes the room it needs, and the presets share the rest. */
+	.choice.every {
+		flex: none;
+		max-height: none;
+		min-height: 72px;
+		flex-direction: column;
+		align-items: stretch;
+		justify-content: center;
+		gap: 12px;
+	}
+	.choice.every.on {
+		padding: 14px 24px 14px 0;
+	}
+	.every-head {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+	}
+	.every-head .pick {
+		min-height: 66px;
+	}
+	.count {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.step {
+		width: 60px;
+		height: 60px;
+		border: 0;
+		border-radius: 30px;
+		background: var(--soft);
+		color: var(--ink);
+		font-size: 34px;
+		font-weight: 700;
+	}
+	.n {
+		min-width: 76px;
+		text-align: center;
+		font-size: 34px;
+		font-weight: 700;
+	}
+	.units {
+		display: flex;
+		padding: 4px;
+		border-radius: 30px;
+		background: var(--soft);
+	}
+	.units button {
+		height: 52px;
+		padding: 0 22px;
+		border: 0;
+		border-radius: 26px;
+		background: none;
+		color: var(--dim);
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.units button[aria-pressed='true'],
+	.picks button[aria-pressed='true'] {
+		border-color: var(--ink);
+		background: var(--ink);
+		color: var(--on-ink);
+	}
+	.picks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		padding-left: 76px;
+	}
+	.picks span {
+		font-size: 20px;
+		font-weight: 600;
+		color: var(--dim);
+	}
+	.picks button {
+		height: 48px;
+		padding: 0 20px;
+		border-radius: 24px;
+		border: 2px solid var(--line);
+		background: var(--card);
+		color: var(--ink);
+		font-size: 22px;
 		font-weight: 700;
 	}
 	.weekly-day[aria-pressed='true'] {

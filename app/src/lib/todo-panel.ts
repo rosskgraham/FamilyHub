@@ -4,12 +4,15 @@
 // phone that isn't one of the date's presets stays offered. Add sends it all; Save sends only what changed.
 import {
 	describeRepeat,
+	everyOf,
+	everyRepeat,
 	formatRepeat,
 	presets,
 	repeatFor,
 	weeklyDays,
 	WEEKDAYS,
 	withDays,
+	type Every,
 	type Preset,
 	type Weekday
 } from './repeats.ts';
@@ -23,10 +26,13 @@ export interface PanelFields {
 	repeat: string | null;
 }
 
-/** The repeats to pick from, worded from the date. A repeat that isn't one of them, but not weekly, comes second. */
+/**
+ * The repeats to pick from, worded from the date. A repeat that isn't one of them, but not weekly or every N days,
+ * weeks or months (which have rows of their own), comes second.
+ */
 export function repeatChoices(from: DayKey, repeat: string | null): Preset[] {
 	const offered = presets(from);
-	if (repeat && !weeklyDays(repeat) && !offered.some((preset) => preset.repeat === repeat)) {
+	if (repeat && !weeklyDays(repeat) && !everyOf(repeat) && !offered.some((preset) => preset.repeat === repeat)) {
 		offered.splice(1, 0, { label: describeRepeat(repeat, from), repeat });
 	}
 	return offered;
@@ -35,6 +41,11 @@ export function repeatChoices(from: DayKey, repeat: string | null): Preset[] {
 /** A repeat picked: with no date, it counts from today. */
 export function pickRepeat(fields: PanelFields, repeat: string | null, today: DayKey): PanelFields {
 	return { ...fields, repeat, due: repeat && !fields.due ? today : fields.due };
+}
+
+/** Every N days, weeks or months picked (AB#171), from the date, or today with none. */
+export function pickEvery(fields: PanelFields, every: Every, today: DayKey): PanelFields {
+	return pickRepeat(fields, everyRepeat(every, fields.due ?? today), today);
 }
 
 /** A date picked, or No date: the repeat moves to the new date, or stops with no date. */

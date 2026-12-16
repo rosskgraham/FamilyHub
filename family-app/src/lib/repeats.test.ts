@@ -3,6 +3,11 @@ import {
 	addDays,
 	dayTitle,
 	describeRepeat,
+	everyOf,
+	everyRepeat,
+	everyUnits,
+	everyWords,
+	quickPicks,
 	lateBy,
 	nextDue,
 	parseRepeat,
@@ -166,5 +171,96 @@ describe('a repeat when its date changes (AB#120 review)', () => {
 		expect(repeatFor('FREQ=DAILY', '2026-12-01')).toBe('FREQ=DAILY');
 		expect(repeatFor('FREQ=MONTHLY;BYMONTHDAY=1', '2026-12-01')).toBe('FREQ=MONTHLY;BYMONTHDAY=1');
 		expect(repeatFor('FREQ=YEARLY', '2026-12-01')).toBe('FREQ=YEARLY');
+	});
+});
+
+describe('every N days, weeks or months (AB#171)', () => {
+	it.each([
+		['FREQ=DAILY;INTERVAL=60', '2026-12-07', 'Every 60 days'],
+		['FREQ=DAILY;INTERVAL=2', '2026-12-07', 'Every 2 days'],
+		['FREQ=WEEKLY;INTERVAL=3;BYDAY=MO', '2026-12-07', 'Every 3 weeks on Monday'],
+		['FREQ=WEEKLY;INTERVAL=6;BYDAY=MO,TH', '2026-12-07', 'Every 6 weeks on Monday and Thursday'],
+		['FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7', '2026-12-07', 'Every 2 months on the 7th'],
+		['FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=28', '2026-12-28', 'Every 12 months on the 28th']
+	])('%s is "%s"', (repeat, due, words) => {
+		expect(describeRepeat(repeat, due)).toBe(words);
+	});
+
+	it('reads only the numbers and days the backend takes: 2 to 365 days, 52 weeks, 12 months to the 28th', () => {
+		for (const repeat of [
+			'FREQ=DAILY;INTERVAL=366',
+			'FREQ=WEEKLY;INTERVAL=53;BYDAY=MO',
+			'FREQ=MONTHLY;INTERVAL=13;BYMONTHDAY=7',
+			'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=29',
+			'FREQ=MONTHLY;INTERVAL=2;BYDAY=1MO',
+			'FREQ=YEARLY;INTERVAL=2'
+		]) {
+			expect(parseRepeat(repeat), repeat).toBeNull();
+		}
+	});
+
+	it('counts from the due date, so one ticked late goes to the next date in its series', () => {
+		expect(nextDue('FREQ=DAILY;INTERVAL=60', '2026-12-07', '2026-12-07')).toBe('2027-02-05');
+		expect(nextDue('FREQ=DAILY;INTERVAL=60', '2027-02-05', '2027-02-10')).toBe('2027-04-06');
+		expect(nextDue('FREQ=WEEKLY;INTERVAL=3;BYDAY=MO', '2026-12-07', '2026-12-07')).toBe('2026-12-28');
+		expect(nextDue('FREQ=WEEKLY;INTERVAL=3;BYDAY=MO', '2026-12-28', '2026-12-28')).toBe('2027-01-18');
+		expect(nextDue('FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7', '2026-12-07', '2026-12-07')).toBe('2027-02-07');
+		expect(nextDue('FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28', '2026-11-28', '2026-11-28')).toBe('2027-02-28');
+	});
+
+	it('moves with its date: weeks to the new weekday, months to the new day, days as they are', () => {
+		expect(repeatFor('FREQ=WEEKLY;INTERVAL=3;BYDAY=MO', '2026-12-10')).toBe('FREQ=WEEKLY;INTERVAL=3;BYDAY=TH');
+		expect(repeatFor('FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7', '2026-12-10')).toBe(
+			'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=10'
+		);
+		expect(repeatFor('FREQ=DAILY;INTERVAL=60', '2026-12-10')).toBe('FREQ=DAILY;INTERVAL=60');
+	});
+
+	it('stops repeating every N months when its date moves past the 28th', () => {
+		expect(repeatFor('FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7', '2026-12-30')).toBeNull();
+	});
+
+	it('makes the rule from a number and a unit, worded from the date', () => {
+		expect(everyRepeat({ n: 60, unit: 'days' }, '2026-12-07')).toBe('FREQ=DAILY;INTERVAL=60');
+		expect(everyRepeat({ n: 3, unit: 'weeks' }, '2026-12-07')).toBe('FREQ=WEEKLY;INTERVAL=3;BYDAY=MO');
+		expect(everyRepeat({ n: 2, unit: 'months' }, '2026-12-07')).toBe('FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7');
+		// A number a preset covers is that preset.
+		expect(everyRepeat({ n: 2, unit: 'weeks' }, '2026-12-07')).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO');
+	});
+
+	it('keeps the number between 2 and the most for its unit', () => {
+		expect(everyRepeat({ n: 1, unit: 'days' }, '2026-12-07')).toBe('FREQ=DAILY;INTERVAL=2');
+		expect(everyRepeat({ n: 400, unit: 'days' }, '2026-12-07')).toBe('FREQ=DAILY;INTERVAL=365');
+		expect(everyRepeat({ n: 60, unit: 'weeks' }, '2026-12-07')).toBe('FREQ=WEEKLY;INTERVAL=52;BYDAY=MO');
+		expect(everyRepeat({ n: 60, unit: 'months' }, '2026-12-07')).toBe('FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=7');
+	});
+
+	it('offers months only for a date up to the 28th, and quick picks that fit the date', () => {
+		expect(everyUnits('2026-12-28')).toEqual(['days', 'weeks', 'months']);
+		expect(everyUnits('2026-12-29')).toEqual(['days', 'weeks']);
+		expect(quickPicks('2026-12-07').map((every) => everyWords(every))).toEqual([
+			'28 days',
+			'30 days',
+			'56 days',
+			'60 days',
+			'90 days',
+			'3 months'
+		]);
+		expect(quickPicks('2026-12-30').map((every) => everyWords(every))).toEqual([
+			'28 days',
+			'30 days',
+			'56 days',
+			'60 days',
+			'90 days'
+		]);
+	});
+
+	it('reads the number and unit back from a rule, and none from a preset', () => {
+		expect(everyOf('FREQ=DAILY;INTERVAL=60')).toEqual({ n: 60, unit: 'days' });
+		expect(everyOf('FREQ=WEEKLY;INTERVAL=3;BYDAY=MO')).toEqual({ n: 3, unit: 'weeks' });
+		expect(everyOf('FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7')).toEqual({ n: 2, unit: 'months' });
+		expect(everyOf('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO')).toBeNull();
+		expect(everyOf('FREQ=DAILY')).toBeNull();
+		expect(everyOf(null)).toBeNull();
 	});
 });

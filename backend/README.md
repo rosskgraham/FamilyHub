@@ -94,6 +94,9 @@ A repeat is one of the presets, as an RFC 5545 RRULE without `RRULE:`, read with
 | Every month on a date | `FREQ=MONTHLY;BYMONTHDAY=31` (1 to 31; a month without that date is skipped, as RFC 5545 says) |
 | Every month on a weekday | `FREQ=MONTHLY;BYDAY=1MO` (`1` to `4` for the first to fourth, `-1` for the last) |
 | Every year | `FREQ=YEARLY` (on the due date's day) |
+| Every N days (#171) | `FREQ=DAILY;INTERVAL=60` (2 to 365) |
+| Every N weeks, on chosen days | `FREQ=WEEKLY;INTERVAL=3;BYDAY=MO` (3 to 52; 2 is the preset above) |
+| Every N months on a date | `FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=7` (2 to 12, on the 1st to the 28th only: every 2 months from the 31st would skip to August) |
 
 Any other rule is a 422, so every repeat can be shown in words. The server keeps one spelling (keys in that order, days Monday first) and answers with it. An edit that would leave a repeating To-do without a due date, by adding a repeat to an undated To-do or taking a repeating To-do's date off, changes nothing (`changed: false`), and the rest of the batch applies. It isn't a 422, as it depends on what's stored, and a 422 would refuse a batch queued offline every time it's sent. An edit that sends `"due": null` with a repeat in the same operation is a 422.
 

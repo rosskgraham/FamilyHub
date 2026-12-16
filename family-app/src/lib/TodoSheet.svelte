@@ -1,17 +1,25 @@
 <script lang="ts">
 	// Adding or changing a To-do (AB#120, mockup boards B and C): the text, then Date and Repeat as rows to tap.
-	// The date comes from the phone's own date picker. A repeat is one of the presets, worded from the date (C); a
+	// The date comes from the phone's own date picker. A repeat is one of the presets, worded from the date (C), or
+	// every N days, weeks or months (AB#171, board AG), below them; a
 	// repeat needs a date, so picking one fills in today if there's none, and taking the date off stops the repeat.
 	// Add or Save sends it all in one add_todo or edit_todo.
 	import Sheet from './Sheet.svelte';
 	import {
 		dayTitle,
 		describeRepeat,
+		everyOf,
+		everyRepeat,
+		everyUnits,
+		everyWords,
+		keptEvery,
 		presets,
+		quickPicks,
 		repeatFor,
 		weeklyDays,
 		WEEKDAYS,
 		withDays,
+		type Every,
 		type Weekday
 	} from './repeats.ts';
 	import { MOST_TEXT } from './synced.svelte.ts';
@@ -40,14 +48,21 @@
 	let repeat: string | null = $state(todo?.repeat ?? null);
 	// svelte-ignore state_referenced_locally
 	let view: 'fields' | 'repeat' = $state(picking ? 'repeat' : 'fields');
+	// Every N: open while it's the repeat picked, with its number and unit kept as they're changed. It opens on 30 days.
+	// svelte-ignore state_referenced_locally
+	let every: Every = $state(everyOf(todo?.repeat ?? null) ?? { n: 30, unit: 'days' });
+	// svelte-ignore state_referenced_locally
+	let everyOpen = $state(everyOf(todo?.repeat ?? null) !== null);
+	const everyOn = $derived(everyOpen && repeat !== null);
 
 	// The date the repeats are worded from: the date picked, or today.
 	const from = $derived(due ?? list.today);
 	const choices = $derived.by(() => {
 		const offered = presets(from);
-		// A repeat set elsewhere that isn't one of these, such as every 2 weeks on two days, stays offered.
+		// A repeat set elsewhere that isn't one of these, such as every 2 weeks on two days, stays offered. Every N has
+		// its own row.
 		const weekly = weeklyDays(repeat);
-		if (repeat && !weekly && !offered.some((preset) => preset.repeat === repeat)) {
+		if (repeat && !weekly && !everyOf(repeat) && !offered.some((preset) => preset.repeat === repeat)) {
 			offered.splice(1, 0, { label: describeRepeat(repeat, from), repeat });
 		}
 		return offered;
@@ -66,8 +81,18 @@
 	};
 
 	function choose(chosen: string | null) {
+		everyOpen = false;
 		repeat = chosen;
 		if (chosen && !due) due = list.today;
+	}
+
+	function setEvery(next: Every) {
+		every = keptEvery(
+			next.unit === 'months' && !everyUnits(from).includes('months') ? { ...next, unit: 'days' } : next
+		);
+		if (!due) due = list.today;
+		repeat = everyRepeat(every, due);
+		everyOpen = true;
 	}
 
 	function toggleDay(day: Weekday) {
@@ -82,6 +107,7 @@
 		// A repeat never names a day the date isn't on: a weekly one moves to the new day, or gains it.
 		if (!due) repeat = null;
 		else if (repeat) repeat = repeatFor(repeat, due);
+		if (!repeat) everyOpen = false;
 	}
 
 	function save(event: SubmitEvent) {
@@ -153,7 +179,7 @@
 		<div class="choices" role="radiogroup" aria-label="Repeat">
 			{#each choices as choice (choice.label)}
 				{@const weekly = weeklyDays(choice.repeat) !== null}
-				{@const on = weekly ? weeklyDays(repeat) !== null : repeat === choice.repeat}
+				{@const on = !everyOn && (weekly ? weeklyDays(repeat) !== null : repeat === choice.repeat)}
 				<div class="choice" class:on>
 					<button role="radio" aria-checked={on} onclick={() => choose(weekly && on ? repeat : choice.repeat)}>
 						<span class="dot" aria-hidden="true"></span>
@@ -175,6 +201,38 @@
 					{/if}
 				</div>
 			{/each}
+			<div class="choice every" class:on={everyOn}>
+				<button role="radio" aria-checked={everyOn} onclick={() => setEvery(every)}>
+					<span class="dot" aria-hidden="true"></span>
+					{everyOn && repeat ? describeRepeat(repeat, from) : 'Every … days, weeks or months'}
+				</button>
+				{#if everyOn}
+					<div class="count">
+						<button class="step" aria-label="Fewer" onclick={() => setEvery({ ...every, n: every.n - 1 })}>−</button>
+						<input
+							class="n"
+							type="number"
+							inputmode="numeric"
+							aria-label="How many"
+							value={every.n}
+							onchange={(event) => setEvery({ ...every, n: event.currentTarget.valueAsNumber })}
+						/>
+						<button class="step" aria-label="More" onclick={() => setEvery({ ...every, n: every.n + 1 })}>+</button>
+						<div class="units" role="group" aria-label="Unit">
+							{#each everyUnits(from) as unit (unit)}
+								<button aria-pressed={every.unit === unit} onclick={() => setEvery({ ...every, unit })}>{unit}</button>
+							{/each}
+						</div>
+					</div>
+					<div class="picks" role="group" aria-label="Quick picks">
+						{#each quickPicks(from) as pick (everyWords(pick))}
+							<button aria-pressed={repeat === everyRepeat(pick, from)} onclick={() => setEvery(pick)}>
+								{everyWords(pick)}
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
 		</div>
 		<button class="button primary" onclick={() => (view = 'fields')}>Done</button>
 	{/if}
@@ -283,7 +341,9 @@
 		line-height: 1;
 	}
 
+	/* Never squeezed: with Every N open, the sheet scrolls instead. */
 	.button {
+		flex: none;
 		height: 52px;
 	}
 
@@ -353,6 +413,78 @@
 		color: var(--dim);
 		font-size: 14px;
 		font-weight: 700;
+	}
+
+	/* Every N (board AG): a number with − and +, the unit, and quick picks. */
+	.count,
+	.picks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		padding: 0 12px 10px 48px;
+	}
+
+	.step {
+		width: 38px;
+		height: 38px;
+		border: none;
+		border-radius: 19px;
+		background: var(--card);
+		color: var(--ink);
+		font-size: 22px;
+		font-weight: 700;
+	}
+
+	.n {
+		width: 52px;
+		height: 38px;
+		box-sizing: border-box;
+		border-radius: 10px;
+		border: 2px solid var(--line);
+		background: var(--card);
+		color: var(--ink);
+		font-size: 18px;
+		font-weight: 700;
+		text-align: center;
+		appearance: textfield;
+	}
+
+	.n::-webkit-inner-spin-button,
+	.n::-webkit-outer-spin-button {
+		appearance: none;
+	}
+
+	.units {
+		display: flex;
+		padding: 3px;
+		border-radius: 19px;
+		background: var(--card);
+	}
+
+	.units button,
+	.picks button {
+		height: 32px;
+		padding: 0 11px;
+		border: none;
+		border-radius: 16px;
+		background: none;
+		color: var(--dim);
+		font-size: 14px;
+		font-weight: 700;
+	}
+
+	.picks button {
+		border: 2px solid var(--line);
+		background: var(--card);
+		color: var(--ink);
+	}
+
+	.units button[aria-pressed='true'],
+	.picks button[aria-pressed='true'] {
+		border-color: var(--ink);
+		background: var(--ink);
+		color: var(--on-ink);
 	}
 
 	.day[aria-pressed='true'] {
