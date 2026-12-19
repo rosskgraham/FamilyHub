@@ -10,5 +10,6 @@ An Energy Section and a Today view card for Intelligent Octopus Go: the price no
 | `Today.dc.html` | C · Today view with an Energy card |
 | `canvas.json` | Board layout and titles for the design canvas |
 | `notes.md` | How it works, where the data comes from, and what is still open |
+| `bill.html`, `bill-a.png`, `bill-b.png` | A running bill in place of Best time to run (AB#174), drawn over the Energy screenshot test image. Render the PNGs again after changing `bill.html`: open it in Chromium and screenshot each `.frame` |
 
 The first design assumed the Agile tariff; it's in this folder's Git history. The live artifact is the source of truth, as with the other mockups. The `.dc.html` files use the design tool's template syntax and need its runtime, so they don't open directly.
