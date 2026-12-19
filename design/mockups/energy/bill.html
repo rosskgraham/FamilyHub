@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Running bill mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  A running bill in place of Best time to run (AB#174). Each frame is 1920×1080, drawn over the Energy screenshot test
+  image (app/e2e/__screenshots__/energy.png), so the new card sits on the real screen at the sample time, 08:15 on
+  Wednesday 28 October. Day theme colours from app/src/lib/theme.ts. The figures are made up, in line with the sample
+  rates (Peak 27.4p, Off-peak 7.5p) and the sample Yesterday. Open this file in a browser from the repo.
+-->
+<style>
+	.day {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --line: #C3CBD7; --soft: #EDF0F5;
+		--house: #4A5565; --car: #2456C9; --cheap: #2456C9; --peak: #B85200;
+		--shot: url('../../../app/e2e/__screenshots__/energy.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	.tabular { font-variant-numeric: tabular-nums; }
+	.dim { color: var(--dim); }
+
+	/* Exactly where Best time to run was: 560 wide, from below the header to above Yesterday. */
+	.cover { position: absolute; left: 1320px; top: 176px; width: 580px; height: 388px; background: var(--bg); }
+	.bill {
+		position: absolute; left: 1328px; top: 184px; width: 560px; height: 372px; box-sizing: border-box;
+		border-radius: 28px; background: var(--card); padding: 24px 28px; display: flex; flex-direction: column;
+	}
+	.head { display: flex; align-items: baseline; justify-content: space-between; }
+	h2 { margin: 0; font-size: 36px; font-weight: 700; }
+	.period { font-size: 24px; font-weight: 600; }
+	.total { display: flex; align-items: baseline; gap: 14px; margin-top: 6px; }
+	.big { font-size: 72px; font-weight: 600; line-height: 1.05; }
+	.so-far { font-size: 24px; font-weight: 600; }
+	.rows { margin-top: 8px; }
+	.row { height: 44px; display: flex; align-items: center; gap: 14px; border-top: 2px solid var(--soft); }
+	.who { flex: 1; font-size: 26px; font-weight: 600; }
+	.kwh { font-size: 24px; font-weight: 600; }
+	.pounds { width: 104px; text-align: right; font-size: 26px; font-weight: 700; }
+	i { width: 22px; height: 22px; flex: none; box-sizing: border-box; border-radius: 5px; display: inline-block; }
+	i.house { background: var(--house); }
+	i.car { background: var(--car); }
+	i.standing { background: var(--card); border: 3px solid var(--house); }
+	.foot { margin-top: auto; font-size: 22px; font-weight: 600; }
+	.foot b { color: var(--ink); }
+
+	/* B: a bar for each day of the bill so far, House and Car on top of the day's standing charge. */
+	.days { margin-top: 12px; height: 100px; display: flex; align-items: flex-end; gap: 4px; }
+	.days div { flex: 1; display: flex; flex-direction: column-reverse; border-radius: 3px 3px 0 0; overflow: hidden; }
+	.days .s { background: var(--card); border: 2px solid var(--house); border-top: none; box-sizing: border-box; }
+	.days .h { background: var(--house); }
+	.days .c { background: var(--car); }
+	.days .left { background: var(--soft); }
+	.legend { display: flex; gap: 22px; margin-top: 10px; font-size: 20px; font-weight: 600; color: var(--dim); }
+	.legend span { display: flex; align-items: center; gap: 8px; }
+	.legend i { width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+
+<h1 class="title">A · This bill, in place of Best time to run (recommended)</h1>
+<p class="note">The bill so far for the account's billing period: usage at what Octopus charges plus the standing
+charge, so it heads towards the bill's figure. House, Car and the standing charge broken out. The last line projects
+the period at today's daily average and gives the last bill's total. Today and Yesterday stay usage only.</p>
+<div class="frame day">
+	<div class="cover"></div>
+	<section class="bill">
+		<div class="head"><h2>This bill</h2><span class="period dim">Day 28 of 1–31 Oct</span></div>
+		<div class="total">
+			<span class="big tabular">£141.89</span><span class="so-far dim">so far</span>
+		</div>
+		<div class="rows">
+			<div class="row"><i class="house"></i><span class="who">House</span><span class="kwh dim tabular">380 kWh</span><span class="pounds tabular">£96.80</span></div>
+			<div class="row"><i class="car"></i><span class="who">Car</span><span class="kwh dim tabular">410 kWh</span><span class="pounds tabular">£31.20</span></div>
+			<div class="row"><i class="standing"></i><span class="who">Standing charge</span><span class="kwh dim tabular">28 days</span><span class="pounds tabular">£13.89</span></div>
+		</div>
+		<div class="foot dim">Heading for <b>£161</b> · last bill £152.40</div>
+	</section>
+</div>
+
+<h1 class="title">B · With a bar for each day instead of the breakdown</h1>
+<p class="note">The same total, with a bar for each day so far: House and Car on top of the day's standing charge.
+Days still to come are faint. It shows a week of heavy car charging at a glance, but loses the kWh and the exact
+split.</p>
+<div class="frame day">
+	<div class="cover"></div>
+	<section class="bill">
+		<div class="head"><h2>This bill</h2><span class="period dim">Day 28 of 1–31 Oct</span></div>
+		<div class="total">
+			<span class="big tabular">£141.89</span><span class="so-far dim">so far</span>
+		</div>
+		<div class="days" id="days"></div>
+		<div class="legend">
+			<span><i class="house"></i>House</span><span><i class="car"></i>Car</span><span><i class="standing"></i>Standing charge</span>
+		</div>
+		<div class="foot dim">Heading for <b>£161</b> · last bill £152.40</div>
+	</section>
+</div>
+
+<script>
+	// Made-up daily costs in pounds: [house, car]. Day 28 is today, so far.
+	const days = [
+		[3.4, 0.9], [3.6, 1.6], [3.1, 0], [3.9, 2.1], [3.3, 0.4], [4.2, 1.8], [3.5, 1.1], [3.2, 0], [3.7, 1.5],
+		[3.4, 0.8], [4.0, 2.4], [3.6, 0], [3.3, 1.2], [3.8, 1.7], [3.5, 0.3], [3.9, 1.9], [3.2, 0], [3.6, 1.4],
+		[3.4, 1.0], [4.1, 2.2], [3.5, 0], [3.3, 1.3], [3.7, 1.6], [3.6, 0.5], [3.9, 2.0], [3.4, 0], [3.53, 1.62],
+		[0.9, 1.1]
+	];
+	const standing = 0.496, scale = 100 / 7;
+	const box = document.getElementById('days');
+	for (let i = 0; i < 31; i++) {
+		const bar = document.createElement('div');
+		if (i < days.length) {
+			const [h, c] = days[i];
+			bar.innerHTML = `<span class="s" style="height:${standing * scale}px"></span>` +
+				`<span class="h" style="height:${h * scale}px"></span><span class="c" style="height:${c * scale}px"></span>`;
+		} else bar.innerHTML = `<span class="left" style="height:${standing * scale}px"></span>`;
+		box.append(bar);
+	}
+</script>
+</body>
+</html>
