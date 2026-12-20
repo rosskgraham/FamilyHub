@@ -166,10 +166,12 @@
 				{#if billStatus.kind === 'stale'}
 					<span class="note problem">Last updated {billUpdated(billStatus.updatedAt)}</span>
 				{:else}
-					{#if bill.heading && bill.lastBill !== null}
-						Heading for <b>{formatWholePounds(bill.heading.total)}</b> by {formatShortDate(bill.heading.by)} · last bill {formatBillPounds(
-							bill.lastBill
-						)}
+					{#if bill.heading}
+						<!-- The last bill's electricity charges, when its statement has any (AB#175). -->
+						Heading for <b>{formatWholePounds(bill.heading.total)}</b> by {formatShortDate(
+							bill.heading.by
+						)}{#if bill.lastBill !== null}
+							· last bill {formatBillPounds(bill.lastBill)}{/if}
 					{:else}
 						Including VAT
 					{/if}

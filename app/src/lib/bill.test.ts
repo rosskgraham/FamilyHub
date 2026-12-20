@@ -120,6 +120,13 @@ describe('runningBill', () => {
 		expect(bill.lastBill).toBe(15240);
 	});
 
+	it('still projects over the latest statement’s length when it has no last-bill figure', () => {
+		const lastBill = { from: '2026-11-01', to: '2026-11-30', gross: null };
+		const bill = runningBill(input({ period: { start: '2026-12-01', lastBill }, reported: [reported('2026-12-01')] }));
+		expect(bill.heading).toEqual({ total: Math.round(((bill.total / 3) * 30) / 100) * 100, by: '2026-12-31' });
+		expect(bill.lastBill).toBeNull();
+	});
+
 	it('shows neither the projection nor the last bill without a statement', () => {
 		const bill = runningBill(input());
 		expect(bill.heading).toBeNull();

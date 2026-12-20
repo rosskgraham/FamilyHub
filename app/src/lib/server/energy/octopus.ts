@@ -1,6 +1,6 @@
 // The Household's Intelligent Octopus Go rates and Smart-charging slots, the car's charge, and the billing period with
 // Octopus's costed daily readings, from Octopus's GraphQL API (ADR 0007).
-import type { BillingPeriod, ReportedDay, Statement } from '#lib/bill.ts';
+import { daysFrom, type BillingPeriod, type ReportedDay, type Statement } from '#lib/bill.ts';
 import type { Charge, Rates, Slot } from '#lib/energy.ts';
 import { timedFetch } from '../timed-fetch.ts';
 
@@ -98,22 +98,59 @@ export interface BillingResponse {
 					billType: string | null;
 					fromDate: string | null;
 					toDate: string | null;
-					totalCharges?: { grossTotal: number | null } | null;
+					transactions?: { edges: { node: Transaction | null }[] } | null;
 				} | null;
 			}[];
 		} | null;
 	};
 }
 
-/** The current billing period's start, and the latest statement: the one covering the latest days. */
+/** One of a statement's Charges, Credits, Payments or Refunds. Only a Charge has isExport and consumption. */
+export interface Transaction {
+	__typename: string;
+	title: string | null;
+	isReversed: boolean | null;
+	amounts: { grossDetails: { amountAsMinorUnits: number | null } | null } | null;
+	isExport?: boolean | null;
+	consumption?: { startDate: string | null; endDate: string | null } | null;
+}
+
+/** A first electricity bill can catch up on months; more than a period and a week of it isn't comparable. */
+const CATCH_UP_DAYS = 7;
+
+/**
+ * The gross of a statement's electricity Charges, in pence with VAT: those titled "Electricity" (its gas ones are titled
+ * "Gas"), not reversed and not export. Null when there are none, or when their usage covers more than the statement's
+ * own days plus a week, a catch-up.
+ */
+function electricity(from: string, to: string, transactions: Transaction[]): number | null {
+	const charges = transactions.filter(
+		(t) => t.__typename === 'Charge' && !t.isReversed && !t.isExport && /electricity/i.test(t.title ?? '')
+	);
+	if (charges.length === 0) return null;
+	const starts = charges.flatMap((c) => c.consumption?.startDate ?? []).sort();
+	const ends = charges.flatMap((c) => c.consumption?.endDate ?? []).sort();
+	const used = starts.length && ends.length ? daysFrom(starts[0]!, ends.at(-1)!) : 0;
+	if (used > daysFrom(from, to) + CATCH_UP_DAYS) return null;
+	return charges.reduce((sum, c) => sum + (c.amounts?.grossDetails?.amountAsMinorUnits ?? 0), 0);
+}
+
+/**
+ * The current billing period's start, and the latest statement: the one covering the latest days, with its electricity
+ * charges' total. Its dates are the billing cycle, whatever fuels it charges for.
+ */
 export function toBilling(response: BillingResponse): BillingPeriod {
 	const start = response.account.billingOptions?.currentBillingPeriodStartDate;
 	if (!start) throw new Error('No billing period');
 	const statements: Statement[] = [];
 	for (const { node } of response.account.bills?.edges ?? []) {
-		const gross = node?.totalCharges?.grossTotal;
-		if (node?.billType !== 'STATEMENT' || !node.fromDate || !node.toDate || typeof gross !== 'number') continue;
-		statements.push({ from: node.fromDate, to: node.toDate, gross });
+		if (node?.billType !== 'STATEMENT' || !node.fromDate || !node.toDate) continue;
+		const transactions = (node.transactions?.edges ?? []).flatMap((e) => e.node ?? []);
+		statements.push({
+			from: node.fromDate,
+			to: node.toDate,
+			gross: electricity(node.fromDate, node.toDate, transactions)
+		});
 	}
 	const lastBill = statements.sort((a, b) => b.to.localeCompare(a.to))[0] ?? null;
 	return { start, lastBill };
@@ -264,14 +301,33 @@ export class Octopus {
 		return toCharge(data);
 	}
 
-	/** The current billing period's start, and the latest statements. */
+	/** The current billing period's start, and the latest statements with their transactions. */
 	async billing(): Promise<BillingPeriod> {
 		const data = await this.#query<BillingResponse>(
 			`query ($account: String!) {
 				account(accountNumber: $account) {
 					billingOptions { currentBillingPeriodStartDate }
 					bills(first: 3, orderBy: FROM_DATE_DESC) {
-						edges { node { billType fromDate toDate ... on StatementType { totalCharges { grossTotal } } } }
+						edges {
+							node {
+								billType
+								fromDate
+								toDate
+								... on StatementType {
+									transactions(first: 100) {
+										edges {
+											node {
+												__typename
+												title
+												isReversed
+												amounts { grossDetails { amountAsMinorUnits } }
+												... on Charge { isExport consumption { startDate endDate } }
+											}
+										}
+									}
+								}
+							}
+						}
 					}
 				}
 			}`,
