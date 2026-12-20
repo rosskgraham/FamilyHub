@@ -262,6 +262,10 @@ _Avoid_: Day rate, night rate, unit rate, tariff (the whole product)
 23:30 to 05:30 every night, when the whole house pays the Off-peak rate.
 _Avoid_: Night, cheap hours, economy
 
+**Billing period**:
+The days one Octopus bill covers. The Household's billing is flexible, so the current period has a start but no end until the bill is issued. This bill on the Energy Section adds up the current one so far.
+_Avoid_: Billing cycle, month
+
 **Smart-charging slot**:
 A time Octopus schedules the car to charge, through Škoda's connection to the car, sometimes outside the Off-peak window. While it lasts, the whole house pays the Off-peak rate.
 _Avoid_: Dispatch (Octopus's word), boost, bonus slot
@@ -269,10 +273,6 @@ _Avoid_: Dispatch (Octopus's word), boost, bonus slot
 **Half-hour**:
 One of the periods each day is measured and costed in, starting on the hour or half past: 48 a day, or 46 and 50 when the clocks change.
 _Avoid_: Slot, period, interval
-
-**Hungry appliance**:
-An appliance the Hub suggests when to start, so it finishes while electricity is cheap: the dishwasher, washing machine or tumble drier, each listed in the repo with how long it runs.
-_Avoid_: Device, load
 
 **Live demand**:
 The power the house is drawing from the grid right now, measured by the Zappi's grid clamp.

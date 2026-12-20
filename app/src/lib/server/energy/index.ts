@@ -1,4 +1,5 @@
 import { CALENDAR_SOURCE, OCTOPUS_ACCOUNT, OCTOPUS_API_KEY, ZAPPI_GLO_API_KEY, ZAPPI_GLO_SN } from '$app/env/private';
+import { runningBill, type Bill, type BillingPeriod } from '#lib/bill.ts';
 import type { Charge, ChargeReading, HalfHourUse, Live, OctopusStatus, Slot, UsageStatus } from '#lib/energy.ts';
 import { addDays, dayKey, ukTime } from '#lib/time.ts';
 import { orElse } from '../fallback.ts';
@@ -8,7 +9,7 @@ import { readJson, writeJson } from '../store.ts';
 import { createSync, type Kept, type Snapshot, type Sync } from '../sync.ts';
 import { Myenergi, toHalfHours, utcDays } from './myenergi.ts';
 import { merge, Octopus, UnsupportedTariff, type Tariff } from './octopus.ts';
-import { sampleCharge, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
+import { sampleBill, sampleCharge, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
 import { openUsageStore, type UsageStore } from './usage-store.ts';
 
 export interface EnergyResult {
@@ -27,14 +28,20 @@ export interface EnergyResult {
 	charge: Charge | null;
 	/** Today's charge readings, kept while the car was plugged in, for the line over the usage chart. */
 	chargeToday: ChargeReading[];
+	/** This bill so far, or null before Octopus has given the billing period. */
+	bill: Bill | null;
+	/** Where This bill came from: made up, from Octopus, or kept since Octopus last answered at `updatedAt`. */
+	billStatus: BillStatus;
 	/** When each sync started failing, once it's been failing for an hour. */
 	needsRoss: { octopus: string | null; zappi: string | null };
 }
 
+export type BillStatus = UsageStatus;
+
 /** Where the energy comes from, so tests can stand in for Octopus, the Zappi, the disk and the clock. */
 export interface EnergySources {
 	/** The Household's Octopus account, or null for sample rates. */
-	octopus: Pick<Octopus, 'tariff' | 'slots' | 'charge'> | null;
+	octopus: Pick<Octopus, 'tariff' | 'slots' | 'charge' | 'billing' | 'days'> | null;
 	/** The Zappi, through myenergi, or null for sample usage. */
 	zappi: Pick<Myenergi, 'live' | 'minutes'> | null;
 	/** Where the usage is added up, opened the first time it's needed. */
@@ -45,7 +52,7 @@ export interface EnergySources {
 	clock: () => number;
 }
 
-type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'chargeToday'> & {
+type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'chargeToday' | 'bill' | 'billStatus'> & {
 	needsRoss: string | null;
 };
 type Usage = Pick<EnergyResult, 'today' | 'yesterday' | 'live' | 'usageStatus'> & { needsRoss: string | null };
@@ -79,6 +86,8 @@ const noRates: Rates = {
 	status: { kind: 'stale', updatedAt: null },
 	charge: null,
 	chargeToday: [],
+	bill: null,
+	billStatus: { kind: 'stale', updatedAt: null },
 	needsRoss: null
 };
 const noUsage: Usage = {
@@ -99,6 +108,10 @@ const TARIFF_MS = 24 * 3600_000;
 // Octopus reschedules slots through the day, but only while the car is plugged in; unplugged, hourly is enough.
 export const SLOTS_MS = 10 * 60_000;
 export const SLOTS_UNPLUGGED_MS = 60 * 60_000;
+// Slots are kept a week, so a day Octopus is late costing is still priced with its slots on This bill.
+const SLOTS_KEEP_DAYS = 7;
+// Octopus costs each day about a day after it ends, so every few hours is enough to pick a new one up.
+export const DAYS_MS = 3 * 3600_000;
 
 // Live demand changes by the second, but once a minute is plenty for the wall.
 const LIVE_MS = 60_000;
@@ -139,7 +152,15 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 		return { load: () => files.read<Kept<T>>(file), save: (k: Kept<T>) => files.write(file, k) };
 	}
 
-	let octopusSyncs: { tariff: Sync<Tariff>; slots: Sync<Slot[]>; charge: Sync<Charge | null> } | undefined;
+	let octopusSyncs:
+		| {
+				tariff: Sync<Tariff>;
+				slots: Sync<Slot[]>;
+				charge: Sync<Charge | null>;
+				billing: Sync<BillingPeriod>;
+				days: Sync<true>;
+		  }
+		| undefined;
 
 	/** The background syncs for the tariff and slots, both kept on disk so past slots still cost yesterday after a restart. */
 	function startOctopus(client: NonNullable<EnergySources['octopus']>) {
@@ -158,7 +179,7 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 			name: 'Octopus slots',
 			source: 'Octopus',
 			fetch: async () => {
-				const since = ukTime(addDays(dayKey(at()), -1), '00:00');
+				const since = ukTime(addDays(dayKey(at()), -SLOTS_KEEP_DAYS), '00:00');
 				kept = merge(kept, await client.slots(), at()).filter((s) => new Date(s.to) > since);
 				return kept;
 			},
@@ -191,7 +212,45 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 			everyMs: carEveryMs,
 			clock
 		});
-		return { tariff, slots, charge };
+		// The billing period and the latest statement, which change once a bill.
+		const billing = createSync({
+			name: 'Octopus billing',
+			source: 'Octopus',
+			fetch: () => client.billing(),
+			everyMs: TARIFF_MS,
+			clock,
+			...onDisk<BillingPeriod>('energy-billing.json')
+		});
+		// The period's costed days, kept in the database; the file only says when Octopus last gave them.
+		const days = createSync({
+			name: 'Octopus costed days',
+			source: 'Octopus',
+			fetch: async () => {
+				const period = (await billing.read()).value;
+				if (!period) throw new Error('No billing period yet');
+				usageStore().saveDays(await client.days(ukTime(period.start, '00:00'), at()));
+				return true as const;
+			},
+			everyMs: DAYS_MS,
+			clock,
+			...onDisk<true>('energy-days.json')
+		});
+		return { tariff, slots, charge, billing, days };
+	}
+
+	/**
+	 * This bill from the period's start: Octopus's costed days, and the Zappi's Half-hours for the days it hasn't costed
+	 * yet, at the rates and the week of slots kept.
+	 */
+	function bill(when: Date, tariff: Tariff | null, slots: Slot[], period: BillingPeriod | null): Bill | null {
+		if (!tariff || !period) return null;
+		const today = dayKey(when);
+		const reported = usageStore().daysBetween(period.start, today);
+		// A tariff kept on disk from before This bill has no standing charge until it's next fetched.
+		const standingCharge = tariff.standingCharge ?? reported.at(-1)?.standing;
+		if (standingCharge == null) return null;
+		const use = zappi ? usageStore().between(ukTime(period.start, '00:00'), when) : [];
+		return runningBill({ period, reported, use, rates: tariff.rates, slots, standingCharge, now: when });
 	}
 
 	async function loadRates(when: Date): Promise<Rates> {
@@ -201,20 +260,25 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 				slots: sampleSlots(when),
 				status: { kind: 'sample' },
 				...sampleCharge(when),
+				bill: sampleBill(when),
+				billStatus: { kind: 'sample' },
 				needsRoss: null
 			};
 		octopusSyncs ??= startOctopus(octopus);
-		const [tariff, slots, charge] = await Promise.all([
+		const [tariff, slots, charge, billing, days] = await Promise.all([
 			octopusSyncs.tariff.read(),
 			octopusSyncs.slots.read(),
-			octopusSyncs.charge.read()
+			octopusSyncs.charge.read(),
+			octopusSyncs.billing.read(),
+			octopusSyncs.days.read()
 		]);
 		// The charge is extra: when it can't be read, the rest of the Section carries on as before.
 		const chargeToday = chargeReadings(when);
-		const needsRoss = earlier(tariff.needsRoss, slots.needsRoss);
+		const needsRoss = [billing.needsRoss, days.needsRoss].reduce(earlier, earlier(tariff.needsRoss, slots.needsRoss));
 		if (tariff.error instanceof UnsupportedTariff) {
 			const status: OctopusStatus = { kind: 'unsupported', tariff: tariff.error.tariff };
-			return { tariff: null, slots: [], status, charge: charge.value, chargeToday, needsRoss };
+			const billStatus: BillStatus = { kind: 'stale', updatedAt: null };
+			return { ...noRates, status, charge: charge.value, chargeToday, billStatus, needsRoss };
 		}
 		const since = ukTime(addDays(dayKey(when), -1), '00:00');
 		const recent = (slots.value ?? []).filter((s) => new Date(s.to) > since);
@@ -222,7 +286,28 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 		const updatedAt = [tariff.at, slots.at].filter((t) => t !== null).sort()[0] ?? null;
 		const status: OctopusStatus =
 			tariff.error || slots.error || !updatedAt ? { kind: 'stale', updatedAt } : { kind: 'live', updatedAt };
-		return { tariff: tariff.value, slots: recent, status, charge: charge.value, chargeToday, needsRoss };
+		// This bill is extra: when it can't be worked out, the rest of the Section carries on as before.
+		let thisBill: Bill | null = null;
+		try {
+			thisBill = bill(when, tariff.value, slots.value ?? [], billing.value);
+		} catch (e) {
+			console.error('Could not work out This bill:', e);
+		}
+		const billAt = [billing.at, days.at].filter((t) => t !== null).sort()[0] ?? null;
+		const billStatus: BillStatus =
+			billing.error || days.error || !billAt || !thisBill
+				? { kind: 'stale', updatedAt: billAt }
+				: { kind: 'live', updatedAt: billAt };
+		return {
+			tariff: tariff.value,
+			slots: recent,
+			status,
+			charge: charge.value,
+			chargeToday,
+			bill: thisBill,
+			billStatus,
+			needsRoss
+		};
 	}
 
 	let zappiSyncs: { live: Sync<Live>; history: Sync<true>; store: UsageStore } | undefined;
@@ -285,6 +370,8 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 			status: rates.status,
 			charge: rates.charge,
 			chargeToday: rates.chargeToday,
+			bill: rates.bill,
+			billStatus: rates.billStatus,
 			today: usage.today,
 			yesterday: usage.yesterday,
 			live: usage.live,

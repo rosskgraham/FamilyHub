@@ -1,12 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { ReportedDay } from '#lib/bill.ts';
 import type { ChargeReading, HalfHourUse } from '#lib/energy.ts';
 import { migrate, transaction } from '../sqlite.ts';
 
 // Half-hours of House use and Car charging, added up from the Zappi's history, and the car's charge while it was plugged
-// in. Not the Hub's own data: the usage can all be fetched again from myenergi, and the charge only draws a line on the
-// chart, so it's in its own database, away from the nightly backup (ADR 0007).
+// in, and the days Octopus has costed for This bill. Not the Hub's own data: the usage and the costed days can all be
+// fetched again from myenergi and Octopus, and the charge only draws a line on the chart, so it's in its own database,
+// away from the nightly backup (ADR 0007).
 
 export interface UsageStore {
 	/** The Half-hours starting from `from` and before `to`, in time order. */
@@ -17,6 +19,10 @@ export interface UsageStore {
 	chargeBetween(from: Date, to: Date): ChargeReading[];
 	/** Keeps a reading, once however often it's saved, and forgets readings older than `before`. */
 	saveCharge(reading: ChargeReading, before: Date): void;
+	/** The days Octopus has costed from `from` to `to`, both included, in day order. */
+	daysBetween(from: string, to: string): ReportedDay[];
+	/** Adds or replaces days Octopus has costed. */
+	saveDays(days: ReportedDay[]): void;
 	close(): void;
 }
 
@@ -31,6 +37,15 @@ const MIGRATIONS = [
 	`CREATE TABLE charge_readings (
 		at TEXT PRIMARY KEY,
 		percent REAL NOT NULL
+	);`,
+	// Costs in pence, before VAT, as Octopus gives them (AB#174).
+	`CREATE TABLE octopus_days (
+		day TEXT PRIMARY KEY,
+		house_kwh REAL NOT NULL,
+		house_cost REAL NOT NULL,
+		car_kwh REAL NOT NULL,
+		car_cost REAL NOT NULL,
+		standing REAL NOT NULL
 	);`
 ];
 
@@ -52,6 +67,14 @@ export function openUsageStore(path: string): UsageStore {
 		'INSERT INTO charge_readings (at, percent) VALUES (?, ?) ON CONFLICT (at) DO NOTHING'
 	);
 	const pruneCharge = db.prepare('DELETE FROM charge_readings WHERE at < ?');
+	const selectDays = db.prepare(
+		`SELECT day, house_kwh AS houseKwh, house_cost AS houseCost, car_kwh AS carKwh, car_cost AS carCost, standing
+		FROM octopus_days WHERE day >= ? AND day <= ? ORDER BY day`
+	);
+	const upsertDay = db.prepare(
+		`INSERT OR REPLACE INTO octopus_days (day, house_kwh, house_cost, car_kwh, car_cost, standing)
+		VALUES (?, ?, ?, ?, ?, ?)`
+	);
 	return {
 		between(from, to) {
 			const rows = select.all(from.toISOString(), to.toISOString()) as { start: string; house: number; car: number }[];
@@ -69,6 +92,14 @@ export function openUsageStore(path: string): UsageStore {
 			transaction(db, () => {
 				insertCharge.run(reading.at, reading.percent);
 				pruneCharge.run(before.toISOString());
+			});
+		},
+		daysBetween(from, to) {
+			return selectDays.all(from, to) as unknown as ReportedDay[];
+		},
+		saveDays(days) {
+			transaction(db, () => {
+				for (const d of days) upsertDay.run(d.day, d.houseKwh, d.houseCost, d.carKwh, d.carCost, d.standing);
 			});
 		},
 		close() {

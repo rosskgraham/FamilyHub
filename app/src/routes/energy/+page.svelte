@@ -1,20 +1,8 @@
 <script lang="ts">
 	import { clock } from '#lib/clock.svelte.ts';
+	import { billHeader, formatBillPounds, formatShortDate, formatWholePounds } from '#lib/bill.ts';
 	import UsageChart from '#lib/components/UsageChart.svelte';
-	import {
-		appliances,
-		bandAt,
-		bestStart,
-		carLine,
-		cheapNow,
-		formatKw,
-		formatKwh,
-		formatLength,
-		formatPence,
-		formatPounds,
-		formatStarts,
-		totals
-	} from '#lib/energy.ts';
+	import { bandAt, carLine, cheapNow, formatKw, formatKwh, formatPence, formatPounds, totals } from '#lib/energy.ts';
 	import { dayKey } from '#lib/time.ts';
 	import { clockFormat, showTime } from '#lib/show-time.svelte.ts';
 	import type { PageProps } from './$types';
@@ -26,12 +14,17 @@
 	const status = $derived(energy.status);
 	const band = $derived(bandAt(clock.now, energy.slots));
 	const cheap = $derived(cheapNow(clock.now, energy.slots));
-	const best = $derived(
-		appliances.map((appliance) => ({ appliance, best: bestStart(clock.now, appliance.halfHours, energy.slots) }))
-	);
+	const bill = $derived(energy.bill);
+	const billStatus = $derived(energy.billStatus);
 	const today = $derived(rates && totals(energy.today, rates, energy.slots));
 	const yesterday = $derived(rates && totals(energy.yesterday, rates, energy.slots));
 	const yesterdayKwh = $derived(yesterday ? yesterday.house + yesterday.car : 0);
+
+	/** "369 kWh", or "5.3 kWh" early in the period. */
+	const billKwh = (kwh: number) => (kwh >= 100 ? `${Math.round(kwh)} kWh` : formatKwh(kwh));
+
+	/** When This bill last heard from Octopus: "19 Dec, 07:15". */
+	const billUpdated = (at: string | null) => (at ? `${formatShortDate(dayKey(new Date(at)))}, ${time(at)}` : 'never');
 
 	const bandName = { 'off-peak': 'Off-peak', slot: 'Smart-charging slot', peak: 'Peak' };
 	const time = showTime;
@@ -137,30 +130,57 @@
 </div>
 
 <aside>
-	<section class="card best">
-		<h2>Best time to run</h2>
-		{#each best as { appliance, best: start } (appliance.name)}
-			<div class="appliance">
-				<div class="what">
-					<div class="name">{appliance.name}</div>
-					<div class="sub dim">{formatLength(appliance.halfHours)}</div>
+	<!-- This bill: the billing period so far, usage and the standing charge with VAT, as Octopus's bill will say. -->
+	<section class="card bill">
+		<div class="head">
+			<h2>This bill</h2>
+			{#if bill}<span class="period dim">{billHeader(bill)}</span>{/if}
+		</div>
+		{#if bill}
+			<div class="total">
+				<span class="big tabular">{formatBillPounds(bill.total)}</span><span class="so-far dim"
+					>so far{billStatus.kind === 'sample' ? ' · sample' : ''}</span
+				>
+			</div>
+			<div class="rows">
+				<div class="row">
+					<i class="house"></i>
+					<span class="who">House</span>
+					<span class="kwh dim tabular">{billKwh(bill.house.kwh)}</span>
+					<span class="pounds tabular">{formatPounds(bill.house.cost)}</span>
 				</div>
-				<div class="start">
-					{#if rates}
-						<div class="time tabular">{formatStarts(start, clock.now, clockFormat())}</div>
-						<div class="sub dim">
-							{start.slot
-								? 'smart-charging slot'
-								: start.earliest === start.latest
-									? 'start then, off-peak'
-									: 'start between, off-peak'}
-						</div>
-					{:else}
-						<div class="sub dim">Not known</div>
-					{/if}
+				<div class="row">
+					<i class="car"></i>
+					<span class="who">Car</span>
+					<span class="kwh dim tabular">{billKwh(bill.car.kwh)}</span>
+					<span class="pounds tabular">{formatPounds(bill.car.cost)}</span>
+				</div>
+				<div class="row">
+					<i class="standing"></i>
+					<span class="who">Standing charge</span>
+					<span class="kwh dim tabular">{bill.standing.days} {bill.standing.days === 1 ? 'day' : 'days'}</span>
+					<span class="pounds tabular">{formatPounds(bill.standing.cost)}</span>
 				</div>
 			</div>
-		{/each}
+			<div class="foot dim">
+				{#if billStatus.kind === 'stale'}
+					<span class="note problem">Last updated {billUpdated(billStatus.updatedAt)}</span>
+				{:else}
+					{#if bill.heading && bill.lastBill !== null}
+						Heading for <b>{formatWholePounds(bill.heading.total)}</b> by {formatShortDate(bill.heading.by)} · last bill {formatBillPounds(
+							bill.lastBill
+						)}
+					{:else}
+						Including VAT
+					{/if}
+				{/if}
+			</div>
+		{:else}
+			<div class="none">Not known</div>
+			{#if billStatus.kind === 'stale'}
+				<div class="sub dim">Waiting for Octopus</div>
+			{/if}
+		{/if}
 	</section>
 
 	<section class="card yesterday">
@@ -390,36 +410,63 @@
 		flex-direction: column;
 		gap: 16px;
 	}
-	.best {
+	.bill {
+		height: 372px;
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
 	}
-	.best h2 {
-		margin-bottom: 6px;
+	.bill .head {
+		justify-content: space-between;
 	}
-	.appliance {
-		height: 84px;
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		border-top: 2px solid var(--soft);
-	}
-	.what {
-		flex: 1;
-		min-width: 0;
-	}
-	.name {
-		font-size: 30px;
+	.period {
+		font-size: 24px;
 		font-weight: 600;
 	}
-	.start {
-		text-align: right;
+	.total {
+		display: flex;
+		align-items: baseline;
+		gap: 14px;
+		margin-top: 6px;
 	}
-	.time {
-		font-size: 34px;
-		font-weight: 700;
+	.total .big {
+		font-size: 72px;
+		line-height: 1.05;
+	}
+	.total .so-far {
+		font-size: 24px;
+	}
+	.rows {
+		margin-top: 8px;
+	}
+	.rows .row {
+		height: 44px;
+		border-top: 2px solid var(--soft);
+	}
+	.rows .who {
+		font-size: 26px;
+	}
+	.rows .kwh {
+		font-size: 24px;
+	}
+	.rows .pounds {
+		width: 104px;
+		font-size: 26px;
+	}
+	i.standing {
+		background: var(--card);
+		border: 3px solid var(--house);
+	}
+	.foot {
+		margin-top: auto;
+		font-size: 22px;
+		font-weight: 600;
+	}
+	.foot b {
+		color: var(--ink);
+	}
+	.foot .note {
+		font-size: 22px;
 	}
 
 	.yesterday {

@@ -1,5 +1,6 @@
-// The Household's Intelligent Octopus Go rates and Smart-charging slots, and the car's charge, from Octopus's GraphQL
-// API (ADR 0007).
+// The Household's Intelligent Octopus Go rates and Smart-charging slots, the car's charge, and the billing period with
+// Octopus's costed daily readings, from Octopus's GraphQL API (ADR 0007).
+import type { BillingPeriod, ReportedDay, Statement } from '#lib/bill.ts';
 import type { Charge, Rates, Slot } from '#lib/energy.ts';
 import { timedFetch } from '../timed-fetch.ts';
 
@@ -11,6 +12,11 @@ export interface Tariff {
 	/** For example "Intelligent Octopus Go 12M Fixed". */
 	name: string;
 	rates: Rates;
+	/**
+	 * The daily standing charge in pence, before VAT, or null when Octopus doesn't give one. Optional, as a tariff kept
+	 * on disk before AB#174 has none.
+	 */
+	standingCharge?: number | null;
 }
 
 /** The account's current tariff isn't one the Hub knows the times of. */
@@ -30,6 +36,7 @@ export interface AgreementsResponse {
 				displayName: string;
 				productCode: string;
 				unitRates?: { value: number }[];
+				preVatStandingCharge?: number | null;
 			} | null;
 		}[];
 	} | null;
@@ -77,8 +84,101 @@ export function toTariff(response: AgreementsResponse): Tariff {
 	if (values.length !== 2) throw new Error(`Expected two rates, got ${values.length}`);
 	return {
 		name: tariff.displayName,
-		rates: { offPeak: values[0]!, peak: values[1]! }
+		rates: { offPeak: values[0]!, peak: values[1]! },
+		standingCharge: typeof tariff.preVatStandingCharge === 'number' ? tariff.preVatStandingCharge : null
 	};
+}
+
+export interface BillingResponse {
+	account: {
+		billingOptions: { currentBillingPeriodStartDate: string | null } | null;
+		bills: {
+			edges: {
+				node: {
+					billType: string | null;
+					fromDate: string | null;
+					toDate: string | null;
+					totalCharges?: { grossTotal: number | null } | null;
+				} | null;
+			}[];
+		} | null;
+	};
+}
+
+/** The current billing period's start, and the latest statement: the one covering the latest days. */
+export function toBilling(response: BillingResponse): BillingPeriod {
+	const start = response.account.billingOptions?.currentBillingPeriodStartDate;
+	if (!start) throw new Error('No billing period');
+	const statements: Statement[] = [];
+	for (const { node } of response.account.bills?.edges ?? []) {
+		const gross = node?.totalCharges?.grossTotal;
+		if (node?.billType !== 'STATEMENT' || !node.fromDate || !node.toDate || typeof gross !== 'number') continue;
+		statements.push({ from: node.fromDate, to: node.toDate, gross });
+	}
+	const lastBill = statements.sort((a, b) => b.to.localeCompare(a.to))[0] ?? null;
+	return { start, lastBill };
+}
+
+export interface MeasurementsResponse {
+	account: {
+		properties: {
+			measurements: {
+				edges: {
+					node: {
+						startAt?: string;
+						metaData: {
+							statistics:
+								| {
+										type: string | null;
+										label: string | null;
+										value: string | null;
+										costExclTax: { estimatedAmount: string } | null;
+								  }[]
+								| null;
+						} | null;
+					} | null;
+				}[];
+			} | null;
+		}[];
+	};
+}
+
+/**
+ * Each day Octopus has costed: its Home buckets as House and its EV buckets as Car, kWh and pence, and the standing
+ * charge. Octopus labels the costs GBP, but they're pence, and before VAT for this tariff.
+ */
+export function toReportedDays(response: MeasurementsResponse): ReportedDay[] {
+	const days: ReportedDay[] = [];
+	for (const property of response.account.properties) {
+		for (const { node } of property.measurements?.edges ?? []) {
+			const stats = node?.metaData?.statistics ?? [];
+			if (!node?.startAt || !stats.some((s) => s.type === 'CONSUMPTION_COST')) continue;
+			// Octopus starts each reading at UK midnight, written in UK time.
+			const day: ReportedDay = {
+				day: node.startAt.slice(0, 10),
+				houseKwh: 0,
+				houseCost: 0,
+				carKwh: 0,
+				carCost: 0,
+				standing: 0
+			};
+			for (const s of stats) {
+				const cost = Number(s.costExclTax?.estimatedAmount ?? 0);
+				const kwh = Number(s.value ?? 0);
+				if (s.type === 'STANDING_CHARGE_COST') day.standing += cost;
+				else if (s.type !== 'CONSUMPTION_COST') continue;
+				else if (s.label?.startsWith('EV ')) {
+					day.carKwh += kwh;
+					day.carCost += cost;
+				} else {
+					day.houseKwh += kwh;
+					day.houseCost += cost;
+				}
+			}
+			days.push(day);
+		}
+	}
+	return days;
 }
 
 /** Planned and past slots together, in time order, without repeats. */
@@ -113,7 +213,10 @@ export class Octopus {
 			`query ($account: String!) {
 				account(accountNumber: $account) {
 					electricityAgreements(active: true) {
-						tariff { ... on TariffType { displayName productCode } ... on HalfHourlyTariff { unitRates { value } } }
+						tariff {
+							... on TariffType { displayName productCode }
+							... on HalfHourlyTariff { unitRates { value } preVatStandingCharge }
+						}
 					}
 				}
 			}`,
@@ -159,6 +262,55 @@ export class Octopus {
 			{ account: this.account }
 		);
 		return toCharge(data);
+	}
+
+	/** The current billing period's start, and the latest statements. */
+	async billing(): Promise<BillingPeriod> {
+		const data = await this.#query<BillingResponse>(
+			`query ($account: String!) {
+				account(accountNumber: $account) {
+					billingOptions { currentBillingPeriodStartDate }
+					bills(first: 3, orderBy: FROM_DATE_DESC) {
+						edges { node { billType fromDate toDate ... on StatementType { totalCharges { grossTotal } } } }
+					}
+				}
+			}`,
+			{ account: this.account }
+		);
+		return toBilling(data);
+	}
+
+	/**
+	 * The days from `from` to `to` that Octopus has costed, a day or so behind. A billing period is a month or two, so
+	 * 100 readings is plenty.
+	 */
+	async days(from: Date, to: Date): Promise<ReportedDay[]> {
+		const data = await this.#query<MeasurementsResponse>(
+			`query ($account: String!, $from: DateTime!, $to: DateTime!) {
+				account(accountNumber: $account) {
+					properties {
+						measurements(
+							startAt: $from
+							endAt: $to
+							first: 100
+							timezone: "Europe/London"
+							utilityFilters: [
+								{ electricityFilters: { readingFrequencyType: DAY_INTERVAL, readingDirection: CONSUMPTION } }
+							]
+						) {
+							edges {
+								node {
+									... on IntervalMeasurementType { startAt }
+									metaData { statistics { type label value costExclTax { estimatedAmount } } }
+								}
+							}
+						}
+					}
+				}
+			}`,
+			{ account: this.account, from: from.toISOString(), to: to.toISOString() }
+		);
+		return toReportedDays(data);
 	}
 
 	async #query<T>(query: string, variables: Record<string, string>, retried = false): Promise<T> {

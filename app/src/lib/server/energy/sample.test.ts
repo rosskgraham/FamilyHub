@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleCharge, sampleSlots, sampleUsage } from './sample.ts';
+import { sampleBill, sampleCharge, sampleSlots, sampleUsage } from './sample.ts';
 
 describe('sampleUsage', () => {
 	it('has today up to now, with the Half-hour it’s in partly used', () => {
@@ -40,5 +40,13 @@ describe('sampleCharge', () => {
 		expect(chargeToday[3]).toEqual({ at: '2026-10-28T00:30:00.000Z', percent: 56.4 });
 		expect(chargeToday.at(-1)).toEqual({ at: '2026-10-28T08:10:00.000Z', percent: 80 });
 		expect(charge).toEqual({ at: '2026-10-28T08:10:00.000Z', percent: 80, limit: 80 });
+	});
+});
+
+describe('sampleBill', () => {
+	it('is a bill from the 1st of the month, with a last bill to go by', () => {
+		const bill = sampleBill(new Date('2026-10-28T08:15:00Z'));
+		expect(bill).toMatchObject({ start: '2026-10-01', day: 28, lastBill: 15240, heading: { by: '2026-10-31' } });
+		expect(bill.house.cost + bill.car.cost + bill.standing.cost).toBe(bill.total);
 	});
 });

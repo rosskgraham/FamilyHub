@@ -4,7 +4,7 @@ A design for an Energy Section and a Today view card. Mockups: [`canvas.json`](c
 
 ## The idea
 
-The Household is on Octopus's **Intelligent Octopus Go 12M Fixed** tariff: two prices fixed for 12 months, an Off-peak rate from 23:30 to 05:30 and a Peak rate the rest of the day. Octopus also schedules the car's charging, through Škoda's connection to the car, and a Smart-charging slot outside the Off-peak window makes the whole house cheap while it lasts. The Hub shows whether electricity is cheap now, when it next will be, when to run the dishwasher, washing machine and tumble drier, what the house is using right now, and what each day cost, split into House use and Car charging.
+The Household is on Octopus's **Intelligent Octopus Go 12M Fixed** tariff: two prices fixed for 12 months, an Off-peak rate from 23:30 to 05:30 and a Peak rate the rest of the day. Octopus also schedules the car's charging, through Škoda's connection to the car, and a Smart-charging slot outside the Off-peak window makes the whole house cheap while it lasts. The Hub shows whether electricity is cheap now, when it next will be, what the house is using right now, what each day cost, split into House use and Car charging, and the bill so far.
 
 ## Decided
 
@@ -12,8 +12,8 @@ The Household is on Octopus's **Intelligent Octopus Go 12M Fixed** tariff: two p
 - **The Car's share comes from the Zappi**, not from Octopus. Octopus only sees the meter, which can't tell the car from the kettle. The car's own app (Škoda) has no official API, and the unofficial one doesn't report energy charged, so it isn't used.
 - **No Home Mini.** Live demand comes from the Zappi's grid clamp instead.
 - **The Hub only reports.** It doesn't control the Zappi or the car's charging; Octopus and the myenergi app do that.
-- **Costs are usage only**, without the standing charge.
-- **Hungry appliances:** the dishwasher (3 hours), washing machine (1 hour) and tumble drier (2 hours).
+- **Costs are usage only**, without the standing charge, for Today and Yesterday. This bill is the exception: it includes the standing charge and VAT, so it matches the bill (AB#174, 20 December 2026).
+- **Best time to run is gone** (AB#174, 20 December 2026). It said nearly the same thing every day, the Off-peak window, which Next cheap already shows. This bill ([mockup A](bill.html), [`bill-a.png`](bill-a.png)) takes its place.
 - **Brought forward** to milestone 11, before the Pi, to build while the hardware is on order.
 - **Intelligent Octopus Go, not Agile** (31 October 2026). The first design assumed Agile, with a price for every Half-hour. With two fixed rates, a price chart and Price bands say nothing, so the Section now shows Peak and Off-peak times, Smart-charging slots and usage instead. The Agile design is in this folder's history.
 - **How the Hub talks to Octopus and myenergi:** [ADR 0007](../../../docs/adr/0007-energy-from-octopus-rates-and-the-zappi.md).
@@ -46,7 +46,7 @@ A test against the Household's Octopus account on 31 October 2026 found:
 - **Next cheap:** the next Smart-charging slot if one comes before 23:30, otherwise the Off-peak window, with its rate. During a cheap time, when it ends.
 - **Using now:** Live demand, refreshed about every minute, with the Car's state when it's plugged in.
 - **Today:** a bar for each Half-hour so far, House use and Car charging stacked, over a strip showing which Half-hours were Peak, Off-peak or a Smart-charging slot, and today's cost so far.
-- **Best time to run:** for each Hungry appliance, when to start it so it finishes while it's cheap: in a Smart-charging slot long enough for it, otherwise between 23:30 and 05:30 minus its run time ("23:30–02:30" for the 3-hour dishwasher).
+- **This bill:** the account's billing period so far, from its start ("Day 4 · from 17 Dec"): the total with VAT, and House, Car and Standing charge, each in kWh or days and £, adding up to it. Octopus's costed daily readings give the days it has reported, and the Zappi the days it hasn't yet. Underneath: "Heading for £X by <date>", projected over the last statement's length, and the last bill's total.
 - **Yesterday:** House use and Car charging in kWh and £, and how much of the House use was Off-peak.
 
 ## The Today view card (board C)
@@ -59,9 +59,11 @@ Built differently from board C, which showed the price now and the next cheap ti
 
 - **The Octopus account number and API key**, and **the Zappi's serial and myenergi API key**, are secrets, in Azure Key Vault like the others, and in `app/.env` on the PC.
 - **The rates aren't settings.** They come from the account's current agreement, so a renewal at new prices needs no change. The Off-peak window is part of the tariff, written into the Hub.
-- **Hungry appliances and how long each runs** are in the repo, so changing them is a pull request.
 
 ## Still open
 
-1. **Smart-charging slots in the bill:** Octopus says the whole house pays the Off-peak rate during a slot, but owners report exceptions, such as charging beyond six hours a day. The Hub will cost slots at the Off-peak rate and say so; checking against Octopus's own meter readings could come later.
-2. **Whether the rates include VAT.** The account reports the same figure with and without VAT. The Hub shows the rates as Octopus reports them until a bill confirms which.
+1. **Smart-charging slots in the bill:** Octopus says the whole house pays the Off-peak rate during a slot, but owners report exceptions, such as charging beyond six hours a day. Today and Yesterday cost slots at the Off-peak rate. This bill uses Octopus's own costs for the days it has reported, so it prices slots however Octopus does.
+
+Answered:
+
+- **Whether the rates include VAT** (19 December 2026): they don't. The account's rates, standing charge and costed readings are all before VAT, and a statement adds exactly 5%. Today, Yesterday and the Price now tile show them as Octopus reports them, before VAT; This bill adds 5% (ADR 0007). Whether the whole page should include VAT could be a separate idea.
