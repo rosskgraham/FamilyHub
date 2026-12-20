@@ -170,8 +170,7 @@
 						<!-- The last bill's electricity charges, when its statement has any (AB#175). -->
 						Heading for <b>{formatWholePounds(bill.heading.total)}</b> by {formatShortDate(
 							bill.heading.by
-						)}{#if bill.lastBill !== null}
-							· last bill {formatBillPounds(bill.lastBill)}{/if}
+						)}{bill.lastBill !== null ? ` · last bill ${formatBillPounds(bill.lastBill)}` : ''}
 					{:else}
 						Including VAT
 					{/if}

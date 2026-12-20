@@ -46,7 +46,7 @@ A test against the Household's Octopus account on 31 October 2026 found:
 - **Next cheap:** the next Smart-charging slot if one comes before 23:30, otherwise the Off-peak window, with its rate. During a cheap time, when it ends.
 - **Using now:** Live demand, refreshed about every minute, with the Car's state when it's plugged in.
 - **Today:** a bar for each Half-hour so far, House use and Car charging stacked, over a strip showing which Half-hours were Peak, Off-peak or a Smart-charging slot, and today's cost so far.
-- **This bill:** the account's billing period so far, from its start ("Day 4 · from 17 Dec"): the total with VAT, and House, Car and Standing charge, each in kWh or days and £, adding up to it. Octopus's costed daily readings give the days it has reported, and the Zappi the days it hasn't yet. Underneath: "Heading for £X by <date>", projected over the last statement's length, and the last bill's total.
+- **This bill:** the account's billing period so far, from its start ("Day 4 · from 17 Dec"): the total with VAT, and House, Car and Standing charge, each in kWh or days and £, adding up to it. Octopus's costed daily readings give the days it has reported, and the Zappi the days it hasn't yet. Underneath: "Heading for £X by <date>", projected over the last statement's length, and the last bill: the total of the latest statement's electricity charges, with VAT (AB#175). Without any electricity charge on that statement, or for a catch-up over more than a period and a week, the line is just "Heading for £X by <date>".
 - **Yesterday:** House use and Car charging in kWh and £, and how much of the House use was Off-peak.
 
 ## The Today view card (board C)
