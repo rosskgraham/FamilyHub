@@ -212,30 +212,103 @@ describe('Octopus', () => {
 		});
 		expect(await new Octopus('A-TEST0000', 'sk_test').billing()).toEqual({ start: '2026-12-17', lastBill: null });
 		expect(asked[1]!.query).toContain('currentBillingPeriodStartDate');
+		expect(asked[1]!.query).toMatch(/transactions\(first: \d+\)/);
+		expect(asked[1]!.query).toContain('amountAsMinorUnits');
+		expect(asked[1]!.query).toContain('isExport');
 	});
 });
 
 describe('toBilling', () => {
-	// The shape Octopus answered for the Household's account on 20 December 2026, with made-up totals.
-	const statement = (fromDate: string, toDate: string, grossTotal: number) => ({
-		node: { billType: 'STATEMENT', fromDate, toDate, issuedDate: toDate, totalCharges: { grossTotal } }
+	// The shape Octopus answered for the Household's account on 20 December 2026, with made-up amounts. Its charges were
+	// all titled "Gas"; an electricity charge's title is taken to contain "Electricity" (AB#175).
+	type Transaction = Record<string, unknown>;
+	const charge = (title: string, pence: number, startDate: string, endDate: string, more: Transaction = {}) => ({
+		__typename: 'Charge',
+		title,
+		isReversed: false,
+		isExport: false,
+		amounts: { grossDetails: { amountAsMinorUnits: pence } },
+		consumption: { startDate, endDate },
+		...more
 	});
-	const billing = (
-		start: string | null,
-		edges: NonNullable<BillingResponse['account']['bills']>['edges']
-	): BillingResponse => ({
-		account: { billingOptions: { currentBillingPeriodStartDate: start }, bills: { edges } }
+	const other = (__typename: string, title: string, pence: number) => ({
+		__typename,
+		title,
+		isReversed: false,
+		amounts: { grossDetails: { amountAsMinorUnits: pence } }
 	});
+	const statement = (fromDate: string, toDate: string, transactions: Transaction[] = []) => ({
+		node: {
+			billType: 'STATEMENT',
+			fromDate,
+			toDate,
+			issuedDate: toDate,
+			totalCharges: { grossTotal: 99999 },
+			transactions: { edges: transactions.map((node) => ({ node })) }
+		}
+	});
+	const billing = (start: string | null, edges: unknown[]) =>
+		({ account: { billingOptions: { currentBillingPeriodStartDate: start }, bills: { edges } } }) as BillingResponse;
 
-	it('takes the period’s start, and the latest statement', () => {
+	it('takes the period’s start, and the latest statement’s electricity charges with VAT', () => {
 		expect(
 			toBilling(
 				billing('2026-12-17', [
-					statement('2026-09-13', '2026-10-29', 9000),
-					statement('2026-10-30', '2026-12-16', 15240)
+					statement('2026-09-13', '2026-10-29', [charge('Electricity', 9000, '2026-09-13', '2026-10-28')]),
+					statement('2026-10-30', '2026-12-16', [
+						charge('Electricity', 15000, '2026-10-30', '2026-12-15'),
+						charge('ELECTRICITY standing charge', 240, '2026-10-30', '2026-12-15')
+					])
 				])
 			)
 		).toEqual({ start: '2026-12-17', lastBill: { from: '2026-10-30', to: '2026-12-16', gross: 15240 } });
+	});
+
+	it('leaves out gas, credits, payments, reversed charges and export charges', () => {
+		const { lastBill } = toBilling(
+			billing('2026-12-17', [
+				statement('2026-10-30', '2026-12-16', [
+					charge('Gas', 50000, '2026-10-26', '2026-12-15'),
+					charge('Electricity', 15240, '2026-10-30', '2026-12-15'),
+					charge('Electricity', 7000, '2026-10-30', '2026-12-15', { isReversed: true }),
+					charge('Electricity export', 3000, '2026-10-30', '2026-12-15', { isExport: true }),
+					other('Credit', 'Electricity referral reward', 5000),
+					other('Payment', 'Direct debit', 20000)
+				])
+			])
+		);
+		expect(lastBill?.gross).toBe(15240);
+	});
+
+	it('has no last-bill figure when the latest statement has no electricity charge, even if an older one has', () => {
+		expect(
+			toBilling(
+				billing('2026-12-17', [
+					statement('2026-09-13', '2026-10-29', [charge('Electricity', 9000, '2026-09-13', '2026-10-28')]),
+					statement('2026-10-30', '2026-12-16', [
+						charge('Gas', 50000, '2026-10-26', '2026-12-15'),
+						other('Payment', 'Direct debit', 20000)
+					])
+				])
+			).lastBill
+		).toEqual({ from: '2026-10-30', to: '2026-12-16', gross: null });
+	});
+
+	it('has no last-bill figure for a catch-up, electricity over more than the statement plus 7 days', () => {
+		// 30 October to 16 December is 48 days, so up to 55 days of electricity counts.
+		const lastBill = (startDate: string) =>
+			toBilling(
+				billing('2026-12-17', [
+					statement('2026-10-30', '2026-12-16', [
+						charge('Electricity', 9000, startDate, '2026-11-30'),
+						charge('Electricity', 6240, '2026-12-01', '2026-12-16')
+					])
+				])
+			).lastBill;
+		// 23 October to 16 December is 55 days.
+		expect(lastBill('2026-10-23')?.gross).toBe(15240);
+		// From 22 October it's 56.
+		expect(lastBill('2026-10-22')).toEqual({ from: '2026-10-30', to: '2026-12-16', gross: null });
 	});
 
 	it('has no last bill before the first statement, and leaves out other kinds of bill', () => {

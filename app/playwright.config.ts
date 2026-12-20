@@ -22,6 +22,8 @@ export const TIMERS_URL = 'http://localhost:4177';
 export const VOICE_URL = 'http://localhost:4178';
 /** A seventh Hub, set up for an Octopus account it can never reach, so the Energy Section shows Octopus down (AB#174). */
 export const NO_OCTOPUS_URL = 'http://localhost:4179';
+/** An eighth Hub, whose pretend Octopus has billed only gas, so This bill has no last-bill figure (AB#175). */
+export const PRETEND_OCTOPUS_URL = 'http://localhost:4180';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -258,6 +260,35 @@ export default defineConfig({
 				HUB_NETWORK_FILE: NETWORK,
 				HUB_CONFIG_DIR: join(HOME, 'no-octopus', 'config'),
 				HUB_DATA_DIR: join(HOME, 'no-octopus', 'data'),
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
+			}
+		},
+		{
+			// The same build again, with a pretend Octopus that answers every request itself: a latest statement with only
+			// a Gas charge. Everything else is sample data, as on the second Hub.
+			command: 'npm run preview -- --port 4180 --strictPort',
+			url: PRETEND_OCTOPUS_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, 'e2e', 'pretend-octopus.mjs')).href}`,
+				CALENDAR_SOURCE: '',
+				GOOGLE_CLIENT_ID: '',
+				GOOGLE_CLIENT_SECRET: '',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: 'A-E2E00000',
+				OCTOPUS_API_KEY: 'e2e-pretend',
+				ZAPPI_GLO_SN: '',
+				ZAPPI_GLO_API_KEY: '',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'pretend-octopus', 'config'),
+				HUB_DATA_DIR: join(HOME, 'pretend-octopus', 'data'),
 				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
 			}
 		}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { NO_OCTOPUS_URL, NOW } from '../playwright.config.ts';
+import { NO_OCTOPUS_URL, NOW, PRETEND_OCTOPUS_URL } from '../playwright.config.ts';
 
 test.beforeEach(async ({ page }) => {
 	// The browser's clock, to match the server's HUB_NOW.
@@ -29,5 +29,26 @@ test.describe('when Octopus can’t be reached', () => {
 		await expect(page.getByText('Octopus unreachable · no prices yet')).toBeVisible();
 		// The Zappi's sample usage still shows.
 		await expect(page.locator('section.using')).toContainText('0.8 kW');
+	});
+});
+
+// This Hub's pretend Octopus has issued a statement with only a Gas charge on it (AB#175).
+test.describe('when the latest statement has no electricity charge', () => {
+	test.use({ baseURL: PRETEND_OCTOPUS_URL });
+
+	test('This bill still says where it’s heading, without a last bill', async ({ page }) => {
+		const bill = page.locator('section.bill');
+		// The first page asks Octopus; a later one shows its answer.
+		await expect(async () => {
+			await page.goto('/energy');
+			await expect(bill).toContainText('Heading for', { timeout: 1000 });
+		}).toPass();
+		// 12 days from 17 October, over the statement's 34 days, from 13 September to 16 October.
+		await expect(bill).toContainText('Day 12 · from 17 Oct');
+		await expect(bill.locator('.foot')).toHaveText('Heading for £139 by 20 Nov');
+		await expect(bill).not.toContainText('last bill');
+		await expect(bill).not.toContainText('Including VAT');
+		await page.evaluate(() => document.fonts.ready);
+		await expect(bill).toHaveScreenshot('energy-bill-no-last-bill.png');
 	});
 });

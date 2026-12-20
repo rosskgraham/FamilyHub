@@ -18,11 +18,14 @@ export interface ReportedDay {
 	standing: number;
 }
 
-/** A bill Octopus has issued: the days it covers, and its total in pence, VAT included. */
+/**
+ * A bill Octopus has issued: the days it covers, and its electricity charges' total in pence, VAT included (AB#175). The
+ * total is null when the statement has no electricity charge, or when they're a catch-up over more than one period.
+ */
 export interface Statement {
 	from: DayKey;
 	to: DayKey;
-	gross: number;
+	gross: number | null;
 }
 
 /** The account's current billing period, and its latest statement, if there's been one. */
@@ -42,7 +45,7 @@ export interface Bill {
 	total: number;
 	/** Where the period is heading at its average so far, to the pound, or null without a statement to go by. */
 	heading: { total: number; by: DayKey } | null;
-	/** The latest statement's total, or null without one. */
+	/** The latest statement's electricity total, or null without one. */
 	lastBill: number | null;
 }
 
@@ -60,7 +63,7 @@ export interface BillInput {
 }
 
 /** Whole days from one day to another. */
-function daysFrom(from: DayKey, to: DayKey): number {
+export function daysFrom(from: DayKey, to: DayKey): number {
 	return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / (24 * 3600_000));
 }
 
