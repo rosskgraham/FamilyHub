@@ -1,23 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	Octopus,
+	toBilling,
 	toCharge,
+	toReportedDays,
 	toSlots,
 	toTariff,
 	UnsupportedTariff,
 	type AgreementsResponse,
+	type BillingResponse,
+	type MeasurementsResponse,
 	type VehicleResponse
 } from './octopus.ts';
 
 // Recorded from the GraphQL API, with made-up rates and the account removed.
-const agreement = (productCode: string, values: number[]): AgreementsResponse => ({
+const agreement = (productCode: string, values: number[], standing: number | null = 50.3): AgreementsResponse => ({
 	account: {
 		electricityAgreements: [
 			{
 				tariff: {
 					displayName: productCode.startsWith('IOG') ? 'Intelligent Octopus Go 12M Fixed' : 'Octopus 12M Fixed',
 					productCode,
-					unitRates: values.map((value) => ({ value }))
+					unitRates: values.map((value) => ({ value })),
+					preVatStandingCharge: standing
 				}
 			}
 		]
@@ -28,8 +33,13 @@ describe('toTariff', () => {
 	it('takes the lower of the two rates as Off-peak', () => {
 		expect(toTariff(agreement('IOG-FIX-12M-26-10-01', [7.5, 27.4, 7.5, 27.4]))).toEqual({
 			name: 'Intelligent Octopus Go 12M Fixed',
-			rates: { offPeak: 7.5, peak: 27.4 }
+			rates: { offPeak: 7.5, peak: 27.4 },
+			standingCharge: 50.3
 		});
+	});
+
+	it('has no standing charge when Octopus doesn’t give one', () => {
+		expect(toTariff(agreement('IOG-FIX-12M-26-10-01', [7.5, 27.4], null)).standingCharge).toBeNull();
 	});
 
 	it('turns down a tariff that isn’t Intelligent Octopus Go', () => {
@@ -185,5 +195,99 @@ describe('Octopus', () => {
 	it('has no planned slots without a car on the account', async () => {
 		stubFetch(token('t1'), { data: { devices: [], completedDispatches: [] } });
 		expect(await new Octopus('A-TEST0000', 'sk_test').slots()).toEqual([]);
+	});
+
+	it('asks for the costed daily readings of what was used, before VAT, from the period’s start', async () => {
+		const asked = stubFetch(token('t1'), { data: { account: { properties: [{ measurements: { edges: [] } }] } } });
+		const octopus = new Octopus('A-TEST0000', 'sk_test');
+		expect(await octopus.days(new Date('2026-12-17T00:00:00Z'), new Date('2026-12-20T10:00:00Z'))).toEqual([]);
+		expect(asked[1]!.query).toContain('readingFrequencyType: DAY_INTERVAL');
+		expect(asked[1]!.query).toContain('readingDirection: CONSUMPTION');
+		expect(asked[1]!.query).toContain('costExclTax');
+	});
+
+	it('asks for the billing period and the statements', async () => {
+		const asked = stubFetch(token('t1'), {
+			data: { account: { billingOptions: { currentBillingPeriodStartDate: '2026-12-17' }, bills: { edges: [] } } }
+		});
+		expect(await new Octopus('A-TEST0000', 'sk_test').billing()).toEqual({ start: '2026-12-17', lastBill: null });
+		expect(asked[1]!.query).toContain('currentBillingPeriodStartDate');
+	});
+});
+
+describe('toBilling', () => {
+	// The shape Octopus answered for the Household's account on 20 December 2026, with made-up totals.
+	const statement = (fromDate: string, toDate: string, grossTotal: number) => ({
+		node: { billType: 'STATEMENT', fromDate, toDate, issuedDate: toDate, totalCharges: { grossTotal } }
+	});
+	const billing = (
+		start: string | null,
+		edges: NonNullable<BillingResponse['account']['bills']>['edges']
+	): BillingResponse => ({
+		account: { billingOptions: { currentBillingPeriodStartDate: start }, bills: { edges } }
+	});
+
+	it('takes the period’s start, and the latest statement', () => {
+		expect(
+			toBilling(
+				billing('2026-12-17', [
+					statement('2026-09-13', '2026-10-29', 9000),
+					statement('2026-10-30', '2026-12-16', 15240)
+				])
+			)
+		).toEqual({ start: '2026-12-17', lastBill: { from: '2026-10-30', to: '2026-12-16', gross: 15240 } });
+	});
+
+	it('has no last bill before the first statement, and leaves out other kinds of bill', () => {
+		const invoice = { node: { billType: 'INVOICE', fromDate: '2026-12-01', toDate: '2026-12-01', issuedDate: null } };
+		expect(toBilling(billing('2026-12-17', [invoice, { node: null }])).lastBill).toBeNull();
+	});
+
+	it('needs the period’s start', () => {
+		expect(() => toBilling(billing(null, []))).toThrow('No billing period');
+	});
+});
+
+describe('toReportedDays', () => {
+	// One day's costed reading as Octopus answered on 20 December 2026: costs in pence before VAT, labelled GBP, and
+	// numbers as strings. The kWh and costs here are made up.
+	const reading = (startAt: string, stats: [type: string, label: string, kwh: string, pence: string][]) => ({
+		node: {
+			value: '0',
+			startAt,
+			endAt: startAt,
+			metaData: {
+				statistics: stats.map(([type, label, value, amount]) => ({
+					type,
+					label,
+					value,
+					costExclTax: { estimatedAmount: amount }
+				}))
+			}
+		}
+	});
+	const day = (startAt: string) =>
+		reading(startAt, [
+			['CONSUMPTION_COST', 'Home Standard Rate', '6.5', '178.10'],
+			['CONSUMPTION_COST', 'Home Low Rate', '2.0', '15.00'],
+			['CONSUMPTION_COST', 'EV Low Rate', '20.0', '150.00'],
+			['CONSUMPTION_COST', 'EV Standard Rate', '1.0', '27.40'],
+			['STANDING_CHARGE_COST', 'STANDING_CHARGE_STANDARD_N', '0', '50.30']
+		]);
+	const measurements = (edges: unknown[]): MeasurementsResponse =>
+		({ account: { properties: [{ measurements: { edges } }] } }) as MeasurementsResponse;
+
+	it('splits each day into House and Car from Octopus’s Home and EV buckets', () => {
+		expect(toReportedDays(measurements([day('2026-12-18T00:00:00+00:00')]))).toEqual([
+			{ day: '2026-12-18', houseKwh: 8.5, houseCost: 193.1, carKwh: 21, carCost: 177.4, standing: 50.3 }
+		]);
+	});
+
+	it('takes the UK day from the reading’s start, in summer too', () => {
+		expect(toReportedDays(measurements([day('2026-07-01T00:00:00+01:00')]))[0]!.day).toBe('2026-07-01');
+	});
+
+	it('leaves out a reading Octopus hasn’t costed yet', () => {
+		expect(toReportedDays(measurements([reading('2026-12-19T00:00:00+00:00', [])]))).toEqual([]);
 	});
 });

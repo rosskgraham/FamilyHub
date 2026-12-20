@@ -1,12 +1,13 @@
+import type { BillingPeriod, ReportedDay } from '#lib/bill.ts';
 import type { Charge, Live, Slot } from '#lib/energy.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Minute } from './myenergi.ts';
 import { UnsupportedTariff, type Tariff } from './octopus.ts';
 import { sampleTariff } from './sample.ts';
-import { openUsageStore } from './usage-store.ts';
+import { openUsageStore, type UsageStore } from './usage-store.ts';
 
 vi.mock('$app/env/private', () => ({}));
-const { createEnergy, HISTORY_MS, LIVE_STALE_MS, SLOTS_MS, SLOTS_UNPLUGGED_MS } = await import('./index.ts');
+const { createEnergy, DAYS_MS, HISTORY_MS, LIVE_STALE_MS, SLOTS_MS, SLOTS_UNPLUGGED_MS } = await import('./index.ts');
 
 const MINUTE = 60_000;
 /** Lets fetches started in the background finish. */
@@ -18,7 +19,9 @@ function fakeOctopus() {
 		tariffAnswer: sampleTariff as Tariff | Error,
 		slotsAnswer: [] as Slot[] | Error,
 		chargeAnswer: null as Charge | null | Error,
-		asked: { tariff: 0, slots: 0, charge: 0 },
+		billingAnswer: { start: '2026-10-26', lastBill: null } as BillingPeriod | Error,
+		daysAnswer: [] as ReportedDay[] | Error,
+		asked: { tariff: 0, slots: 0, charge: 0, billing: 0, days: 0 },
 		async tariff() {
 			octopus.asked.tariff++;
 			if (octopus.tariffAnswer instanceof Error) throw octopus.tariffAnswer;
@@ -33,7 +36,19 @@ function fakeOctopus() {
 			octopus.asked.charge++;
 			if (octopus.chargeAnswer instanceof Error) throw octopus.chargeAnswer;
 			return octopus.chargeAnswer;
-		}
+		},
+		async billing() {
+			octopus.asked.billing++;
+			if (octopus.billingAnswer instanceof Error) throw octopus.billingAnswer;
+			return octopus.billingAnswer;
+		},
+		async days(from: Date, to: Date) {
+			octopus.asked.days++;
+			octopus.daysAsked = { from: from.toISOString(), to: to.toISOString() };
+			if (octopus.daysAnswer instanceof Error) throw octopus.daysAnswer;
+			return octopus.daysAnswer;
+		},
+		daysAsked: null as { from: string; to: string } | null
 	};
 	return octopus;
 }
@@ -80,11 +95,11 @@ describe('createEnergy', () => {
 	let zappi: ReturnType<typeof fakeZappi>;
 	let files: ReturnType<typeof memoryFiles>;
 
-	function energy(sources: { octopus?: typeof octopus | null; zappi?: typeof zappi | null } = {}) {
+	function energy(sources: { octopus?: typeof octopus | null; zappi?: typeof zappi | null; store?: UsageStore } = {}) {
 		return createEnergy({
 			octopus: sources.octopus === undefined ? octopus : sources.octopus,
 			zappi: sources.zappi === undefined ? zappi : sources.zappi,
-			openStore: () => openUsageStore(':memory:'),
+			openStore: () => sources.store ?? openUsageStore(':memory:'),
 			files,
 			clock
 		});
@@ -107,6 +122,98 @@ describe('createEnergy', () => {
 		expect(result.usageStatus).toEqual({ kind: 'sample' });
 		expect(result.charge).toEqual({ at: '2026-10-28T08:10:00.000Z', percent: 80, limit: 80 });
 		expect(result.chargeToday).toHaveLength(50);
+		expect(result.billStatus).toEqual({ kind: 'sample' });
+		expect(result.bill).toMatchObject({ start: '2026-10-01', day: 28, lastBill: 15240 });
+	});
+
+	describe('This bill', () => {
+		// The period started on Monday; Octopus has reported Monday and Tuesday, and the Zappi has today.
+		const day = (key: string): ReportedDay => ({
+			day: key,
+			houseKwh: 10,
+			houseCost: 200,
+			carKwh: 20,
+			carCost: 150,
+			standing: 50
+		});
+		const lastBill = { from: '2026-09-26', to: '2026-10-25', gross: 15240 };
+
+		beforeEach(() => {
+			octopus.tariffAnswer = { ...sampleTariff, standingCharge: 50 };
+			octopus.billingAnswer = { start: '2026-10-26', lastBill };
+			octopus.daysAnswer = [day('2026-10-26'), day('2026-10-27')];
+			// 0.4 kWh of House and 0.6 of Car at 07:30, Peak.
+			zappi.history.set('2026-10-28', used('2026-10-28T07:30:00.000Z'));
+		});
+
+		it('adds Octopus’s costed days to the Zappi’s for the days it hasn’t reported, and the standing charge, with VAT', async () => {
+			const result = await energy()();
+			expect(octopus.daysAsked).toEqual({ from: '2026-10-26T00:00:00.000Z', to: '2026-10-28T08:15:00.000Z' });
+			expect(result.bill).toMatchObject({
+				start: '2026-10-26',
+				day: 3,
+				house: { kwh: expect.closeTo(20.4), cost: Math.round((400 + 0.4 * 27.4) * 1.05) },
+				car: { kwh: expect.closeTo(40.6), cost: Math.round((300 + 0.6 * 27.4) * 1.05) },
+				standing: { days: 3, cost: Math.round(150 * 1.05) },
+				lastBill: 15240
+			});
+			expect(result.billStatus).toEqual({ kind: 'live', updatedAt: '2026-10-28T08:15:00.000Z' });
+		});
+
+		it('keeps Smart-charging slots for 7 days, so a day Octopus hasn’t reported is still priced with them', async () => {
+			const store = openUsageStore(':memory:');
+			// 10 kWh into the car in a slot on Thursday afternoon, which would otherwise be Peak.
+			store.save([{ from: '2026-10-22T13:00:00.000Z', house: 0, car: 10, minutes: 30 }]);
+			octopus.billingAnswer = { start: '2026-10-22', lastBill: null };
+			octopus.daysAnswer = [];
+			octopus.slotsAnswer = [{ from: '2026-10-22T13:00:00.000Z', to: '2026-10-22T14:00:00.000Z' }];
+			zappi.history.clear();
+			const result = await energy({ store })();
+			expect(result.bill!.car.cost).toBe(Math.round(10 * 7.5 * 1.05));
+			// The Section's own slots still start yesterday.
+			expect(result.slots).toEqual([]);
+		});
+
+		it('asks for the costed days every few hours, as Octopus reports them about a day late', async () => {
+			const load = energy();
+			await load();
+			now += DAYS_MS - MINUTE;
+			await load();
+			expect(octopus.asked.days).toBe(1);
+			now += MINUTE;
+			await load();
+			await settle();
+			expect(octopus.asked.days).toBe(2);
+		});
+
+		it('keeps its last answer when Octopus can’t be reached, and says when that was', async () => {
+			const load = energy();
+			const first = await load();
+			octopus.billingAnswer = new TypeError('fetch failed');
+			octopus.daysAnswer = new TypeError('fetch failed');
+			now += 25 * 3600_000;
+			await load();
+			await settle();
+			const result = await load();
+			expect(result.bill).toMatchObject({ start: '2026-10-26', lastBill: 15240 });
+			expect(result.bill!.house.cost).toBeGreaterThanOrEqual(first.bill!.house.cost);
+			expect(result.billStatus).toEqual({ kind: 'stale', updatedAt: '2026-10-28T08:15:00.000Z' });
+		});
+
+		it('is not known before Octopus has answered, leaving the rest of the Section alone', async () => {
+			octopus.billingAnswer = new TypeError('fetch failed');
+			const result = await energy()();
+			expect(result.bill).toBeNull();
+			expect(result.billStatus).toEqual({ kind: 'stale', updatedAt: null });
+			expect(result.status.kind).toBe('live');
+			expect(result.today).toHaveLength(1);
+		});
+
+		it('uses the last costed day’s standing charge until the tariff kept on disk has one', async () => {
+			octopus.tariffAnswer = { name: sampleTariff.name, rates: sampleTariff.rates };
+			const result = await energy()();
+			expect(result.bill!.standing.cost).toBe(Math.round(150 * 1.05));
+		});
 	});
 
 	describe('the car’s charge', () => {

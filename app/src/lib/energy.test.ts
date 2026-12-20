@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bandAt,
-	bestStart,
 	carLine,
 	chargeLine,
 	cheapNow,
 	cheapTimes,
 	formatKw,
-	formatLength,
 	formatPence,
 	formatPounds,
-	formatStarts,
 	halfHoursOf,
 	rateAt,
 	totals,
@@ -116,65 +113,6 @@ describe('cheapNow', () => {
 	});
 });
 
-describe('bestStart', () => {
-	it('starts the 3-hour dishwasher between 23:30 and 02:30', () => {
-		expect(bestStart(at('08:15'), 6, afternoon)).toEqual({
-			earliest: '2026-10-28T23:30:00.000Z',
-			latest: '2026-10-29T02:30:00.000Z',
-			slot: false
-		});
-	});
-
-	it('uses a slot long enough for the 1-hour washing machine', () => {
-		expect(bestStart(at('08:15'), 2, afternoon)).toEqual({
-			earliest: '2026-10-28T13:00:00.000Z',
-			latest: '2026-10-28T13:30:00.000Z',
-			slot: true
-		});
-	});
-
-	it('starts now when it’s cheap now and there’s time', () => {
-		const best = bestStart(at('01:10'), 4, []);
-		expect(best.earliest).toBe('2026-10-28T01:10:00.000Z');
-		expect(best.latest).toBe('2026-10-28T03:30:00.000Z');
-	});
-
-	it('waits for the next night when the window’s too nearly over', () => {
-		expect(bestStart(at('04:00'), 4, []).earliest).toBe('2026-10-28T23:30:00.000Z');
-	});
-});
-
-describe('formatStarts', () => {
-	it.each([
-		[
-			{
-				earliest: '2026-10-28T23:30:00.000Z',
-				latest: '2026-10-29T02:30:00.000Z',
-				slot: false
-			},
-			'23:30–02:30'
-		],
-		[
-			{
-				earliest: '2026-10-28T08:15:00.000Z',
-				latest: '2026-10-28T09:00:00.000Z',
-				slot: false
-			},
-			'Now–09:00'
-		],
-		[
-			{
-				earliest: '2026-10-28T13:00:00.000Z',
-				latest: '2026-10-28T13:00:00.000Z',
-				slot: true
-			},
-			'13:00'
-		]
-	])('formats %o as %s', (best, text) => {
-		expect(formatStarts(best, at('08:15'))).toBe(text);
-	});
-});
-
 describe('halfHoursOf', () => {
 	it('has 48 Half-hours on a normal day, 50 when the clocks go back and 46 when they go forward', () => {
 		expect(halfHoursOf('2026-10-28')).toHaveLength(48);
@@ -207,13 +145,10 @@ describe('totals', () => {
 });
 
 describe('formatting', () => {
-	it('formats prices, costs, power and lengths', () => {
+	it('formats prices, costs, and power', () => {
 		expect(formatPence(19.6612)).toBe('19.7p');
 		expect(formatPounds(112.4)).toBe('£1.12');
 		expect(formatKw(812)).toBe('0.8 kW');
-		expect(formatLength(2)).toBe('1 hour');
-		expect(formatLength(3)).toBe('1½ hours');
-		expect(formatLength(6)).toBe('3 hours');
 	});
 });
 

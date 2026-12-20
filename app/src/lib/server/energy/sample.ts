@@ -1,4 +1,5 @@
-// Made-up rates, slots and usage, as in the Energy mockups: the car charged overnight, and a slot this afternoon.
+// Made-up rates, slots, usage and bill, as in the Energy mockups: the car charged overnight, and a slot this afternoon.
+import { runningBill, type Bill, type ReportedDay } from '#lib/bill.ts';
 import {
 	halfHoursOf,
 	type Charge,
@@ -10,9 +11,10 @@ import {
 } from '#lib/energy.ts';
 import { addDays, dayKey, formatTime, ukTime } from '#lib/time.ts';
 
-export const sampleTariff: { name: string; rates: Rates } = {
+export const sampleTariff: { name: string; rates: Rates; standingCharge: number } = {
 	name: 'Intelligent Octopus Go',
-	rates: { peak: 27.4, offPeak: 7.5 }
+	rates: { peak: 27.4, offPeak: 7.5 },
+	standingCharge: 47.25
 };
 
 // kWh for each wall-clock Half-hour from 00:00.
@@ -85,4 +87,28 @@ export function sampleCharge(now: Date): { charge: Charge; chargeToday: ChargeRe
 	}
 	const last = chargeToday.at(-1)!;
 	return { charge: { ...last, limit: LIMIT }, chargeToday };
+}
+
+/**
+ * A bill period that started on the 1st of the month, as in mockup A: every day before yesterday as Octopus might have
+ * costed it, and yesterday and today from the sample usage. The last bill covered the month before.
+ */
+export function sampleBill(now: Date): Bill {
+	const today = dayKey(now);
+	const start = `${today.slice(0, 8)}01`;
+	const reported: ReportedDay[] = [];
+	for (let day = start; day < addDays(today, -1); day = addDays(day, 1))
+		reported.push({ day, houseKwh: 13.5, houseCost: 330, carKwh: 15, carCost: 112.5, standing: 47.25 });
+	const yesterday = addDays(today, -1);
+	const use = [...day(yesterday, ukTime(today, '00:00')), ...day(today, now)];
+	const lastBill = { from: addDays(start, -30), to: addDays(start, -1), gross: 15240 };
+	return runningBill({
+		period: { start, lastBill },
+		reported,
+		use,
+		rates: sampleTariff.rates,
+		slots: sampleSlots(now),
+		standingCharge: sampleTariff.standingCharge,
+		now
+	});
 }

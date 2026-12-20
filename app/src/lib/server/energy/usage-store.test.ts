@@ -53,4 +53,20 @@ describe('openUsageStore', () => {
 		]);
 		store.close();
 	});
+
+	it('keeps each day Octopus has reported, replacing it when Octopus reports it again', () => {
+		const store = openUsageStore(':memory:');
+		const day = (key: string, houseCost: number) => ({
+			day: key,
+			houseKwh: 8.5,
+			houseCost,
+			carKwh: 21,
+			carCost: 177.4,
+			standing: 50.3
+		});
+		store.saveDays([day('2026-12-18', 190), day('2026-12-17', 180), day('2026-12-16', 170)]);
+		store.saveDays([day('2026-12-18', 193.1)]);
+		expect(store.daysBetween('2026-12-17', '2026-12-20')).toEqual([day('2026-12-17', 180), day('2026-12-18', 193.1)]);
+		store.close();
+	});
 });

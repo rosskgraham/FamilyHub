@@ -20,6 +20,8 @@ export const SLOW_GOOGLE_URL = 'http://localhost:4176';
 export const TIMERS_URL = 'http://localhost:4177';
 /** A sixth Hub with sample data, whose Shopping list, timers and Sleep hours the Alexa conversation tests change (AB#164). */
 export const VOICE_URL = 'http://localhost:4178';
+/** A seventh Hub, set up for an Octopus account it can never reach, so the Energy Section shows Octopus down (AB#174). */
+export const NO_OCTOPUS_URL = 'http://localhost:4179';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -228,6 +230,35 @@ export default defineConfig({
 				HUB_DATA_DIR: join(HOME, 'voice', 'data'),
 				HUB_UPDATE_STATUS: NO_UPDATE_STATUS,
 				HUB_CHANGES_STREAM: 'true'
+			}
+		},
+		{
+			// The same build again, set up for Octopus with a pretend account, but every request to Octopus refused, as
+			// when it's down. Everything else is sample data, as on the second Hub.
+			command: 'npm run preview -- --port 4179 --strictPort',
+			url: NO_OCTOPUS_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, 'e2e', 'no-octopus.mjs')).href}`,
+				CALENDAR_SOURCE: '',
+				GOOGLE_CLIENT_ID: '',
+				GOOGLE_CLIENT_SECRET: '',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: 'A-E2E00000',
+				OCTOPUS_API_KEY: 'e2e-pretend',
+				ZAPPI_GLO_SN: '',
+				ZAPPI_GLO_API_KEY: '',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'no-octopus', 'config'),
+				HUB_DATA_DIR: join(HOME, 'no-octopus', 'data'),
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
 			}
 		}
 	]

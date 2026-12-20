@@ -1,5 +1,5 @@
-// Intelligent Octopus Go and what the Hub works out from it: whether it's cheap now, the next cheap time, when to run
-// Hungry appliances, and what each Half-hour cost.
+// Intelligent Octopus Go and what the Hub works out from it: whether it's cheap now, the next cheap time, and what each
+// Half-hour cost.
 import { addDays, dayKey, formatTime, ukTime, type ClockFormat, type DayKey } from './time.ts';
 
 /** The tariff's two prices, in pence per kWh, as Octopus reports them. */
@@ -46,18 +46,6 @@ export interface HalfHourUse {
 	house: number;
 	car: number;
 }
-
-/** A Hungry appliance and how long it runs. */
-export interface Appliance {
-	name: string;
-	halfHours: number;
-}
-
-export const appliances: Appliance[] = [
-	{ name: 'Dishwasher', halfHours: 6 },
-	{ name: 'Washing machine', halfHours: 2 },
-	{ name: 'Tumble drier', halfHours: 4 }
-];
 
 const HALF_HOUR_MS = 30 * 60_000;
 
@@ -131,33 +119,6 @@ export function cheapNow(at: Date, slots: Slot[]): { current: CheapTime | null; 
 	return { current, next, then };
 }
 
-/** When to start an appliance so it finishes in a cheap time: any time from `earliest` to `latest`. */
-export interface BestStart {
-	earliest: string;
-	latest: string;
-	slot: boolean;
-}
-
-/**
- * The first cheap time, from `at` on, long enough for `halfHours`. The Off-peak window lasts six hours every night, so
- * any Hungry appliance fits in the next one at the latest.
- */
-export function bestStart(at: Date, halfHours: number, slots: Slot[]): BestStart {
-	const length = halfHours * HALF_HOUR_MS;
-	for (const c of cheapTimes(at, new Date(at.getTime() + 2 * 24 * 3600_000), slots)) {
-		const earliest = Math.max(new Date(c.from).getTime(), at.getTime());
-		const latest = new Date(c.to).getTime() - length;
-		if (latest >= earliest) {
-			return {
-				earliest: new Date(earliest).toISOString(),
-				latest: new Date(latest).toISOString(),
-				slot: c.slot
-			};
-		}
-	}
-	throw new Error(`Nothing cheap is long enough for ${halfHours} Half-hours`);
-}
-
 /** Every Half-hour's start in a UK day: 48, or 46 and 50 when the clocks change. */
 export function halfHoursOf(day: DayKey): Date[] {
 	const end = ukTime(addDays(day, 1), '00:00').getTime();
@@ -215,21 +176,6 @@ export function formatKw(watts: number): string {
 /** For example "11.4 kWh". */
 export function formatKwh(kwh: number): string {
 	return `${kwh.toFixed(1)} kWh`;
-}
-
-/** For example "1 hour", "1½ hours" or "3 hours". */
-export function formatLength(halfHours: number): string {
-	const hours = Math.floor(halfHours / 2);
-	const half = halfHours % 2 === 1 ? '½' : '';
-	if (hours === 0) return '30 minutes';
-	return `${hours}${half} ${hours === 1 && !half ? 'hour' : 'hours'}`;
-}
-
-/** For example "23:30–02:30", "Now–02:30", or "13:00" when there's only one time to start. */
-export function formatStarts(best: BestStart, at: Date, format: ClockFormat = '24h'): string {
-	const earliest = new Date(best.earliest);
-	const from = earliest.getTime() <= at.getTime() ? 'Now' : formatTime(earliest, format);
-	return best.earliest === best.latest ? from : `${from}–${formatTime(new Date(best.latest), format)}`;
 }
 
 export const carText: Record<CarState, string> = {
