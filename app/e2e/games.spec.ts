@@ -334,7 +334,9 @@ const steps = (page: Page) => page.getByRole('list', { name: 'Steps so far' }).g
 
 // A step's answer is chosen ready for the next step (AB#176), so a number already chosen isn't tapped again.
 const choose = async (page: Page, n: number, nth = 0) => {
-	const tile = numbers(page).getByRole('button', { name: String(n), exact: true }).nth(nth);
+	const tile = numbers(page)
+		.getByRole('button', { name: String(n), exact: true })
+		.nth(nth);
 	if ((await tile.getAttribute('aria-pressed')) !== 'true') await tile.click();
 };
 
@@ -482,6 +484,9 @@ test('Number of the day: nothing is chosen when the answer is the only number le
 	await expect(numbers(page).getByRole('button')).toHaveText(['168']);
 	await expect(numbers(page).getByRole('button', { pressed: true })).toHaveCount(0);
 	await expect(page.getByRole('alert')).toHaveText('Tap a number');
+	// Leo's game is shared with the tests after this one, so put it back as it was.
+	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(steps(page)).toHaveText(['3 + 3 = 6', '100 + 50 = 150']);
 });
 
 test('Number of the day: Stop for now keeps the steps, and Finish with… ends it so many away', async ({ page }) => {
