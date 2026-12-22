@@ -332,8 +332,14 @@ const tapNumber = (page: Page, n: number, nth = 0) =>
 const tapSign = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const steps = (page: Page) => page.getByRole('list', { name: 'Steps so far' }).getByRole('listitem');
 
+// A step's answer is chosen ready for the next step (AB#176), so a number already chosen isn't tapped again.
+const choose = async (page: Page, n: number, nth = 0) => {
+	const tile = numbers(page).getByRole('button', { name: String(n), exact: true }).nth(nth);
+	if ((await tile.getAttribute('aria-pressed')) !== 'true') await tile.click();
+};
+
 async function step(page: Page, a: number, sign: string, b: number) {
-	await tapNumber(page, a);
+	await choose(page, a);
 	await tapSign(page, sign);
 	await tapNumber(page, b);
 }
@@ -412,16 +418,25 @@ test('Number of the day: steps, refused steps, Undo and Start again', async ({ p
 	await expect(numbers(page).getByRole('button')).toHaveText(['100', '8', '4', '3', '53']);
 	await expect(page.getByText('1 step so far')).toBeVisible();
 
-	// Tapping a chosen number again puts it down.
+	// The answer is chosen ready for the next step (AB#176), and the bar says what's next.
+	const answer = numbers(page).getByRole('button', { name: '53' });
+	await expect(answer).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('alert')).toHaveText('Now tap a sign');
+	// Tapping the chosen answer puts it down, and tapping another number chooses that one instead.
 	await tapNumber(page, 53);
-	await expect(numbers(page).getByRole('button', { name: '53' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(answer).toHaveAttribute('aria-pressed', 'false');
 	await tapNumber(page, 53);
-	await expect(numbers(page).getByRole('button', { name: '53' })).toHaveAttribute('aria-pressed', 'false');
+	await tapNumber(page, 8);
+	await expect(answer).toHaveAttribute('aria-pressed', 'false');
+	await expect(numbers(page).getByRole('button', { name: '8' })).toHaveAttribute('aria-pressed', 'true');
+	await tapNumber(page, 8);
 
 	await step(page, 3, 'Take away', 8);
 	await expect(page.getByRole('alert')).toHaveText('That would be less than nothing');
 	await step(page, 8, 'Divide', 3);
 	await expect(page.getByRole('alert')).toHaveText('That gives a fraction');
+	// A refused step leaves nothing chosen.
+	await expect(numbers(page).getByRole('button', { pressed: true })).toHaveCount(0);
 	await expect(numbers(page).getByRole('button')).toHaveText(['100', '8', '4', '3', '53']);
 
 	await tapNumber(page, 53);
@@ -433,6 +448,8 @@ test('Number of the day: steps, refused steps, Undo and Start again', async ({ p
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(steps(page)).toHaveCount(0);
 	await expect(numbers(page).getByRole('button')).toHaveText(['100', '50', '8', '4', '3', '3']);
+	// Undo leaves nothing chosen.
+	await expect(numbers(page).getByRole('button', { pressed: true })).toHaveCount(0);
 	await tapNumber(page, 3);
 	await tapSign(page, 'Take away');
 	await tapNumber(page, 3, 1);
@@ -444,12 +461,27 @@ test('Number of the day: steps, refused steps, Undo and Start again', async ({ p
 	await page.getByRole('button', { name: 'Start again' }).click();
 	await expect(steps(page)).toHaveCount(0);
 	await expect(numbers(page).getByRole('button')).toHaveText(['100', '50', '8', '4', '3', '3']);
+	// Start again leaves nothing chosen.
+	await expect(numbers(page).getByRole('button', { pressed: true })).toHaveCount(0);
 
 	await page.goto('/games/numbers/sam?theme=evening');
 	await tapNumber(page, 100);
 	await tapSign(page, 'Add');
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-numbers-playing-evening.png');
+});
+
+test('Number of the day: nothing is chosen when the answer is the only number left', async ({ page }) => {
+	// Leo is two steps in, with 8, 4, 6 and 150 left.
+	await page.goto('/games/numbers/leo');
+	await expect(numbers(page).getByRole('button')).toHaveText(['8', '4', '6', '150']);
+	await step(page, 8, 'Add', 4);
+	await expect(numbers(page).getByRole('button', { name: '12' })).toHaveAttribute('aria-pressed', 'true');
+	await step(page, 12, 'Add', 6);
+	await step(page, 18, 'Add', 150);
+	await expect(numbers(page).getByRole('button')).toHaveText(['168']);
+	await expect(numbers(page).getByRole('button', { pressed: true })).toHaveCount(0);
+	await expect(page.getByRole('alert')).toHaveText('Tap a number');
 });
 
 test('Number of the day: Stop for now keeps the steps, and Finish with… ends it so many away', async ({ page }) => {
@@ -561,7 +593,7 @@ async function practiceDay(page: Page, game: 'word' | 'numbers') {
 }
 
 async function guestStep(page: Page, a: number, op: string, b: number) {
-	await tapNumber(page, a);
+	await choose(page, a);
 	await tapSign(page, SIGNS[op]!);
 	await tapNumber(page, b, a === b ? 1 : 0);
 }
@@ -731,6 +763,8 @@ test('a guest finishes Number of the day away; refused steps, Undo and Start aga
 	}
 	await guestStep(page, drawn[0]!, '+', drawn[1]!);
 	await expect(steps(page)).toHaveCount(1);
+	// The answer is chosen ready for the next step, as in a Member's game.
+	await expect(numbers(page).getByRole('button', { pressed: true })).toHaveText([String(drawn[0]! + drawn[1]!)]);
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(steps(page)).toHaveCount(0);
 	await guestStep(page, drawn[0]!, '+', drawn[1]!);

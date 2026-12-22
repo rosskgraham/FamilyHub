@@ -83,6 +83,7 @@
 		if (busy) return;
 		busy = true;
 		problem = null;
+		let chooseLast: number | null = null;
 		try {
 			const response = await fetch(guest ? '/api/games/numbers/guest' : '/api/games/numbers', {
 				method: 'POST',
@@ -102,9 +103,12 @@
 				moved = result.game;
 				if (result.end) ended = result.end;
 				else if (isNumberGameFinished(result.game.state)) await goto('/games/numbers', { invalidateAll: true });
+				// The step's answer joins the end of the row. Choose it, ready for the next step (AB#176), unless it's
+				// the only number left, so nothing can follow it.
+				else if (move.kind === 'step' && result.game.numbers.length > 1) chooseLast = result.game.numbers.length - 1;
 			}
-			// Done or refused, the next step starts afresh.
-			[first, op, finishing] = [null, null, false];
+			// Refused, undone or started again, the next step starts afresh.
+			[first, op, finishing] = [chooseLast, null, false];
 		} catch {
 			problem = 'Couldn’t reach the Hub. Try again.';
 		}
