@@ -85,3 +85,11 @@ export function inShoppingOrder<T extends { text: string; tickedOff: boolean }>(
 		...keyed.filter((k) => k.item.tickedOff).sort(byName)
 	].map((k) => k.item);
 }
+
+/**
+ * How long each column of the Shopping list is (AB#169): `rows` at least, and longer once the items outgrow
+ * `columns` of that, so the list reads down each column and scrolls up and down, never sideways.
+ */
+export function columnRows(count: number, rows: number, columns: number): number {
+	return Math.max(rows, Math.ceil(count / columns));
+}

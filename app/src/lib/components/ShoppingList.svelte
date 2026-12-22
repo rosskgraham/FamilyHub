@@ -3,6 +3,7 @@
 	import { sendChange } from '#lib/quick-action.ts';
 	import RegularsPanel from './RegularsPanel.svelte';
 	import {
+		columnRows,
 		inShoppingOrder,
 		matchName,
 		type ShoppingChange,
@@ -19,10 +20,10 @@
 	}: {
 		items: ShoppingItem[];
 		status: ShoppingStatus;
-		/** Rows per column. */
+		/** Rows per column, at least. Without moreHref, columns grow longer to hold the whole list, which scrolls up and down. */
 		rows: number;
 		columns?: number;
-		/** Where "+N more" goes when the list doesn't fit. Without it, the list scrolls sideways. */
+		/** Where "+N more" goes when the list doesn't fit. Without it, the list scrolls up and down. */
 		moreHref?: string;
 	} = $props();
 
@@ -63,6 +64,8 @@
 	const toGet = $derived(shown.filter((i) => !i.tickedOff).length);
 	const capacity = $derived(rows * columns);
 	const visible = $derived(moreHref && ordered.length > capacity ? ordered.slice(0, capacity - 1) : ordered);
+	// The columns read down then across: at least `rows` long, longer once the list passes what they hold (AB#169).
+	const gridRows = $derived(moreHref ? rows : columnRows(ordered.length, rows, columns));
 	const more = $derived(ordered.length - visible.length);
 
 	// A new item flashes in its place for a couple of seconds, wherever it came from: added here, on a phone or from
@@ -190,7 +193,7 @@
 	{#if addedNote}<p class="note" role="status">{addedNote}</p>{/if}
 
 	<ul
-		style:grid-template-rows="repeat({rows}, {ROW}px)"
+		style:grid-template-rows="repeat({gridRows}, {ROW}px)"
 		style:row-gap="{ROW_GAP}px"
 		style:grid-auto-columns={columns > 1 ? `calc((100% - ${(columns - 1) * 24}px) / ${columns})` : '100%'}
 	>
@@ -341,7 +344,8 @@
 		grid-auto-flow: column;
 		column-gap: 24px;
 		align-content: start;
-		overflow-x: auto;
+		overflow-x: hidden;
+		overflow-y: auto;
 	}
 	li {
 		min-width: 0;

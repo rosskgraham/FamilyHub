@@ -5,5 +5,5 @@
 	let { data }: PageProps = $props();
 </script>
 
-<!-- The Shopping section: the whole list, three columns of seven before it scrolls sideways. -->
-<ShoppingList items={data.shopping.items} status={data.shopping.status} rows={7} columns={3} />
+<!-- The Shopping section: the whole list, four columns of seven, longer past 28 items, scrolling up and down. -->
+<ShoppingList items={data.shopping.items} status={data.shopping.status} rows={7} columns={4} />
