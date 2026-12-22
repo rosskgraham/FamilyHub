@@ -7,7 +7,9 @@ import {
 	litForAlarm,
 	nextRing,
 	ringingAlarms,
-	stepTime,
+	stepHour,
+	stepMinute,
+	hourShown,
 	type Alarm
 } from './alarms.ts';
 import { dayKey } from './time.ts';
@@ -116,10 +118,23 @@ describe('wording and steps', () => {
 		expect(describeNext({ ...a, nextAt: '2026-10-29T09:00:00Z' }, now)).toBe('tomorrow');
 		expect(describeNext({ ...a, nextAt: '2026-10-31T09:00:00Z' }, now)).toBe('Saturday');
 	});
-	it('steps 5 minutes, round midnight', () => {
-		expect(stepTime('08:15', 1)).toBe('08:20');
-		expect(stepTime('23:55', 1)).toBe('00:00');
-		expect(stepTime('00:00', -1)).toBe('23:55');
+	it('steps the hour by 1, wrapping without touching the minute', () => {
+		expect(stepHour('08:20', 1)).toBe('09:20');
+		expect(stepHour('23:42', 1)).toBe('00:42');
+		expect(stepHour('00:42', -1)).toBe('23:42');
+	});
+	it('steps the minute by 1, wrapping without touching the hour', () => {
+		expect(stepMinute('08:20', 1)).toBe('08:21');
+		expect(stepMinute('08:59', 1)).toBe('08:00');
+		expect(stepMinute('08:00', -1)).toBe('08:59');
+		expect(stepMinute('23:59', 1)).toBe('23:00');
+	});
+	it('shows the hour as 00 to 23, or 1 to 12 with am or pm', () => {
+		expect(hourShown('07:05', '24h')).toEqual({ text: '07', label: 'hour' });
+		expect(hourShown('00:05', '12h')).toEqual({ text: '12', label: 'hour am' });
+		expect(hourShown('11:05', '12h')).toEqual({ text: '11', label: 'hour am' });
+		expect(hourShown('12:05', '12h')).toEqual({ text: '12', label: 'hour pm' });
+		expect(hourShown('19:05', '12h')).toEqual({ text: '7', label: 'hour pm' });
 	});
 	it('cleans days', () => {
 		expect(cleanDays([4, 0, 4])).toEqual([0, 4]);

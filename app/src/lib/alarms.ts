@@ -1,4 +1,4 @@
-import { addDays, dayKey, formatWeekday, ukTime, weekday } from './time.ts';
+import { addDays, dayKey, formatWeekday, ukTime, weekday, type ClockFormat } from './time.ts';
 
 // Reminders at a time of day (AB#153), called alarms on the screen: once, or on chosen days of the week, set at the Hub
 // and kept by its server. Times are UK wall-clock times, so 08:15 rings at 08:15 either side of a clock change. They
@@ -45,11 +45,25 @@ export function cleanName(value: unknown): string | null {
 	return name && name.length <= MAX_NAME ? name : null;
 }
 
-/** One step of 5 minutes later or earlier, wrapping round midnight. */
-export function stepTime(time: string, direction: 1 | -1): string {
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** The hour one later or earlier, wrapping round midnight; the minute stays. */
+export function stepHour(time: string, direction: 1 | -1): string {
 	const [h, m] = time.split(':').map(Number) as [number, number];
-	const total = (h * 60 + m + direction * 5 + 1440) % 1440;
-	return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+	return `${pad((h + direction + 24) % 24)}:${pad(m)}`;
+}
+
+/** The minute one later or earlier, wrapping 59 to 00 and back; the hour stays. */
+export function stepMinute(time: string, direction: 1 | -1): string {
+	const [h, m] = time.split(':').map(Number) as [number, number];
+	return `${pad(h)}:${pad((m + direction + 60) % 60)}`;
+}
+
+/** The hour as the Household's clock shows it, with its small label: "07" and "hour", or "7" and "hour pm". */
+export function hourShown(time: string, format: ClockFormat): { text: string; label: string } {
+	const h = Number(time.slice(0, 2));
+	if (format === '24h') return { text: pad(h), label: 'hour' };
+	return { text: String(h % 12 || 12), label: h < 12 ? 'hour am' : 'hour pm' };
 }
 
 /**

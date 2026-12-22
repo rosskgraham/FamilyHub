@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { NOW, TIMERS_URL } from '../playwright.config.ts';
 
 // Alarms at a time of day (AB#153): the Alarms tab of the Timers panel, and an alarm ringing. They run on the Hub the
@@ -33,29 +33,54 @@ const openAlarms = async (page: Page) => {
 	return panel;
 };
 
-test('+ and − set the time in 5-minute steps, the days and a name are chosen, and Save lists the alarm', async ({
+const hourOf = (panel: Locator) => panel.getByTestId('alarm-hour');
+const minuteOf = (panel: Locator) => panel.getByTestId('alarm-minute');
+
+test('the hour and the minute step apart, the days and a name are chosen, and Save lists the alarm', async ({
 	page
 }) => {
 	await page.goto('/');
 	const panel = await openAlarms(page);
-	await expect(panel.getByTestId('alarm-time')).toHaveText('08:20');
-	await panel.getByRole('button', { name: 'Later' }).click();
-	await panel.getByRole('button', { name: 'Later' }).click();
-	await panel.getByRole('button', { name: 'Earlier' }).click();
-	await expect(panel.getByTestId('alarm-time')).toHaveText('08:25');
+	await expect(hourOf(panel)).toHaveText('08');
+	await expect(minuteOf(panel)).toHaveText('20');
+	for (let i = 0; i < 11; i++) await panel.getByRole('button', { name: 'Later hour' }).click();
+	await expect(hourOf(panel)).toHaveText('19');
+	await expect(minuteOf(panel)).toHaveText('20');
+	for (let i = 0; i < 20; i++) await panel.getByRole('button', { name: 'Earlier minute' }).click();
+	await expect(hourOf(panel)).toHaveText('19');
+	await expect(minuteOf(panel)).toHaveText('00');
 	for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'])
 		await panel.getByRole('button', { name: day, exact: true }).click();
 	await panel.getByRole('button', { name: 'Leave for school' }).click();
 	await panel.getByRole('button', { name: 'Save alarm' }).click();
 	const row = panel.getByTestId('alarm');
 	await expect(row).toHaveCount(1);
-	await expect(row).toContainText('08:25');
+	await expect(row).toContainText('19:00');
 	await expect(row).toContainText('Leave for school');
 	await expect(row).toContainText('Mon–Fri · next today');
 	// Saved: it survives a reload.
 	await page.reload();
 	await openAlarms(page);
 	await expect(page.getByTestId('alarm')).toContainText('Leave for school');
+});
+
+test('holding Later minute keeps stepping until released; a short tap steps once', async ({ page }) => {
+	await page.goto('/');
+	const panel = await openAlarms(page);
+	await page.clock.install({ time: new Date(NOW) });
+	const later = panel.getByRole('button', { name: 'Later minute' });
+	await later.click();
+	await expect(minuteOf(panel)).toHaveText('21');
+	const box = (await later.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.clock.runFor(2000);
+	await page.mouse.up();
+	// The press steps once, then 450 ms on it repeats every 120 ms: 21 + 1, then 12 repeats from 570 ms.
+	await expect(minuteOf(panel)).toHaveText('34');
+	await page.clock.runFor(2000);
+	await expect(minuteOf(panel)).toHaveText('34');
+	await expect(hourOf(panel)).toHaveText('08');
 });
 
 test('with no days chosen it is once, and a typed name shows', async ({ page }) => {
@@ -67,6 +92,29 @@ test('with no days chosen it is once, and a typed name shows', async ({ page }) 
 	await page.getByRole('button', { name: 'Save alarm' }).click();
 	await expect(page.getByTestId('alarm')).toContainText('Swimming bag');
 	await expect(page.getByTestId('alarm')).toContainText('Once · next today');
+});
+
+test('editing starts at the alarm’s time, and a minute that is not a multiple of 5 is kept', async ({
+	page,
+	request
+}) => {
+	await add(request, { time: '07:42', days: [] });
+	await page.goto('/');
+	const panel = await openAlarms(page);
+	await panel
+		.getByTestId('alarm')
+		.getByRole('button', { name: /^Change Alarm/ })
+		.click();
+	await expect(hourOf(panel)).toHaveText('07');
+	await expect(minuteOf(panel)).toHaveText('42');
+	await panel.getByRole('button', { name: 'Save changes' }).click();
+	await expect(panel.getByTestId('alarm')).toContainText('07:42');
+	await panel
+		.getByTestId('alarm')
+		.getByRole('button', { name: /^Change Alarm/ })
+		.click();
+	await panel.getByRole('button', { name: 'Delete' }).click();
+	await expect(panel.getByTestId('alarm')).toHaveCount(0);
 });
 
 test('the switch turns an alarm off without losing it, and on again; tapping it edits it; Delete removes it', async ({
@@ -87,10 +135,11 @@ test('the switch turns an alarm off without losing it, and on again; tapping it 
 	await expect(row).toContainText('Wednesdays · next today');
 
 	await row.getByRole('button', { name: /^Change Bins out/ }).click();
-	await expect(panel.getByTestId('alarm-time')).toHaveText('19:00');
-	await panel.getByRole('button', { name: 'Later' }).click();
+	await expect(hourOf(panel)).toHaveText('19');
+	await expect(minuteOf(panel)).toHaveText('00');
+	await panel.getByRole('button', { name: 'Later minute' }).click();
 	await panel.getByRole('button', { name: 'Save changes' }).click();
-	await expect(row).toContainText('19:05');
+	await expect(row).toContainText('19:01');
 	await expect(row).toContainText('Bins out');
 
 	await row.getByRole('button', { name: /^Change Bins out/ }).click();
