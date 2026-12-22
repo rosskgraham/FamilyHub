@@ -174,6 +174,29 @@ describe('createEnergy', () => {
 			expect(result.slots).toEqual([]);
 		});
 
+		it('gets the costed days while the billing period’s first fetch is still under way (AB#178)', async () => {
+			// Octopus is slow to give the billing period, so its fetch is under way when the costed days ask for it.
+			let answerBilling!: () => void;
+			const billingAnswered = new Promise<void>((resolve) => (answerBilling = resolve));
+			const billing = octopus.billing;
+			octopus.billing = async () => {
+				await billingAnswered;
+				return billing();
+			};
+			const load = energy();
+			const loading = load();
+			await settle();
+			answerBilling();
+			const result = await loading;
+			expect(console.error).not.toHaveBeenCalledWith(
+				expect.stringContaining('costed days'),
+				expect.anything()
+			);
+			expect(octopus.asked.days).toBe(1);
+			expect(result.bill).toMatchObject({ start: '2026-10-26', house: { kwh: expect.closeTo(20.4) } });
+			expect(result.billStatus).toEqual({ kind: 'live', updatedAt: '2026-10-28T08:15:00.000Z' });
+		});
+
 		it('asks for the costed days every few hours, as Octopus reports them about a day late', async () => {
 			const load = energy();
 			await load();
