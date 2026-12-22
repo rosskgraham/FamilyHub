@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shopping columns mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The Shopping section with four columns that scroll up and down (AB#169). Each frame is 1920×1080, drawn over the
+  Shopping screenshot test image (app/e2e/__screenshots__/shopping.png), replacing only the list. Day colours from
+  app/src/lib/theme.ts. Sample items. Open this file in a browser from the repo.
+  A draft for refinement: nothing here is decided until the card says so.
+-->
+<style>
+	.day { --card: #FFFFFF; --ink: #161B22; --onInk: #FFFFFF; --dim: #4A5565; --soft: #EDF0F5; --box: #5B6676; }
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1 { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: url('../../../app/e2e/__screenshots__/shopping.png') no-repeat; background-size: 1920px 1080px;
+	}
+	/* The list's area, between the heading and the buttons: 1800 wide, 540 high. */
+	.list {
+		position: absolute; left: 60px; top: 272px; width: 1800px; height: 540px; overflow: hidden; background: var(--card);
+	}
+	ul {
+		margin: 0; padding: 0; list-style: none; display: grid; grid-auto-flow: column; column-gap: 24px; row-gap: 8px;
+		grid-template-columns: repeat(4, 1fr);
+	}
+	li { height: 64px; display: flex; align-items: center; gap: 16px; min-width: 0; }
+	.mark {
+		width: 44px; height: 44px; margin: 0 10px; flex: none; box-sizing: border-box; border-radius: 12px;
+		border: 3px solid var(--box); display: flex; align-items: center; justify-content: center;
+	}
+	.ticked .mark { background: var(--ink); border-color: var(--ink); }
+	.text { font-size: 30px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.ticked .text { color: var(--dim); text-decoration: line-through; }
+	/* A thin bar at the right shows there's more below and how far down the list is. */
+	.bar { position: absolute; right: 0; width: 8px; border-radius: 4px; background: var(--box); opacity: 0.5; }
+	.chip {
+		position: absolute; right: 60px; top: 216px; height: 38px; padding: 0 16px; border-radius: 20px; background: var(--soft);
+		font-size: 22px; font-weight: 600; display: flex; align-items: center;
+	}
+	.cover { position: absolute; right: 50px; top: 210px; width: 140px; height: 50px; background: var(--card); }
+</style>
+</head>
+<body>
+<h1>A · 28 items: four columns of seven, no scrolling</h1>
+<p class="note">Reading A–Z down each column, still to get first, ticked off last, as now. Four columns fit 28 where three fitted 21, and a name of about 20 letters still fits.</p>
+<div class="frame day" id="a"></div>
+
+<h1>B · 38 items: the columns grow longer and the list scrolls up and down</h1>
+<p class="note">Still A–Z down each column, now ten long. A part row at the bottom and a bar at the right show there's more; a swipe up shows the bottom of every column together. Nothing scrolls sideways any more.</p>
+<div class="frame day" id="b"></div>
+
+<script>
+	const names = ['Apples', 'Baked beans', 'Bananas', 'Bin bags', 'Bread rolls', 'Butter', 'Carrots', 'Cereal', 'Cheddar',
+		'Chicken thighs', 'Chopped tomatoes', 'Coffee', 'Cucumber', 'Eggs', 'Fish fingers', 'Frozen peas', 'Garlic',
+		'Grapes', 'Ham', 'Kitchen roll', 'Lunchbox snacks', 'Milk', 'Mince', 'Onions', 'Orange juice', 'Pasta', 'Peppers',
+		'Potatoes', 'Rice', 'Sausages', 'Spaghetti', 'Squash', 'Tea bags', 'Toilet roll', 'Washing-up liquid', 'Yoghurts',
+		'Wholemeal bread', 'Sweetcorn'];
+	const tick = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+	function draw(frame, count, ticked) {
+		const items = names.slice(0, count - ticked).sort().map((n) => [n, false])
+			.concat(names.slice(count - ticked, count).sort().map((n) => [n, true]));
+		const rows = Math.max(7, Math.ceil(count / 4));
+		const li = items.map(([n, t]) => `<li class="${t ? 'ticked' : ''}"><span class="mark">${t ? tick : ''}</span><span class="text">${n}</span></li>`).join('');
+		const height = rows * 64 + (rows - 1) * 8;
+		const bar = height > 540 ? `<div class="bar" style="top:0;height:${Math.round(540 * 540 / height)}px"></div>` : '';
+		frame.innerHTML = `<div class="cover"></div><div class="chip">${count - ticked} to get</div>
+			<div class="list"><ul style="grid-template-rows:repeat(${rows},64px)">${li}</ul>${bar}</div>`;
+	}
+	draw(document.getElementById('a'), 28, 3);
+	draw(document.getElementById('b'), 38, 4);
+</script>
+</body>
+</html>
