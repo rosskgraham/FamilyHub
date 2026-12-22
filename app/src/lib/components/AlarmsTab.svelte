@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { showTime } from '#lib/show-time.svelte.ts';
+	import { clockFormat, showTime } from '#lib/show-time.svelte.ts';
 	import {
 		DAY_LETTERS,
 		MAX_ALARMS,
@@ -9,12 +9,14 @@
 		alarmLabel,
 		describeDays,
 		describeNext,
-		stepTime,
+		hourShown,
+		stepHour,
+		stepMinute,
 		type Alarm
 	} from '#lib/alarms.ts';
 	import { dayKey, formatTime, ukTime } from '#lib/time.ts';
 
-	// The Alarms tab of the Timers panel (mockup F in design/mockups/timers/): a time in 5-minute steps, the days it
+	// The Alarms tab of the Timers panel (mockup F in design/mockups/timers/): a time set by hour and by minute (mockup in design/mockups/alarm-time/), the days it
 	// repeats on (none means once), a name, and the alarms already set, each with a switch. Tapping one edits it. The
 	// alarms are the Hub's server's (AB#153); each change asks it, then loads again.
 
@@ -34,6 +36,8 @@
 	let days = $state<number[]>([]);
 	let editing = $state<Alarm | null>(null);
 	let problem = $state<string | null>(null);
+
+	const hour = $derived(hourShown(time, clockFormat()));
 
 	const shown = (hhmm: string) => showTime(ukTime(dayKey(clock.now), hhmm));
 
@@ -69,6 +73,29 @@
 		name = alarm.name;
 	}
 
+	// Holding a stepper button repeats, after a moment, like the keyboard's backspace: the first step on press, then
+	// every 120 ms from 450 ms. A key press (which has no pointer) steps once through click.
+	let repeat: ReturnType<typeof setTimeout> | undefined;
+	function stopRepeat() {
+		clearTimeout(repeat);
+		clearInterval(repeat);
+		repeat = undefined;
+	}
+	function hold(step: (time: string, direction: 1 | -1) => string, direction: 1 | -1) {
+		const go = () => (time = step(time, direction));
+		return {
+			onpointerdown: () => {
+				go();
+				stopRepeat();
+				repeat = setTimeout(() => (repeat = setInterval(go, 120)), 450);
+			},
+			onpointerup: stopRepeat,
+			onpointerleave: stopRepeat,
+			onpointercancel: stopRepeat,
+			onclick: (e: MouseEvent) => e.detail === 0 && go()
+		};
+	}
+
 	function toggleDay(day: number) {
 		days = days.includes(day) ? days.filter((d) => d !== day) : [...days, day];
 	}
@@ -88,9 +115,23 @@
 	<div class="new">
 		<h3>{editing ? 'Change alarm' : 'New alarm'}</h3>
 		<div class="own">
-			<button class="step" aria-label="Earlier" onclick={() => (time = stepTime(time, -1))}>−</button>
-			<div class="length tabular" aria-live="polite" data-testid="alarm-time">{shown(time)}</div>
-			<button class="step" aria-label="Later" onclick={() => (time = stepTime(time, 1))}>+</button>
+			<div class="part">
+				<button class="step" aria-label="Earlier hour" {...hold(stepHour, -1)}>−</button>
+				<div class="num">
+					<b class="tabular" aria-live="polite" data-testid="alarm-hour">{hour.text}</b>
+					<small>{hour.label}</small>
+				</div>
+				<button class="step" aria-label="Later hour" {...hold(stepHour, 1)}>+</button>
+			</div>
+			<div class="colon" aria-hidden="true">:</div>
+			<div class="part">
+				<button class="step" aria-label="Earlier minute" {...hold(stepMinute, -1)}>−</button>
+				<div class="num">
+					<b class="tabular" aria-live="polite" data-testid="alarm-minute">{time.slice(3)}</b>
+					<small>min</small>
+				</div>
+				<button class="step" aria-label="Later minute" {...hold(stepMinute, 1)}>+</button>
+			</div>
 		</div>
 		<div class="label">
 			Days <span class="hint-inline">{days.length === 0 ? 'none chosen: once' : describeDays(days)}</span>
@@ -189,27 +230,55 @@
 	.own {
 		display: flex;
 		align-items: center;
-		gap: 20px;
+		justify-content: space-between;
+		height: 130px;
+		box-sizing: border-box;
 		background: var(--soft);
 		border-radius: 28px;
-		padding: 16px 24px;
+		padding: 0 20px;
+	}
+	.part {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 	}
 	.step {
-		width: 96px;
-		height: 96px;
-		border-radius: 26px;
+		width: 88px;
+		height: 88px;
+		box-sizing: border-box;
+		border-radius: 24px;
 		border: 3px solid var(--ink);
 		background: var(--card);
 		color: var(--ink);
-		font-size: 52px;
+		font-size: 48px;
+		font-weight: 700;
+		line-height: 1;
+		touch-action: manipulation;
+		user-select: none;
+	}
+	.num {
+		width: 104px;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.num b {
+		font-size: 72px;
 		font-weight: 700;
 		line-height: 1;
 	}
-	.length {
-		flex: 1;
-		text-align: center;
+	.num small {
+		font-size: 20px;
+		color: var(--dim);
+		font-weight: 600;
+		margin-top: 4px;
+	}
+	.colon {
 		font-size: 72px;
 		font-weight: 700;
+		line-height: 1;
+		margin-top: -24px;
 	}
 	.label {
 		font-size: 24px;
