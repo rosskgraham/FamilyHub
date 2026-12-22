@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inShoppingOrder, matchName, onTheList } from './shopping.ts';
+import { columnRows, inShoppingOrder, matchName, onTheList } from './shopping.ts';
 
 describe('matchName', () => {
 	it('matches names as the backend does: lowercase, trimmed, runs of spaces collapsed, trailing punctuation off', () => {
@@ -70,5 +70,12 @@ describe('inShoppingOrder', () => {
 		];
 		expect(inShoppingOrder(list)).toEqual([list[1], list[0]]);
 		expect(list.map((i) => i.id)).toEqual(['b', 'a']);
+	});
+});
+
+describe('columnRows', () => {
+	it('keeps columns of seven up to 28 items in four columns, then grows them to hold the rest (AB#169)', () => {
+		expect([0, 1, 7, 21, 28].map((n) => columnRows(n, 7, 4))).toEqual([7, 7, 7, 7, 7]);
+		expect([29, 32, 33, 38, 40].map((n) => columnRows(n, 7, 4))).toEqual([8, 8, 9, 10, 10]);
 	});
 });

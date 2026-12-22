@@ -73,7 +73,7 @@ test.describe('on a Hub whose list changes', () => {
 		await page.clock.install({ time: new Date(NOW) });
 		// Enough items that the list runs past its three columns, so the new one's place is out of view.
 		const tag = unique();
-		for (let i = 1; i <= 22; i++) {
+		for (let i = 1; i <= 30; i++) {
 			const text = `Filler ${tag} ${String(i).padStart(2, '0')}`;
 			await request.post(`${NO_NEST_URL}/api/shopping`, { data: { action: 'add', text } });
 		}
@@ -89,7 +89,9 @@ test.describe('on a Hub whose list changes', () => {
 		await expect(ours(flashing(page), tag)).toHaveCount(1);
 		// All but a pixel's sliver: the columns sit at fractional offsets, and Chromium scrolls by whole pixels (AB#130).
 		await expect(row(page, name)).toBeInViewport({ ratio: 0.99 });
-		expect(await page.locator('section.shopping ul').evaluate((ul) => ul.scrollLeft)).toBeGreaterThan(0);
+		const list = page.locator('section.shopping ul');
+		expect(await list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
+		expect(await list.evaluate((ul) => ul.scrollLeft)).toBe(0);
 
 		await page.clock.runFor(2_100);
 		await expect(flashing(page)).toHaveCount(0);
@@ -120,5 +122,37 @@ test.describe('on a Hub whose list changes', () => {
 
 		await page.clock.runFor(2_100);
 		await expect(flashing(page)).toHaveCount(0);
+	});
+});
+
+test.describe('a long list', () => {
+	test.use({ baseURL: NO_NEST_URL });
+
+	test('reads A–Z down each column, scrolls up and down and never sideways (AB#169)', async ({ page, request }) => {
+		await page.clock.setFixedTime(new Date(NOW));
+		const tag = unique();
+		// Enough to pass 28 whatever else is on this Hub's list.
+		for (let i = 1; i <= 40; i++) {
+			const text = `Filler ${tag} ${String(i).padStart(2, '0')}`;
+			await request.post(`${NO_NEST_URL}/api/shopping`, { data: { action: 'add', text } });
+		}
+		await page.goto('/shopping', { waitUntil: 'networkidle' });
+
+		const count = await rows(page).count();
+		const perColumn = Math.max(7, Math.ceil(count / 4));
+		expect(perColumn).toBeGreaterThan(7);
+		const boxes = await rows(page).evaluateAll((lis) => lis.map((li) => li.getBoundingClientRect()));
+		// Four equal columns, perColumn long, filled down then across.
+		const lefts = [...new Set(boxes.map((b) => Math.round(b.left)))];
+		expect(lefts).toHaveLength(4);
+		expect(boxes.slice(0, perColumn).every((b) => Math.round(b.left) === lefts[0])).toBe(true);
+		expect(Math.round(boxes[perColumn].left)).toBe(lefts[1]);
+		expect(Math.round(boxes[perColumn].top)).toBe(Math.round(boxes[0].top));
+
+		const metrics = await page
+			.locator('section.shopping ul')
+			.evaluate((ul) => ({ sw: ul.scrollWidth, cw: ul.clientWidth, sh: ul.scrollHeight, ch: ul.clientHeight }));
+		expect(metrics.sw).toBe(metrics.cw);
+		expect(metrics.sh).toBeGreaterThan(metrics.ch);
 	});
 });
