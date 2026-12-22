@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alarm time mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  Setting an alarm's time (AB#173). Each frame is 1920×1080, drawn over the Alarms panel's screenshot test image
+  (app/e2e/__screenshots__/alarm-panel.png and alarm-panel-evening.png), with the one time stepper replaced by an hour
+  stepper and a minute stepper. Day and Evening colours from app/src/lib/theme.ts. Sample alarms.
+  Open this file in a browser from the repo. A draft for refinement: nothing here is decided until the card says so.
+-->
+<style>
+	.day { --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --soft: #EDF0F5; --shot: url('../../../app/e2e/__screenshots__/alarm-panel.png'); }
+	.evening { --card: #171C24; --ink: #F2F4F8; --dim: #A6B0BF; --soft: #212A36; --shot: url('../../../app/e2e/__screenshots__/alarm-panel-evening.png'); }
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1 { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	/* Covers the old stepper exactly: the same box, the same place. */
+	.own {
+		position: absolute; left: 262px; top: 300px; width: 680px; height: 130px; box-sizing: border-box;
+		display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+		background: var(--soft); border-radius: 28px;
+	}
+	.part { display: flex; align-items: center; gap: 10px; }
+	.step {
+		width: 88px; height: 88px; box-sizing: border-box; border-radius: 24px; border: 3px solid var(--ink);
+		background: var(--card); color: var(--ink); font: 700 48px Figtree, sans-serif; line-height: 1;
+		display: flex; align-items: center; justify-content: center;
+	}
+	.num { width: 104px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+	.num b { font-size: 72px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+	.num small { font-size: 20px; color: var(--dim); font-weight: 600; margin-top: 4px; }
+	.colon { font-size: 72px; font-weight: 700; line-height: 1; margin-top: -24px; }
+</style>
+</head>
+<body>
+<h1>A · Hours and minutes step apart (Day)</h1>
+<p class="note">The hour steps by 1 and the minute on its own, wrapping without changing the hour. Holding a button repeats. From 08:20 to 19:00 is 11 taps on the hour and 4 on the minute, not 128.</p>
+<div class="frame day" id="a"></div>
+
+<h1>B · The same in the Evening colours</h1>
+<p class="note">The panel and everything else are as now.</p>
+<div class="frame evening" id="b"></div>
+
+<script>
+	for (const frame of document.querySelectorAll('.frame')) {
+		frame.innerHTML = `<div class="own">
+			<div class="part"><div class="step">−</div><div class="num"><b>07</b><small>hour</small></div><div class="step">+</div></div>
+			<div class="colon">:</div>
+			<div class="part"><div class="step">−</div><div class="num"><b>40</b><small>min</small></div><div class="step">+</div></div>
+		</div>`;
+	}
+</script>
+</body>
+</html>
