@@ -13,6 +13,8 @@ PNGs are renders of it, with the sample Household.
 | `ideas-d.png` | D · No more today                                      |
 | `ideas-e.png` | E · Me too: who's backing it                           |
 | `ideas-f.png` | F · The Ideas tab in the Evening theme                 |
+| `ideas-g.png` | G · Card numbers on the list (AB#177)                  |
+| `ideas-h.png` | H · Card numbers in the Evening theme (AB#177)         |
 
 ## Proposed (27 November 2026)
 
@@ -31,5 +33,9 @@ PNGs are renders of it, with the sample Household.
   the most backed first, then the newest.
 - **Long ideas are cut to one line** on the list. If there are more ideas than fit, the list scrolls.
 - **Member colours are only for people.** Where an idea is uses ink and green, so it's never confused with whose it is.
+## Proposed (22 December 2026, AB#177)
+
+- **Each idea on the board shows its card number**, such as "#176", small and dim, last on the line under it, so
+  Ross can ask for a card by its number without searching the board. One not sent yet has none until it is sent.
 
 Render the PNGs again after changing `ideas.html`: open it in Chromium and screenshot each `.frame`.

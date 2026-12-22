@@ -98,6 +98,8 @@
 	.chip { border-radius: 14px; padding: 2px 12px; font-size: 20px; font-weight: 700; }
 	.chip.broken { background: var(--warn-bg); color: var(--warn-fg); }
 	.chip.waiting { border: 2px dashed var(--line); color: var(--dim); font-weight: 600; }
+	/* AB#177: the card's number on the board, dim, last on the line. */
+	.card-no { font-variant-numeric: tabular-nums; }
 
 	/* Where it is: the words over five steps, filled up to where it is, all green once it's on the Hub. */
 	.where { flex: none; width: 300px; display: flex; flex-direction: column; gap: 8px; }
@@ -239,6 +241,14 @@
 <p class="note">The same list after sunset.</p>
 <div class="frame evening games" data-frame="list"></div>
 
+<h1 class="title">G · Card numbers on the list (AB#177, proposed)</h1>
+<p class="note">Each idea on the board shows its card number, small and dim at the end of the line under it, so Ross can ask for "refine 176" without searching the board. One not sent yet has no number until it's sent; it appears at the next reload after. The number is the only addition: nothing else moves.</p>
+<div class="frame day games" data-frame="list" data-numbers></div>
+
+<h1 class="title">H · Card numbers in the Evening theme (AB#177, proposed)</h1>
+<p class="note">The same, after sunset.</p>
+<div class="frame evening games" data-frame="list" data-numbers></div>
+
 <script>
 	const people = { Ross: 'blue', Sam: 'orange', Maya: 'green', Leo: 'purple' };
 	const badge = (name, small) => `<span class="badge ${people[name]}${small ? ' small' : ''}">${name[0]}</span>`;
@@ -246,16 +256,16 @@
 
 	// Most backed first, then the newest. Gone and waiting ones as they'd fall.
 	const ideas = [
-		{ from: 'Leo', text: 'A game where you guess the animal from its noise', when: 'Monday', stage: 1, backers: ['Maya', 'Sam', 'Ross'] },
-		{ from: 'Maya', text: 'Show my swimming lesson on Today with a countdown', when: 'Yesterday', stage: 0, backers: ['Leo', 'Sam'] },
-		{ from: 'Sam', text: 'The number game said I was wrong but I got 605', when: 'Tuesday', stage: 2, part: 'Games', backers: ['Leo'] },
-		{ from: 'Leo', text: 'Stars in the sky on the Evening theme', when: 'Last week', stage: 3, backers: [] },
-		{ from: 'Maya', text: 'Count down the days to my birthday', when: '9 days ago', stage: 4, backers: ['Leo'] },
-		{ from: 'Leo', text: 'Make the Hub play music really loud at night', when: 'Saturday', gone: true, backers: [] },
+		{ from: 'Leo', text: 'A game where you guess the animal from its noise', when: 'Monday', stage: 1, backers: ['Maya', 'Sam', 'Ross'], card: 172 },
+		{ from: 'Maya', text: 'Show my swimming lesson on Today with a countdown', when: 'Yesterday', stage: 0, backers: ['Leo', 'Sam'], card: 176 },
+		{ from: 'Sam', text: 'The number game said I was wrong but I got 605', when: 'Tuesday', stage: 2, part: 'Games', backers: ['Leo'], card: 173 },
+		{ from: 'Leo', text: 'Stars in the sky on the Evening theme', when: 'Last week', stage: 3, backers: [], card: 168 },
+		{ from: 'Maya', text: 'Count down the days to my birthday', when: '9 days ago', stage: 4, backers: ['Leo'], card: 161 },
+		{ from: 'Leo', text: 'Make the Hub play music really loud at night', when: 'Saturday', gone: true, backers: [], card: 170 },
 		{ from: 'Maya', text: 'A page with all our pets and when to feed them', when: 'Just now', waiting: true, backers: [] }
 	];
 
-	const row = (i) => {
+	const row = (i, numbers) => {
 		const extra = [i.part && `<span class="chip broken">Broken · ${i.part}</span>`, i.waiting && '<span class="chip waiting">Not sent yet</span>']
 			.filter(Boolean).join('');
 		const where = i.gone
@@ -268,7 +278,7 @@
 		const metoo = canBack
 			? `<div class="metoo">${backers}<button>Me too · ${i.backers.length}</button></div>`
 			: `<div class="metoo">${backers}${i.backers.length ? `<span class="count">${i.backers.length}</span>` : ''}</div>`;
-		return `<div class="idea-row${i.gone ? ' gone' : ''}">${badge(i.from)}<div class="words"><b>${i.text}</b><p>${i.from} · ${i.when}${extra}</p></div>${where}${metoo}</div>`;
+		return `<div class="idea-row${i.gone ? ' gone' : ''}">${badge(i.from)}<div class="words"><b>${i.text}</b><p>${i.from} · ${i.when}${extra}${numbers && i.card ? `<span class="card-no">#${i.card}</span>` : ''}</p></div>${where}${metoo}</div>`;
 	};
 
 	const icons = {
@@ -280,7 +290,7 @@
 	const bar = () => `<div class="bar-cover"></div><div class="bar">${['Today', 'Day', 'Week', 'Shopping', 'To-dos', 'Chores', 'Energy', 'Games', 'Ideas']
 		.map((l) => `<span class="${l === 'Ideas' ? 'on' : ''}">${l}</span>`).join('')}<span class="cog"><svg viewBox="0 0 24 24" width="34" height="34"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.830 2.83l-.06-.06a1.650 1.650 0 0 0-1.82-.33 1.650 1.650 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></span></div>`;
 
-	const list = () => `<div class="content">
+	const list = (numbers) => `<div class="content">
 		<div class="card send">
 			<h2>Ideas</h2>
 			<p>Got an idea for the Hub, or found something that doesn't work?</p>
@@ -290,7 +300,7 @@
 		</div>
 		<div class="card list">
 			<header><h2>Everyone's ideas</h2><p>Most wanted first</p></header>
-			${ideas.map(row).join('')}
+			${ideas.map((i) => row(i, numbers)).join('')}
 		</div>
 	</div>`;
 
@@ -307,7 +317,7 @@
 	</div>`;
 
 	document.querySelectorAll('[data-frame="list"]').forEach((f) => {
-		f.innerHTML = list() + bar() + (f.hasAttribute('data-sheet') ? sheet() : '');
+		f.innerHTML = list(f.hasAttribute('data-numbers')) + bar() + (f.hasAttribute('data-sheet') ? sheet() : '');
 	});
 	document.querySelectorAll('[data-bar]').forEach((b) => (b.outerHTML = bar()));
 	document.querySelectorAll('[data-who]').forEach((w) => {
