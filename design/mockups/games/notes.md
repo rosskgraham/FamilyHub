@@ -100,7 +100,7 @@ The second game (Feature AB#89), designed on 26 November 2026. Boards E–H are 
 ## How it works at the wall
 
 - **Choosing the game (board E):** the Games list has Word of the day and Number of the day. The chosen one is outlined, and "Who's playing?" shows each Member's card for it.
-- **Playing (board F):** a big target, then the numbers left as tiles. Tap a number, a sign, then another number. The two numbers go, the answer joins the end of the row, and the step is listed. Tapping a chosen number again puts it down. The bar under the numbers shows the step being made. "Closest so far" shows the nearest number on the board.
+- **Playing (board F):** a big target, then the numbers left as tiles. Tap a number, a sign, then another number. The two numbers go, the answer joins the end of the row, and the step is listed. The answer is chosen ready for the next step (unless it's the only number left, and not after Undo, Start again or a refused step). Tapping a chosen number again puts it down. The bar under the numbers shows the step being made. "Closest so far" shows the nearest number on the board.
 - **A step that isn't allowed** changes nothing, and the bar says why: "That gives a fraction", "That would be less than nothing" or "That gives zero".
 - **Undo** takes back the last step, and **Start again** goes back to the six numbers.
 - **Finish with…** asks "Which number are you finishing with?", and the tiles become the choices.
