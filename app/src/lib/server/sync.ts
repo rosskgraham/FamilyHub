@@ -219,10 +219,10 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 	return {
 		async read() {
 			await load();
-			if (due()) {
-				const fetching = refresh();
-				if (kept === null) await fetching;
-			}
+			// With nothing to show, waits for a fetch under way, whoever started it: another sync's fetch may need this
+			// answer, such as the costed days needing the billing period (AB#178).
+			const fetching = due() ? refresh() : inFlight;
+			if (kept === null && fetching) await fetching;
 			return { value: kept?.value ?? null, at: kept?.at ?? null, error, needsRoss: needsRoss() };
 		},
 		async refresh(options) {

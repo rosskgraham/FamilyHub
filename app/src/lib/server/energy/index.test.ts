@@ -188,10 +188,7 @@ describe('createEnergy', () => {
 			await settle();
 			answerBilling();
 			const result = await loading;
-			expect(console.error).not.toHaveBeenCalledWith(
-				expect.stringContaining('costed days'),
-				expect.anything()
-			);
+			expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('costed days'), expect.anything());
 			expect(octopus.asked.days).toBe(1);
 			expect(result.bill).toMatchObject({ start: '2026-10-26', house: { kwh: expect.closeTo(20.4) } });
 			expect(result.billStatus).toEqual({ kind: 'live', updatedAt: '2026-10-28T08:15:00.000Z' });
