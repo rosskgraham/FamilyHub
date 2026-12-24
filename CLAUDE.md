@@ -8,7 +8,8 @@ A family wall screen: a SvelteKit app (`app/`) on a Raspberry Pi 5 kiosk (`ansib
 Follow [docs/ways-of-working.md](docs/ways-of-working.md). In short:
 
 - The backlog is the private Azure DevOps project FamilyHub. Read and update it with `scripts/board.mjs`.
-- `/refine-story`, `/pickup` and `/review-story` are the skills for each stage. Use them.
+- `/refine-story`, `/pickup` and `/review-story` are the skills for each stage. Use them. `/pickup-cloud` is `/pickup`
+  for cloud sessions.
 - Branches are `ab<id>-<short-name>`. Every commit message and PR description mentions `AB#<id>`.
 - Every move across the board gets a comment on the card with its evidence. Say what wasn't checked; never claim a check
   that didn't happen.

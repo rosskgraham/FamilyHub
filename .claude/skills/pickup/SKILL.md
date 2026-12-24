@@ -15,8 +15,9 @@ only when Ross asks, in another session. Never review your own work, never start
   - **In Active with a Review comment asking for changes**: address every finding, then carry on from step 4.
   - **In review, and its PR is merged**: go to step 7.
   - **In review, PR open**: it's waiting for Ross; say so and stop.
-- Without one, run `node scripts/board.mjs next Active` for cards sent back from review first, then
-  `node scripts/board.mjs next Refined`. Offer the top one.
+- Without one, run `node scripts/board.mjs next Active --without-tag cloud` for cards sent back from review first, then
+  `node scripts/board.mjs next Refined --without-tag cloud`. Offer the top one. Cards tagged `cloud` are for
+  `/pickup-cloud`, so they're only picked up here when given by id.
 - Check it meets the Definition of Ready. If it doesn't, stop, suggest `/refine-story <id>`, and move it back to Idea
   with a comment saying what's missing.
 

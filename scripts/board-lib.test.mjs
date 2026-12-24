@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { move } from './board-lib.mjs';
+import { cloudEnv, hasTag, isWanted, move, nextLine, nextOptions } from './board-lib.mjs';
 
 // The boards' columns, as `board.mjs columns` reads them back from Azure DevOps.
 const BOARDS = {
@@ -117,5 +117,74 @@ describe('the ways of working', () => {
 				header.some((line) => line.startsWith(`node scripts/board.mjs ${command} `)),
 				`${command} is missing from the header`
 			);
+	});
+});
+
+/** A card as Azure DevOps returns it, with these tags. */
+const card = (tags) => ({
+	id: 40,
+	fields: {
+		'System.WorkItemType': 'Bug',
+		'System.Title': 'A title',
+		...(tags === undefined ? {} : { 'System.Tags': tags })
+	}
+});
+
+describe('next', () => {
+	test('takes a column and a type, as before', () => {
+		assert.deepEqual(nextOptions(['Refined']), { column: 'Refined', type: undefined });
+		assert.deepEqual(nextOptions(['Refined', 'User Story']), { column: 'Refined', type: 'User Story' });
+	});
+
+	test('takes a tag to have and a tag not to have, anywhere', () => {
+		assert.deepEqual(nextOptions(['Refined', '--tag', 'cloud']), { column: 'Refined', type: undefined, tag: 'cloud' });
+		assert.deepEqual(nextOptions(['--without-tag', 'cloud', 'In review', '--tag', 'from-kids', 'Bug']), {
+			column: 'In review',
+			type: 'Bug',
+			tag: 'from-kids',
+			withoutTag: 'cloud'
+		});
+	});
+
+	test('refuses a flag without its tag, or one it does not know', () => {
+		assert.throws(() => nextOptions(['Refined', '--tag']), { message: '--tag needs a tag.' });
+		assert.throws(() => nextOptions(['Refined', '--tag', '--without-tag', 'x']), { message: '--tag needs a tag.' });
+		assert.throws(() => nextOptions(['Refined', '--tags', 'x']), /next has no --tags/);
+	});
+
+	test('matches a whole tag, in any case', () => {
+		assert.ok(hasTag(card('from-kids; Cloud'), 'cloud'));
+		assert.ok(!hasTag(card('cloudy; not-cloud'), 'cloud'));
+		assert.ok(!hasTag(card(), 'cloud'));
+	});
+
+	test('lists only the cards with, or without, the tag', () => {
+		assert.ok(isWanted(card('cloud'), {}));
+		assert.ok(isWanted(card('cloud'), { tag: 'cloud' }));
+		assert.ok(!isWanted(card(), { tag: 'cloud' }));
+		assert.ok(!isWanted(card('cloud'), { withoutTag: 'cloud' }));
+		assert.ok(isWanted(card(), { withoutTag: 'cloud' }));
+		assert.ok(!isWanted(card('a; b'), { tag: 'a', withoutTag: 'b' }));
+	});
+
+	test("shows a card's tags, and nothing extra for a card with none", () => {
+		assert.equal(nextLine(card('cloud; from-kids')), '#40\tBug\tA title\tTags: cloud; from-kids');
+		assert.equal(nextLine(card()), '#40\tBug\tA title');
+	});
+});
+
+describe('cloudEnv', () => {
+	test('sets nothing outside a cloud session, whatever else is set', () => {
+		assert.deepEqual(cloudEnv({}), {});
+		assert.deepEqual(cloudEnv({ CLAUDE_CODE_REMOTE: 'false', AZURE_DEVOPS_EXT_PAT: 'x' }), {});
+		assert.deepEqual(cloudEnv({ CLAUDE_CODE_REMOTE: '1' }), {});
+	});
+
+	test("in a cloud session, uses the proxy, with a placeholder token unless there's one", () => {
+		assert.deepEqual(cloudEnv({ CLAUDE_CODE_REMOTE: 'true' }), {
+			AZURE_DEVOPS_EXT_PAT: 'placeholder',
+			NODE_USE_ENV_PROXY: '1'
+		});
+		assert.equal(cloudEnv({ CLAUDE_CODE_REMOTE: 'true', AZURE_DEVOPS_EXT_PAT: 'x' }).AZURE_DEVOPS_EXT_PAT, 'x');
 	});
 });

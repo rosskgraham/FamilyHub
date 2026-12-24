@@ -2,7 +2,8 @@
 // The FamilyHub board in Azure DevOps, for people and agents. See docs/ways-of-working.md.
 //
 //   node scripts/board.mjs show <id>                 the card: fields, links, comments
-//   node scripts/board.mjs next <column> [type]      cards in a column, top priority first
+//   node scripts/board.mjs next <column> [type] [--tag <tag>] [--without-tag <tag>]
+//                                                    cards in a column, top priority first, with their tags
 //   node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done, if its board has it
 //   node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 //   node scripts/board.mjs set <id> <title|description|acceptance> < value.html
@@ -18,17 +19,26 @@
 // Needs the Azure CLI with the azure-devops extension, signed in, and gh. attach also needs AZURE_DEVOPS_EXT_PAT: a
 // personal access token with Work Items (Read & write), as az devops invoke can only send JSON. No shell is involved,
 // so HTML arrives intact.
+//
+// In a Claude Code cloud session (CLAUDE_CODE_REMOTE is "true") a proxy adds the sign-in, so neither az nor attach needs
+// a real token. See "In the cloud" in docs/ways-of-working.md.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { BOARD, COLUMNS, move as moveCard } from './board-lib.mjs';
+import { fileURLToPath } from 'node:url';
+import { BOARD, COLUMNS, cloudEnv, isWanted, move as moveCard, nextLine, nextOptions } from './board-lib.mjs';
 
 const ORG = 'https://rossgraham.visualstudio.com';
 const PROJECT = 'FamilyHub';
 const TEAM = 'FamilyHub Team';
 const REPO = 'rosskgraham/FamilyHub';
 const STATUS_CONTEXT = 'story-review';
+
+// Nothing, except in a cloud session. az inherits it.
+const cloud = cloudEnv(process.env);
+const proxied = process.env.NODE_USE_ENV_PROXY === '1';
+Object.assign(process.env, cloud);
 
 const windows = process.platform === 'win32';
 
@@ -151,13 +161,16 @@ function show(id) {
 	console.log(lines.join('\n'));
 }
 
-function next(column, type) {
+function next(...args) {
+	const { column, type, tag, withoutTag } = nextOptions(args);
 	if (!(column in COLUMNS)) throw new Error(`Column must be one of: ${Object.keys(COLUMNS).join(', ')}`);
 	const types = type ? [type] : Object.keys(BOARD).filter((t) => t !== 'Epic');
 	const query =
 		`SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${PROJECT}' ` +
 		`AND [System.WorkItemType] IN (${types.map((t) => `'${t}'`).join(', ')}) ` +
-		`AND [System.BoardColumn] = '${column}' ORDER BY [Microsoft.VSTS.Common.StackRank] ASC, [System.Id] ASC`;
+		`AND [System.BoardColumn] = '${column}' ` +
+		(tag ? `AND [System.Tags] CONTAINS '${tag.replace(/'/g, "''")}' ` : '') +
+		`ORDER BY [Microsoft.VSTS.Common.StackRank] ASC, [System.Id] ASC`;
 	const ids = invoke({
 		area: 'wit',
 		resource: 'wiql',
@@ -165,11 +178,15 @@ function next(column, type) {
 		method: 'POST',
 		body: { query }
 	}).workItems.map((w) => w.id);
+	let listed = 0;
 	for (const id of ids) {
-		const f = workItem(id).fields;
-		console.log(`#${id}\t${f['System.WorkItemType']}\t${f['System.Title']}`);
+		const item = workItem(id);
+		if (!isWanted(item, { tag, withoutTag })) continue;
+		console.log(nextLine(item));
+		listed++;
 	}
-	if (!ids.length) console.log(`Nothing in ${column}.`);
+	const which = (tag ? ` tagged ${tag}` : '') + (withoutTag ? ` without the tag ${withoutTag}` : '');
+	if (!listed) console.log(`Nothing in ${column}${which}.`);
 }
 
 function move(id, column) {
@@ -252,6 +269,13 @@ function create(type, title, parent) {
 
 /** Uploads a file, attaches it to the card, and shows it in a comment, so a screenshot is part of the record. */
 async function attach(id, file, caption = '') {
+	// Node reads NODE_USE_ENV_PROXY only as it starts, so in a cloud session attach runs again with it set.
+	if (cloud.NODE_USE_ENV_PROXY && !proxied) {
+		const script = fileURLToPath(import.meta.url);
+		const again = ['--disable-warning=UNDICI-EHPA', script, 'attach', ...process.argv.slice(3)];
+		process.exitCode = spawnSync(process.execPath, again, { stdio: 'inherit' }).status ?? 1;
+		return;
+	}
 	const pat = process.env.AZURE_DEVOPS_EXT_PAT;
 	if (!pat)
 		throw new Error(
