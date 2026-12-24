@@ -4,13 +4,14 @@ How work moves from an idea to the wall. The backlog is the private Azure DevOps
 [FamilyHub](https://rossgraham.visualstudio.com/FamilyHub); the code is here. It's private because ideas can carry family
 details, and this repo is public, so issues aren't used.
 
-Most work is done by Claude Code sessions, with Ross deciding what matters and merging. Three skills cover the work, and
+Most work is done by Claude Code sessions, with Ross deciding what matters and merging. Four skills cover the work, and
 `scripts/board.mjs` is how they read and update the board.
 
 | Skill                | Picks up                                                                 | Leaves it in                                         |
 | -------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
 | `/refine-story [id]` | the top card in Idea, or the one given                                   | Refined, or still in Idea with what's left to answer |
 | `/pickup [id]`       | the top card in Refined, or the one given; or a card sent back to Active | In review                                            |
+| `/pickup-cloud`      | the top card in Refined tagged `cloud`, in a cloud session               | In review, or Idea with a question for Ross          |
 | `/review-story [id]` | the card Ross names, only when he asks for a review                      | In review (approved) or Active (changes requested)   |
 
 ## The board
@@ -33,12 +34,13 @@ Every move by Claude posts a comment on the card saying why. A move without its 
 | Move               | Who                                | Only when                                                           | Comment                                                     |
 | ------------------ | ---------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Idea → Refined     | Ross, or `/refine-story`           | It meets the Definition of Ready                                    | **Refined**: what was decided, and anything Ross was asked  |
-| Refined → Active   | `/pickup`                          | It's Refined                                                        | **Started**: the branch, and its dev server's address       |
-| Active → In review | `/pickup`                          | A PR is open with `AB#<id>`, CI is green and the evidence is posted | **Evidence** (below)                                        |
+| Refined → Active   | `/pickup`, or `/pickup-cloud`      | It's Refined                                                        | **Started**: the branch, and any dev server's address       |
+| Active → In review | `/pickup`, or `/pickup-cloud`      | A PR is open with `AB#<id>`, CI is green and the evidence is posted | **Evidence** (below)                                        |
 | In review → Active | `/review-story`                    | It requests changes                                                 | **Review** (below)                                          |
 | Merge              | Ross only                          | CI is green, and the review is green if Ross asked for one          | —                                                           |
 | In review → Done   | Ross, or `/pickup` after the merge | It's checked where it runs                                          | **Verified**: what was checked, where, and in which release |
-| Refined → Idea     | Ross, or `/pickup`                 | It turns out not to be ready                                        | What's missing                                              |
+| Refined → Idea     | Ross, or either pickup skill       | It turns out not to be ready                                        | What's missing                                              |
+| Active → Idea      | `/pickup-cloud`                    | It needs a decision from Ross once it's started                     | The question, the options, and the branch if there is one   |
 
 A card that turns out not to be needed goes to Removed, with a comment saying why.
 
@@ -84,6 +86,39 @@ No change is built blind. Ross sees and tries each card's work on the PC with th
 - `node scripts/card-dev.mjs --stop` stops a card's dev server, before its worktree is removed.
 
 The servers run on their own, so they outlive the session, and log to `app/data/dev-server.log`.
+
+Cards built in the cloud are the exception: they have no dev server, only screenshots with sample data.
+
+### In the cloud
+
+A card Ross tags `cloud` on the board can be built by a Claude Code cloud session, with his PC off, by running
+`/pickup-cloud` there. The tag is Ross's to add, to a card that can be built and checked without the PC, the Pi or real
+data.
+
+- `/pickup-cloud` takes only the top Refined card tagged `cloud`. `/pickup` leaves those cards alone unless it's given
+  the id.
+- It works as `/pickup` does, but with no dev server, and with GitHub's REST API (`gh api`) or the session's GitHub
+  tools, as `gh pr` doesn't work there.
+- If something is Ross's to decide, it asks on the card, moves it to Idea and stops. Once it's answered, the card goes
+  through `/refine-story` or straight back to Refined.
+- It never merges and never moves a card to Done. A cloud card sent back from review, or merged and waiting to be
+  checked, is carried on with `/pickup <id>` on the PC.
+
+**The board from there.** The cloud environment holds the Azure DevOps token as a network secret for
+`rossgraham.visualstudio.com`, which its proxy adds to each request, so the session never sees it. `board.mjs` uses the
+Azure CLI there as it does anywhere. Only when `CLAUDE_CODE_REMOTE` is `true`, it gives the CLI a placeholder token if
+there's none, and has `attach` go through the proxy. The environment's setup script has to install the Azure CLI and its
+`azure-devops` extension. To push, the Claude GitHub App has to be installed on this repo.
+
+**What the cloud can't check**, so the evidence says it wasn't:
+
+- the change on a dev server with the real sign-ins, calendars, Nest and data;
+- anything on the Pi: the kiosk, touch, sound, the real screen, or a release arriving;
+- the setup scripts in `ansible/`: their test can't install its packages there, so only CI runs it;
+- `infra/`: the network doesn't allow the download `az bicep build` needs, and CI doesn't build it either;
+- the backend as deployed, and Alexa, phones and anything else outside the repo;
+- `npm run test:screenshots` as it is. The same tests do run there in CI's image, as `/pickup-cloud` describes, and CI
+  runs them on the PR.
 
 ### Evidence
 
@@ -154,7 +189,8 @@ updated with `node scripts/card-dev.mjs --main`, and the card's is stopped befor
 
 ```
 node scripts/board.mjs show <id>                 the card: fields, links, comments
-node scripts/board.mjs next <column> [type]      cards in a column, top priority first
+node scripts/board.mjs next <column> [type] [--tag <tag>] [--without-tag <tag>]
+                                                 cards in a column, top priority first, with their tags
 node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done, if its board has it
 node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 node scripts/board.mjs set <id> <title|description|acceptance> < value.html
@@ -168,10 +204,11 @@ node scripts/board.mjs status <commit> <success|failure|pending> <description>
                                                  the story-review status on the commit that was reviewed
 ```
 
-It needs the Azure CLI with the `azure-devops` extension, signed in, and `gh`. `attach` also needs a personal access
-token in `AZURE_DEVOPS_EXT_PAT`, as only the attachments API takes a file and the Azure CLI can only send JSON. Make one
-in Azure DevOps under User settings → Personal access tokens, for the rossgraham organisation only, with **Work Items:
-Read & write** and nothing else, then set it for your Windows user:
+In a cloud session it needs no token; see [In the cloud](#in-the-cloud). Anywhere else, it needs the Azure CLI with the
+`azure-devops` extension, signed in, and `gh`. `attach` also needs a personal access token in `AZURE_DEVOPS_EXT_PAT`, as
+only the attachments API takes a file and the Azure CLI can only send JSON. Make one in Azure DevOps under User settings
+→ Personal access tokens, for the rossgraham organisation only, with **Work Items: Read & write** and nothing else, then
+set it for your Windows user:
 
 ```
 setx AZURE_DEVOPS_EXT_PAT <token>
