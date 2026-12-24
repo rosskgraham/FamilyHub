@@ -62,6 +62,54 @@ describe('createSync', () => {
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
+	it('with nothing to show, waits for a fetch someone else started, and gets its answer (AB#178)', async () => {
+		const { fetch, calls } = controlled<string>();
+		const sync = createSync({ name: 'Test', fetch, everyMs: 10 * MINUTE, clock });
+		// Such as Needs attention, or another sync's first read, starting the first fetch.
+		const first = sync.read();
+		await settle();
+		expect(fetch).toHaveBeenCalledTimes(1);
+
+		let second: unknown = 'not yet';
+		void sync.read().then((s) => (second = s));
+		await settle();
+		expect(second).toBe('not yet');
+
+		calls[0]!.resolve('first');
+		await first;
+		await settle();
+		expect(second).toEqual({ value: 'first', at: '2026-10-28T08:00:00.000Z', error: null, needsRoss: null });
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('with nothing to show, gets the error of a fetch someone else started, not just null (AB#178)', async () => {
+		const { fetch, calls } = controlled<string>();
+		const sync = createSync({ name: 'Test', fetch, everyMs: 10 * MINUTE, clock });
+		void sync.refresh().catch(() => {});
+		await settle();
+		const second = sync.read();
+		calls[0]!.reject(new Error('offline'));
+		const snapshot = await second;
+		expect(snapshot.value).toBeNull();
+		expect(snapshot.error).toEqual(new Error('offline'));
+	});
+
+	it('with something kept, answers at once while a fetch someone else started is under way', async () => {
+		const { fetch, calls } = controlled<string>();
+		const sync = createSync({ name: 'Test', fetch, everyMs: 10 * MINUTE, clock });
+		const first = sync.read();
+		await settle();
+		calls[0]!.resolve('first');
+		await first;
+
+		now += 10 * MINUTE;
+		void sync.refresh();
+		await settle();
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect((await sync.read()).value).toBe('first');
+		calls[1]!.resolve('second');
+	});
+
 	it('with fresh, answers from a fetch started after the call, not one already under way', async () => {
 		const { fetch, calls } = controlled<string>();
 		const sync = createSync({ name: 'Test', fetch, everyMs: 10 * MINUTE, clock });
