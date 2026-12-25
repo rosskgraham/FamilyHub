@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { version } from '$app/env';
+	import { versionLabel } from './version.ts';
+
 	// Who's signed in: the circle at the top with their initial, one colour for everyone for now (Ross, 2026-11-23).
 	// Tapping it opens a menu with Sign out (screen I); tapping it again, or anywhere else, closes it.
 	let {
@@ -28,6 +31,8 @@
 			<p class="unsent">{warning}</p>
 		{/if}
 		<button class="button primary wide" role="menuitem" onclick={onsignout}>Sign out</button>
+		<!-- The version this phone is running, built into the app (AB#155). -->
+		<p class="version">{versionLabel(version)}</p>
 	</div>
 {/if}
 
@@ -73,6 +78,10 @@
 		margin: 0;
 		font-size: 15px;
 		color: var(--dim);
+	}
+
+	.menu p.version {
+		font-size: 13px;
 	}
 
 	.menu p.unsent {

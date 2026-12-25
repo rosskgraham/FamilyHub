@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
+import { versionName } from './src/lib/version.ts';
 
 export default defineConfig({
 	plugins: [
@@ -14,9 +15,15 @@ export default defineConfig({
 			adapter: adapter({ fallback: 'index.html' }),
 			// Files from the root, not relative to the page, as index.html is served for every path, /auth/done included
 			// (AB#94).
-			paths: { relative: false }
+			paths: { relative: false },
+			// When it was built and the commit, which only the pipeline sets: the circle's menu shows it, and
+			// /_app/version.json has the same (AB#155).
+			version: { name: versionName(new Date(), process.env.FAMILYHUB_COMMIT) }
 		})
 	],
+	// Vite's CORS adds "Vary: Origin" to every file, which stops the service worker's copies of the scripts matching, so
+	// a previewed build wouldn't open with no signal, as the e2e tests check (AB#155).
+	preview: { cors: false },
 	test: {
 		include: ['src/**/*.test.ts']
 	}
