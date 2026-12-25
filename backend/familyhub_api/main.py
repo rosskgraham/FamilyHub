@@ -1,6 +1,7 @@
 """The FastAPI app. It runs as a plain FastAPI service locally and in the tests, and on Azure Functions Flex
 Consumption through function_app.py (ADR 0011)."""
 
+import asyncio
 import json
 import logging
 import os
@@ -69,6 +70,9 @@ logger = logging.getLogger(__name__)
 # the request had a cold start. That's how slice 1 measures how long Flex waits before scaling to zero.
 _STARTED_AT = datetime.now(UTC)
 _STARTED_MONOTONIC = time.monotonic()
+
+# The longest /health waits for the Hub's version. Cosmos DB's SDK can take over 90 seconds to give up.
+VERSION_READ_SECONDS = 3.0
 
 
 class Health(BaseModel):
@@ -264,15 +268,16 @@ def create_app(
     )
 
     @app.get("/health")
-    def health() -> Health:
+    async def health() -> Health:
         """Answers when the API is up, with the release the Hub last reported. Anyone can call it, and it says
         nothing about the Household."""
         hub = None
         if hub_versions is not None:
             try:
-                hub = hub_versions.last()
+                # Waited for on the event loop, so waiting takes none of the threads other requests need.
+                hub = await asyncio.wait_for(asyncio.wrap_future(hub_versions.last()), VERSION_READ_SECONDS)
             except Exception:
-                # The API is still up, whatever's wrong with the store.
+                # The API is still up, whatever's wrong with the store, or however long it takes.
                 logger.warning("Couldn't read the Hub's version.", exc_info=True)
         return Health(
             status="ok",

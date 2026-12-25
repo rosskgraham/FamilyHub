@@ -1,5 +1,8 @@
 """The release the Hub reports (#188), through the API, with the lists' stand-in for Cosmos DB."""
 
+import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -8,7 +11,9 @@ from fastapi.testclient import TestClient
 from test_lists import START, Clock, FakeStore
 from test_sign_in import MEMBER_OID, SETTINGS, TENANT_KEY, FakeAccounts, hub_token, token
 
+from familyhub_api import main
 from familyhub_api.auth import TokenChecker
+from familyhub_api.hub_version import REMEMBERED_FOR
 from familyhub_api.main import create_app
 
 
@@ -82,9 +87,10 @@ def test_a_value_that_isn_t_a_release_is_refused(client: TestClient, store: Fake
 
 
 def test_health_is_still_ok_when_the_store_can_t_be_read(
-    client: TestClient, store: FakeStore, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, store: FakeStore, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     report(client, bearer=hub_token())
+    clock.now += REMEMBERED_FOR
 
     def fail(_doc_id: str) -> None:
         raise ConnectionError("No Cosmos DB")
@@ -101,3 +107,74 @@ def test_two_reports_at_once_ask_the_hub_to_try_again(client: TestClient, store:
     store.hub.always_clash = True
 
     assert report(client, bearer=hub_token()) == 503
+
+
+class HangingStore(FakeStore):
+    """A store that never connects until it's let go, and counts the tries."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tries = 0
+        self.let_go = threading.Event()
+
+    def partition(self, list_id: str) -> Any:
+        self.tries += 1
+        self.let_go.wait(30)
+        return super().partition(list_id)
+
+
+@pytest.fixture
+def hanging(monkeypatch: pytest.MonkeyPatch) -> Iterator[HangingStore]:
+    monkeypatch.setattr(main, "VERSION_READ_SECONDS", 0.1)
+    store = HangingStore()
+    yield store
+    store.let_go.set()
+
+
+def test_health_answers_without_the_version_when_the_store_hangs(hanging: HangingStore, clock: Clock) -> None:
+    response = client_for(hanging, clock).get("/health")
+
+    assert not hanging.let_go.is_set()
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert response.json()["hub"] is None
+
+
+def test_a_hanging_store_holds_up_one_thread_however_often_health_is_asked(
+    hanging: HangingStore, clock: Clock
+) -> None:
+    # In a with, so every request shares one event loop and its threads, as when deployed.
+    with client_for(hanging, clock) as client, ThreadPoolExecutor(60) as callers:
+        answers = list(callers.map(lambda _: client.get("/health"), range(120)))
+        # Other requests, which do need a thread, still answer.
+        me = client.get("/me", headers={"Authorization": f"Bearer {hub_token()}"})
+
+    assert {answer.status_code for answer in answers} == {200}
+    assert me.status_code == 200
+    assert hanging.tries == 1
+
+
+def test_the_version_is_read_once_a_minute_at_most(
+    store: FakeStore, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report(client_for(store, clock), bearer=hub_token())
+    reads: list[str] = []
+    read = store.hub.read
+    monkeypatch.setattr(store.hub, "read", lambda doc_id: reads.append(doc_id) or read(doc_id))
+    client = client_for(store, clock)
+
+    versions = [client.get("/health").json()["hub"]["version"] for _ in range(3)]
+    assert versions == ["2026.11.20.73"] * 3
+    assert len(reads) == 1
+
+    clock.now += REMEMBERED_FOR
+    client.get("/health")
+    assert len(reads) == 2
+
+
+def test_a_new_report_shows_at_once(client: TestClient) -> None:
+    assert client.get("/health").json()["hub"] is None
+
+    report(client, bearer=hub_token())
+
+    assert client.get("/health").json()["hub"]["version"] == "2026.11.20.73"
