@@ -69,6 +69,7 @@
 								{owner.name} · {sentWhen(idea.at, now)}
 								{#if idea.kind === 'bug' && idea.part}<span class="chip broken">Broken · {idea.part}</span>{/if}
 								{#if idea.cardId === null}<span class="chip waiting">Not sent yet</span>{/if}
+								{#if idea.cardId !== null}<span class="card-no">#{idea.cardId}</span>{/if}
 							</span>
 						</div>
 						<div class="where">
@@ -237,6 +238,9 @@
 		padding: 2px 12px;
 		font-size: 20px;
 		font-weight: 700;
+	}
+	.card-no {
+		font-variant-numeric: tabular-nums;
 	}
 	.chip.waiting {
 		border: 2px dashed var(--line);

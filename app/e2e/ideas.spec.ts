@@ -84,6 +84,20 @@ test('the list shows every idea, the most wanted first, with who sent it, when, 
 	await expect(ideas(page).nth(6)).toContainText('Nearly there');
 });
 
+test('an idea on the board shows its card number last on the line under it; one not sent yet shows none', async ({
+	page
+}) => {
+	await page.goto('/ideas');
+	const planned = ideas(page).nth(0);
+	await expect(planned.locator('.meta')).toHaveText(/^Sam · Today\s*#\d+$/);
+	await expect(planned.locator('.card-no')).toHaveText(/^#\d+$/);
+	const waiting = idea(page, 'A page with all our pets and when to feed them');
+	await expect(waiting).toContainText('Not sent yet');
+	await expect(waiting.locator('.card-no')).toHaveCount(0);
+	// A faded "Not this time" keeps its number.
+	await expect(ideas(page).nth(5).locator('.card-no')).toHaveText(/^#\d+$/);
+});
+
 test('ideas in Idea or Refined have Me too · N and who backed them; later ones keep both, with no button', async ({
 	page
 }) => {
@@ -236,7 +250,13 @@ test.describe('on a Hub of its own', () => {
 	test.use({ baseURL: HEATING_URL });
 
 	test('sending one closes the form, and it’s on the list straight away', async ({ page }) => {
-		await openForm(page, "I've got an idea");
+		// An idea that was waiting (the backend was out of reach) has no number until it's sent.
+		await page.goto('/ideas?theme=day', { waitUntil: 'networkidle' });
+		const waiting = idea(page, 'A page with all our pets and when to feed them');
+		await expect(waiting).toContainText('Not sent yet');
+		await expect(waiting.locator('.card-no')).toHaveCount(0);
+		await page.getByRole('button', { name: /^I've got an idea/ }).click();
+		await expect(form(page)).toBeVisible();
 		await who(page, 'Ross').click();
 		await type(page, 'a quiz night');
 		await send(page).click();
@@ -246,6 +266,10 @@ test.describe('on a Hub of its own', () => {
 		await expect(sent).toContainText('Ross · Just now');
 		await expect(sent).toContainText("Dad's thinking about it");
 		await expect(sent).not.toContainText('Not sent yet');
+		await expect(sent.locator('.card-no')).toHaveText(/^#\d+$/);
+		// The backend is reachable now, so sending also sent the one that was waiting, and it shows its number.
+		await expect(waiting).not.toContainText('Not sent yet');
+		await expect(waiting.locator('.card-no')).toHaveText(/^#\d+$/);
 		await expect(sent.getByRole('button', { name: /^Me too/ })).toHaveText('Me too');
 		await expect(sent.getByRole('button', { name: 'Me too', exact: true })).toBeVisible();
 	});
