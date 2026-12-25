@@ -27,7 +27,7 @@ variables' values. If the board refuses a request, say what it answered and stop
   Ross's permission to push that branch, whatever branch the session was given. There's no need for a worktree.
 - Check it can be pushed, before the card moves: `git push --dry-run origin HEAD`. If GitHub refuses it, tell Ross what
   it said and stop, leaving the card in Refined.
-- `node scripts/board.mjs move <id> Active`, then post a **Started** comment (the branch, that it's a cloud session with
+- `node scripts/board.mjs move <id> Develop`, then post a **Started** comment (the branch, that it's a cloud session with
   no dev server, and the plan in a few lines) with `node scripts/board.mjs comment <id>` reading HTML from stdin.
 
 ## 3. Build
@@ -43,7 +43,7 @@ variables' values. If the board refuses a request, say what it answered and stop
 - Never start a dev server with `card-dev.mjs`: it needs the PC's settings and data.
 - Update the root README if what the Hub does changes, the glossary for new terms, and an ADR if the card says one is
   needed.
-- Anything out of scope: create a new card in Idea with `node scripts/board.mjs create`, rather than doing it.
+- Anything out of scope: create a new card in New with `node scripts/board.mjs create`, rather than doing it.
 
 ### Screenshots
 
@@ -100,7 +100,7 @@ happen.
 
 ## 6. Hand over
 
-- `node scripts/board.mjs move <id> "In review"`.
+- `node scripts/board.mjs move <id> Test`, as Ross reviews it there until the squad has a tester (AB#185).
 - Tell Ross the PR is ready and what's left for him to check, then stop. Don't pick up another card.
 
 ## When a decision is Ross's
@@ -109,6 +109,6 @@ Anything the card doesn't settle that's Ross's to decide, such as scope, behavio
 guess, and nobody may be there to answer. At any step:
 
 1. If there's work worth keeping, commit it and push the branch. Don't open a PR.
-2. Post the question on the card with `node scripts/board.mjs comment <id>`: what has to be decided, the options with
+2. Post the question on the card, headed **Question**, with `node scripts/board.mjs comment <id>`: what has to be decided, the options with
    your recommendation, and the branch if there is one.
-3. `node scripts/board.mjs move <id> Idea`, tell Ross, and stop. Don't pick up another card.
+3. `node scripts/board.mjs move <id> New`, tell Ross, and stop. Don't pick up another card.

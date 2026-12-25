@@ -4,15 +4,16 @@
 //   node scripts/board.mjs show <id>                 the card: fields, links, comments
 //   node scripts/board.mjs next <column> [type] [--tag <tag>] [--without-tag <tag>]
 //                                                    cards in a column, top priority first, with their tags
-//   node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done, if its board has it
+//   node scripts/board.mjs move <id> <column>        to New, Refined, Develop, Develop Done, Test, Test Pass or Done, if its board has it
 //   node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 //   node scripts/board.mjs set <id> <title|description|acceptance> < value.html
 //                                                    replaces a field with HTML (or text) from stdin
 //   node scripts/board.mjs create <type> <title> [parent id] < description.html
-//                                                    a new card in Idea, as a child of the parent
+//                                                    a new card in New, as a child of the parent
 //   node scripts/board.mjs attach <id> <file> [caption]
 //                                                    attaches a screenshot to the card and shows it in a comment
 //   node scripts/board.mjs columns [board]           each board's columns and their rules
+//   node scripts/board.mjs columns --plan|--apply    what would make the live boards match LAYOUT in board-lib.mjs, or do it
 //   node scripts/board.mjs status <commit> <success|failure|pending> <description>
 //                                                    the story-review status on the commit that was reviewed
 //
@@ -27,7 +28,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOARD, COLUMNS, cloudEnv, isWanted, move as moveCard, nextLine, nextOptions } from './board-lib.mjs';
+import {
+	BOARD,
+	COLUMNS,
+	LAYOUT,
+	cloudEnv,
+	isWanted,
+	move as moveCard,
+	nextLine,
+	nextOptions,
+	planColumns
+} from './board-lib.mjs';
 
 const ORG = 'https://rossgraham.visualstudio.com';
 const PROJECT = 'FamilyHub';
@@ -345,12 +356,26 @@ const boardColumns = (board) =>
 	invoke({ area: 'work', resource: 'columns', route: { project: PROJECT, team: TEAM, board } }).value;
 
 function columns(only) {
+	if (only === '--plan' || only === '--apply') return layColumns(only === '--apply');
 	for (const board of [...new Set(Object.values(BOARD))].filter((b) => !only || b === only)) {
 		const cols = boardColumns(board);
 		console.log(`## ${board}`);
 		for (const c of cols)
 			console.log(`- ${c.name}${c.itemLimit ? ` (limit ${c.itemLimit})` : ''}: ${c.description || '-'}`);
 		console.log('');
+	}
+}
+
+/** Shows what would make the live boards' columns match LAYOUT, for every board before changing any, and does it. */
+function layColumns(apply) {
+	const plans = Object.keys(LAYOUT).map((board) => ({ board, ...planColumns(board, boardColumns(board)) }));
+	for (const { board, changes } of plans) console.log(`${board}: ${changes.join('; ') || 'nothing to change'}`);
+	if (!apply) return console.log('Nothing changed. Use --apply to change them.');
+	for (const { board, changes, columns } of plans) {
+		if (!changes.length) continue;
+		const route = { project: PROJECT, team: TEAM, board };
+		invoke({ area: 'work', resource: 'columns', route, method: 'PUT', body: columns });
+		console.log(`Changed the ${board} board.`);
 	}
 }
 

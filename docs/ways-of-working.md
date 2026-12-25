@@ -7,40 +7,63 @@ details, and this repo is public, so issues aren't used.
 Most work is done by Claude Code sessions, with Ross deciding what matters and merging. Four skills cover the work, and
 `scripts/board.mjs` is how they read and update the board.
 
-| Skill                | Picks up                                                                 | Leaves it in                                         |
-| -------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
-| `/refine-story [id]` | the top card in Idea, or the one given                                   | Refined, or still in Idea with what's left to answer |
-| `/pickup [id]`       | the top card in Refined, or the one given; or a card sent back to Active | In review                                            |
-| `/pickup-cloud`      | the top card in Refined tagged `cloud`, in a cloud session               | In review, or Idea with a question for Ross          |
-| `/review-story [id]` | the card Ross names, only when he asks for a review                      | In review (approved) or Active (changes requested)   |
+| Skill                | Picks up                                                                  | Leaves it in                                        |
+| -------------------- | ------------------------------------------------------------------------- | --------------------------------------------------- |
+| `/refine-story [id]` | the top card in New, or the one given                                     | Refined, or still in New with what's left to answer |
+| `/pickup [id]`       | the top card in Refined, or the one given; or a card sent back to Develop | Test                                                |
+| `/pickup-cloud`      | the top card in Refined tagged `cloud`, in a cloud session                | Test, or New with a question for Ross               |
+| `/review-story [id]` | the card Ross names, only when he asks for a review                       | Test (approved) or Develop (changes requested)      |
 
 ## The board
 
 Epics hold Features, Features hold User Stories, and Bugs sit beside stories. Each column's description on the board
 repeats its rule from here.
 
-| Column    | State    | Means                                                                                       |
-| --------- | -------- | ------------------------------------------------------------------------------------------- |
-| Idea      | New      | Written down, nothing more                                                                  |
-| Refined   | New      | Fully kitted and ready to implement: meets the Definition of Ready                          |
-| Active    | Active   | Being built, on a branch                                                                    |
-| In review | Resolved | A PR is open, waiting for or past review; or merged and waiting to be checked where it runs |
-| Done      | Closed   | Merged and checked                                                                          |
+| Column       | State    | Means                                                                                                       |
+| ------------ | -------- | ----------------------------------------------------------------------------------------------------------- |
+| New          | New      | Written down, nothing more; or a question on it for Ross                                                    |
+| Refined      | New      | Fully kitted and ready to implement: meets the Definition of Ready                                          |
+| Develop      | Active   | Being built, on a branch                                                                                    |
+| Develop Done | Active   | Built, and waiting for the tester: a PR is open and CI is green                                             |
+| Test         | Resolved | Being checked against its acceptance criteria: by the tester, or by Ross for a card built without the squad |
+| Test Pass    | Resolved | Passed, and waiting for Ross to merge it, check it where it runs and sign it off                            |
+| Done         | Closed   | Merged and checked                                                                                          |
 
 ## How a card moves
 
 Every move by Claude posts a comment on the card saying why. A move without its comment didn't happen properly.
 
-| Move               | Who                                | Only when                                                           | Comment                                                     |
-| ------------------ | ---------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Idea → Refined     | Ross, or `/refine-story`           | It meets the Definition of Ready                                    | **Refined**: what was decided, and anything Ross was asked  |
-| Refined → Active   | `/pickup`, or `/pickup-cloud`      | It's Refined                                                        | **Started**: the branch, and any dev server's address       |
-| Active → In review | `/pickup`, or `/pickup-cloud`      | A PR is open with `AB#<id>`, CI is green and the evidence is posted | **Evidence** (below)                                        |
-| In review → Active | `/review-story`                    | It requests changes                                                 | **Review** (below)                                          |
-| Merge              | Ross only                          | CI is green, and the review is green if Ross asked for one          | —                                                           |
-| In review → Done   | Ross, or `/pickup` after the merge | It's checked where it runs                                          | **Verified**: what was checked, where, and in which release |
-| Refined → Idea     | Ross, or either pickup skill       | It turns out not to be ready                                        | What's missing                                              |
-| Active → Idea      | `/pickup-cloud`                    | It needs a decision from Ross once it's started                     | The question, the options, and the branch if there is one   |
+| Move                     | Who                                | Only when                                                           | Comment                                                     |
+| ------------------------ | ---------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| New → Refined            | Ross, or `/refine-story`           | It meets the Definition of Ready                                    | **Refined**: what was decided, and anything Ross was asked  |
+| Refined → Develop        | `/pickup`, or `/pickup-cloud`      | It's Refined                                                        | **Started**: the branch, and any dev server's address       |
+| Develop → Test           | `/pickup`, or `/pickup-cloud`      | A PR is open with `AB#<id>`, CI is green and the evidence is posted | **Evidence** (below)                                        |
+| Test → Develop           | Ross, or `/review-story`           | It needs changes                                                    | **Review** (below)                                          |
+| Merge                    | Ross only                          | CI is green, and the review is green if Ross asked for one          | —                                                           |
+| Test or Test Pass → Done | Ross, or `/pickup` after the merge | It's checked where it runs                                          | **Verified**: what was checked, where, and in which release |
+| Refined → New            | Ross, or either pickup skill       | It turns out not to be ready                                        | What's missing                                              |
+| Develop → New            | `/pickup-cloud`                    | It needs a decision from Ross once it's started                     | **Question**: the options, a recommendation, and any branch |
+
+The columns are the squad's as well: a small set of agents, being added under AB#181, that take a card tagged `cloud`
+from Refined to Test Pass. Until they're there, nothing uses Develop Done or Test Pass, and cards go from Develop to Test.
+
+### What agents leave on a card
+
+The card is all that passes from one agent to the next, so each one's comment starts with its heading, in bold, and says
+only what the next one needs:
+
+| Heading      | From      | Holds                                                                                                |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------- |
+| **Design**   | Architect | The options, the choice and why, and what to build                                                   |
+| **Built**    | Coder     | The PR and commit, the plan in a few lines, and what wasn't checked                                  |
+| **Tested**   | Tester    | Pass or fail; a result and proof for each criterion; what to fix; what Ross has to check once merged |
+| **Question** | Any       | What Ross has to decide, the options and a recommendation, and the branch if there is one            |
+
+### Signing off
+
+A card in Test Pass is Ross's. He merges it, checks it where it runs, and signs it off by dragging it to Done, or back to
+Develop with a comment saying what to fix. Once the squad has its delivery manager (AB#186), a comment does it too: `OK`,
+or `Fix: <what's wrong>`.
 
 A card that turns out not to be needed goes to Removed, with a comment saying why.
 
@@ -58,7 +81,7 @@ Where a picture shows the problem better than words, it goes on the card with `b
 
 ### Definition of Ready
 
-Refining is the work of moving a card from Idea to Refined. There's no column for it: a card stays in Idea until it's
+Refining is the work of moving a card from New to Refined. There's no column for it: a card stays in New until it's
 fully kitted, and anything left to answer goes in a comment on it. Refined means this is all true:
 
 - The problem, and who it's for, are written down.
@@ -99,7 +122,7 @@ data.
   the id.
 - It works as `/pickup` does, but with no dev server, and with GitHub's REST API (`gh api`) or the session's GitHub
   tools, as `gh pr` doesn't work there.
-- If something is Ross's to decide, it asks on the card, moves it to Idea and stops. Once it's answered, the card goes
+- If something is Ross's to decide, it asks on the card, moves it to New and stops. Once it's answered, the card goes
   through `/refine-story` or straight back to Refined.
 - It never merges and never moves a card to Done. A cloud card sent back from review, or merged and waiting to be
   checked, is carried on with `/pickup <id>` on the PC.
@@ -169,8 +192,8 @@ Ross can also run `/review-story <id>` in a new terminal. Never in the session t
 
 ### After the merge
 
-The card stays In review until it's checked where it runs: on the Pi for the Hub, which installs each release itself,
-or on the backend after its deploy. Changes under `ansible/` reach the Pi only when the playbook is run; see
+The card stays in Test or Test Pass until it's checked where it runs: on the Pi for the Hub, which installs each release
+itself, or on the backend after its deploy. Changes under `ansible/` reach the Pi only when the playbook is run; see
 [Pi setup](runbooks/pi-setup.md). The **Verified** comment says what was checked and on which release, and the card
 moves to Done. Something that only runs in CI or on a PC is Done at merge, saying so. Either way, Ross's dev server is
 updated with `node scripts/card-dev.mjs --main`, and the card's is stopped before its worktree is removed.
@@ -191,18 +214,23 @@ updated with `node scripts/card-dev.mjs --main`, and the card's is stopped befor
 node scripts/board.mjs show <id>                 the card: fields, links, comments
 node scripts/board.mjs next <column> [type] [--tag <tag>] [--without-tag <tag>]
                                                  cards in a column, top priority first, with their tags
-node scripts/board.mjs move <id> <column>        to Idea, Refined, Active, In review or Done, if its board has it
+node scripts/board.mjs move <id> <column>        to New, Refined, Develop, Develop Done, Test, Test Pass or Done, if its board has it
 node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 node scripts/board.mjs set <id> <title|description|acceptance> < value.html
                                                  replaces a field with HTML (or text) from stdin
 node scripts/board.mjs create <type> <title> [parent id] < description.html
-                                                 a new card in Idea, as a child of the parent
+                                                 a new card in New, as a child of the parent
 node scripts/board.mjs attach <id> <file> [caption]
                                                  attaches a screenshot to the card and shows it in a comment
 node scripts/board.mjs columns [board]           each board's columns and their rules
+node scripts/board.mjs columns --plan|--apply    what would make the live boards match LAYOUT in board-lib.mjs, or do it
 node scripts/board.mjs status <commit> <success|failure|pending> <description>
                                                  the story-review status on the commit that was reviewed
 ```
+
+To change the columns, change `LAYOUT` and `COLUMNS` in `scripts/board-lib.mjs` in a PR, and run `columns --apply` once
+it's merged. The backend turns the names into the ones the Hub's Ideas tab knows (`COLUMN_FOR_THE_HUB` in
+`backend/familyhub_api/ideas.py`), so a new or renamed column needs adding there, and deploying, first.
 
 In a cloud session it needs no token; see [In the cloud](#in-the-cloud). Anywhere else, it needs the Azure CLI with the
 `azure-devops` extension, signed in, and `gh`. `attach` also needs a personal access token in `AZURE_DEVOPS_EXT_PAT`, as
