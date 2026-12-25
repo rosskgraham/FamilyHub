@@ -1,6 +1,7 @@
 """The FastAPI app. It runs as a plain FastAPI service locally and in the tests, and on Azure Functions Flex
 Consumption through function_app.py (ADR 0011)."""
 
+import asyncio
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ from familyhub_api.auth import (
     bearer_token,
 )
 from familyhub_api.cosmos_lists import CosmosLists
+from familyhub_api.hub_version import HubVersion, HubVersions, ReportedVersion
 from familyhub_api.ideas import (
     Board,
     BoardUnavailable,
@@ -69,11 +71,16 @@ logger = logging.getLogger(__name__)
 _STARTED_AT = datetime.now(UTC)
 _STARTED_MONOTONIC = time.monotonic()
 
+# The longest /health waits for the Hub's version. Cosmos DB's SDK can take over 90 seconds to give up.
+VERSION_READ_SECONDS = 3.0
+
 
 class Health(BaseModel):
     status: str
     started_at: datetime
     uptime_seconds: float
+    # The release the Hub last said it runs (#188). None if it never has, or that can't be read right now.
+    hub: HubVersion | None
 
 
 class Me(BaseModel):
@@ -203,6 +210,7 @@ def create_app(
     lists = Lists(store, clock) if store is not None else None
     meals = Meals(store, clock) if store is not None else None
     todos = Todos(store, clock) if store is not None else None
+    hub_versions = HubVersions(store, clock) if store is not None else None
     ideas = Ideas(board) if board is not None else None
     photos = Photos(store, photo_blobs, clock) if store is not None and photo_blobs is not None else None
 
@@ -239,6 +247,13 @@ def create_app(
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Ideas aren't set up yet.")
         return ideas
 
+    def the_hubs_version(caller: Annotated[Caller, Depends(signed_in)]) -> HubVersions:
+        if caller.kind != "hub":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the Hub can report its version.")
+        if hub_versions is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The lists aren't set up yet.")
+        return hub_versions
+
     app = FastAPI(title="FamilyHub API", docs_url=None, redoc_url=None, openapi_url=None)
     # CORS for running the API on a PC (ALLOWED_ORIGINS). In Azure the Functions host answers the browser's
     # preflight itself, so CORS there is the function app's own setting, in infra/backend.bicep (AB#56); this
@@ -253,13 +268,32 @@ def create_app(
     )
 
     @app.get("/health")
-    def health() -> Health:
-        """Answers when the API is up. Anyone can call it, and it says nothing about the Household."""
+    async def health() -> Health:
+        """Answers when the API is up, with the release the Hub last reported. Anyone can call it, and it says
+        nothing about the Household."""
+        hub = None
+        if hub_versions is not None:
+            try:
+                # Waited for on the event loop, so waiting takes none of the threads other requests need.
+                hub = await asyncio.wait_for(asyncio.wrap_future(hub_versions.last()), VERSION_READ_SECONDS)
+            except Exception:
+                # The API is still up, whatever's wrong with the store, or however long it takes.
+                logger.warning("Couldn't read the Hub's version.", exc_info=True)
         return Health(
             status="ok",
             started_at=_STARTED_AT,
             uptime_seconds=round(time.monotonic() - _STARTED_MONOTONIC, 1),
+            hub=hub,
         )
+
+    @app.put("/hub/version", status_code=status.HTTP_204_NO_CONTENT)
+    def report_version(
+        body: ReportedVersion, versions: Annotated[HubVersions, Depends(the_hubs_version)]
+    ) -> Response:
+        """Keeps the release the Hub is running, for /health. Hub only."""
+        with _unavailable_if_cosmos_fails():
+            versions.report(body.version)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @app.get("/auth/sign-in")
     def sign_in(
