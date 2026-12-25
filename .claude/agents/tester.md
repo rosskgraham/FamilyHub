@@ -24,7 +24,8 @@ gh api repos/rosskgraham/FamilyHub/pulls/<pr> --jq '.head.sha, .state, .mergeabl
 gh api "repos/rosskgraham/FamilyHub/commits/<sha>/check-runs?per_page=100" --jq '.check_runs[] | "\(.name): \(.conclusion // .status)"'
 ```
 
-If the PR isn't open or CI isn't green, that's a fail (step 4). Otherwise `node scripts/board.mjs move <id> Test`.
+`node scripts/board.mjs move <id> Test`. If the PR isn't open or a CI job has failed, that's a fail (step 4). If CI is still
+running, test meanwhile, and look again about every 30 seconds until it's finished, before you post the result.
 
 ## 2. Work in a throwaway copy
 
