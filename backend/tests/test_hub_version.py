@@ -110,16 +110,18 @@ def test_two_reports_at_once_ask_the_hub_to_try_again(client: TestClient, store:
 
 
 class HangingStore(FakeStore):
-    """A store that never connects until it's let go, and counts the tries."""
+    """A store that doesn't connect until it's let go or 5 seconds pass, and counts the tries."""
 
     def __init__(self) -> None:
         super().__init__()
         self.tries = 0
         self.let_go = threading.Event()
+        self.gave_up = False
 
     def partition(self, list_id: str) -> Any:
         self.tries += 1
-        self.let_go.wait(30)
+        if not self.let_go.wait(5):
+            self.gave_up = True
         return super().partition(list_id)
 
 
@@ -134,10 +136,18 @@ def hanging(monkeypatch: pytest.MonkeyPatch) -> Iterator[HangingStore]:
 def test_health_answers_without_the_version_when_the_store_hangs(hanging: HangingStore, clock: Clock) -> None:
     response = client_for(hanging, clock).get("/health")
 
-    assert not hanging.let_go.is_set()
+    # The store was still hanging, so /health stopped waiting at its own limit.
+    assert hanging.tries == 1
+    assert not hanging.gave_up
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["hub"] is None
+
+
+def test_health_s_limit_is_well_under_the_deploy_check_s() -> None:
+    # The deploy's check waits 30 seconds for /health (infra/azure-pipelines.yml).
+    # The fixture above shortens the limit, so only this test sees its real value.
+    assert 0 < main.VERSION_READ_SECONDS <= 10
 
 
 def test_a_hanging_store_holds_up_one_thread_however_often_health_is_asked(
