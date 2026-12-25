@@ -45,9 +45,16 @@ Every move by Claude posts a comment on the card saying why. A move without its 
 | Develop → New            | `/pickup-cloud`                    | It needs a decision from Ross once it's started                     | **Question**: the options, a recommendation, and any branch |
 
 The columns are the squad's as well: a small set of agents, being added under AB#181, that take a card tagged `cloud`
-from Refined to Test Pass. The first is the coder, [`.claude/agents/coder.md`](../.claude/agents/coder.md): it takes a card
-from Develop to Develop Done, or to New with a **Question**. Cards built without the squad skip Develop Done and go from
-Develop to Test.
+from Refined to Test Pass. Cards built without the squad skip Develop Done and go from Develop to Test. So far there are:
+
+- the coder, [`.claude/agents/coder.md`](../.claude/agents/coder.md): Develop → Develop Done;
+- the tester, [`.claude/agents/tester.md`](../.claude/agents/tester.md): Develop Done → Test, then Test Pass, or back to
+  Develop the first time it fails.
+
+A second fail, or a decision that's Ross's, goes to New with a **Question**.
+
+No card goes to Done without evidence of a test pass on it: a **Tested: pass** newer than its last change, or **Evidence**
+that covers every criterion. If it has neither, it's tested first.
 
 ### What agents leave on a card
 
