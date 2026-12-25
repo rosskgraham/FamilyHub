@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cloudEnv, hasTag, isWanted, move, nextLine, nextOptions } from './board-lib.mjs';
+import { cloudEnv, hasTag, isWanted, LAYOUT, move, nextLine, nextOptions, planColumns } from './board-lib.mjs';
 
 // The boards' columns, as `board.mjs columns` reads them back from Azure DevOps.
 const BOARDS = {
-	Stories: ['Idea', 'Refined', 'Active', 'In review', 'Done'],
-	Features: ['Idea', 'Refined', 'Active', 'Done'],
-	Epics: ['Idea', 'Active', 'Done']
+	Stories: ['New', 'Refined', 'Develop', 'Develop Done', 'Test', 'Test Pass', 'Done'],
+	Features: ['New', 'Refined', 'Develop', 'Done'],
+	Epics: ['New', 'Develop', 'Done']
 };
 
 /** A fake board: a card of the given type, and a record of what was updated. Nothing reaches Azure DevOps. */
@@ -37,7 +37,7 @@ describe('move', () => {
 	test("refuses to put an Epic in Refined, naming the Epics board's columns, and changes nothing", () => {
 		const board = fakeBoard('Epic');
 		assert.throws(() => move(7, 'Refined', board.deps), {
-			message: '#7 is an Epic, and the Epics board has no Refined column. Its columns are: Idea, Active, Done.'
+			message: '#7 is an Epic, and the Epics board has no Refined column. Its columns are: New, Develop, Done.'
 		});
 		assert.deepEqual(board.asked, ['Epics']);
 		assert.deepEqual(board.updates, []);
@@ -45,17 +45,25 @@ describe('move', () => {
 
 	test('refuses to put a Feature in review the same way', () => {
 		const board = fakeBoard('Feature');
-		assert.throws(() => move(8, 'In review', board.deps), {
+		assert.throws(() => move(8, 'Test', board.deps), {
 			message:
-				'#8 is a Feature, and the Features board has no In review column. Its columns are: Idea, Refined, Active, Done.'
+				'#8 is a Feature, and the Features board has no Test column. Its columns are: New, Refined, Develop, Done.'
 		});
 		assert.deepEqual(board.updates, []);
 	});
 
 	for (const type of ['User Story', 'Bug'])
-		test(`moves a ${type} to all five columns, with each column's state`, () => {
+		test(`moves a ${type} to all seven columns, with each column's state`, () => {
 			const board = fakeBoard(type);
-			const states = { Idea: 'New', Refined: 'New', Active: 'Active', 'In review': 'Resolved', Done: 'Closed' };
+			const states = {
+				New: 'New',
+				Refined: 'New',
+				Develop: 'Active',
+				'Develop Done': 'Active',
+				Test: 'Resolved',
+				'Test Pass': 'Resolved',
+				Done: 'Closed'
+			};
 			for (const [column, state] of Object.entries(states)) {
 				const item = move(40, column, board.deps);
 				assert.equal(item.fields['System.BoardColumn'], column);
@@ -66,7 +74,7 @@ describe('move', () => {
 
 	test('moves an Epic and a Feature to the columns their boards have', () => {
 		for (const [type, column, state] of [
-			['Epic', 'Active', 'Active'],
+			['Epic', 'Develop', 'Active'],
 			['Epic', 'Done', 'Closed'],
 			['Feature', 'Refined', 'New']
 		]) {
@@ -80,14 +88,77 @@ describe('move', () => {
 		const board = fakeBoard('User Story');
 		board.deps.type = () => assert.fail('read the card');
 		assert.throws(() => move(40, 'Doing', board.deps), {
-			message: 'Column must be one of: Idea, Refined, Active, In review, Done'
+			message: 'Column must be one of: New, Refined, Develop, Develop Done, Test, Test Pass, Done'
 		});
 	});
 
 	test('refuses a card type that has no board', () => {
 		const board = fakeBoard('Task');
-		assert.throws(() => move(9, 'Active', board.deps), { message: '#9 is a Task, which has no board.' });
+		assert.throws(() => move(9, 'Develop', board.deps), { message: '#9 is a Task, which has no board.' });
 		assert.deepEqual(board.updates, []);
+	});
+});
+
+describe('planColumns', () => {
+	// The live boards on 25 Dec 2026, before the squad's columns.
+	const column = (id, name, state, columnType = 'inProgress') => ({
+		id,
+		name,
+		columnType,
+		itemLimit: 0,
+		description: 'old',
+		stateMappings: { 'User Story': state, Bug: state }
+	});
+	const before = () => [
+		column('a', 'Idea', 'New', 'incoming'),
+		column('b', 'Refined', 'New'),
+		column('c', 'Active', 'Active'),
+		column('d', 'In review', 'Resolved'),
+		column('e', 'Done', 'Closed', 'outgoing')
+	];
+
+	test('renames and adds columns, keeping each id, state and place, so no card moves', () => {
+		const { columns, changes } = planColumns('Stories', before());
+		assert.deepEqual(
+			columns.map((c) => [c.id, c.name, c.stateMappings.Bug, c.columnType]),
+			[
+				['a', 'New', 'New', 'incoming'],
+				['b', 'Refined', 'New', 'inProgress'],
+				['c', 'Develop', 'Active', 'inProgress'],
+				[undefined, 'Develop Done', 'Active', 'inProgress'],
+				['d', 'Test', 'Resolved', 'inProgress'],
+				[undefined, 'Test Pass', 'Resolved', 'inProgress'],
+				['e', 'Done', 'Closed', 'outgoing']
+			]
+		);
+		for (const change of [
+			'rename Idea to New',
+			'rename Active to Develop',
+			'rename In review to Test',
+			'add Test Pass'
+		])
+			assert.ok(changes.includes(change), change);
+	});
+
+	test('keeps the rule of a column it has none for, and changes nothing the second time', () => {
+		const { columns } = planColumns('Stories', before());
+		assert.equal(columns[0].description, 'old');
+		const again = columns.map((c, i) => ({ ...c, id: c.id ?? `new${i}` }));
+		assert.deepEqual(planColumns('Stories', again), { columns: again, changes: [] });
+	});
+
+	test('refuses a board with a column it does not know, which it would delete', () => {
+		assert.throws(() => planColumns('Stories', [...before(), column('f', 'Parked', 'New')]), {
+			message: "The Stories board has columns scripts/board-lib.mjs doesn't know: Parked."
+		});
+	});
+
+	test("every board's layout is the columns the other tests use", () => {
+		for (const [board, columns] of Object.entries(LAYOUT))
+			assert.deepEqual(
+				columns.map((c) => c.name),
+				BOARDS[board]
+			);
 	});
 });
 
@@ -138,8 +209,8 @@ describe('next', () => {
 
 	test('takes a tag to have and a tag not to have, anywhere', () => {
 		assert.deepEqual(nextOptions(['Refined', '--tag', 'cloud']), { column: 'Refined', type: undefined, tag: 'cloud' });
-		assert.deepEqual(nextOptions(['--without-tag', 'cloud', 'In review', '--tag', 'from-kids', 'Bug']), {
-			column: 'In review',
+		assert.deepEqual(nextOptions(['--without-tag', 'cloud', 'Test', '--tag', 'from-kids', 'Bug']), {
+			column: 'Test',
 			type: 'Bug',
 			tag: 'from-kids',
 			withoutTag: 'cloud'

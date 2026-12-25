@@ -532,7 +532,7 @@ def create_app(
 
     @app.post("/ideas", status_code=status.HTTP_201_CREATED)
     def send_idea(body: NewIdea, ideas: Annotated[Ideas, Depends(the_hubs_ideas)]) -> SentIdea:
-        """Puts an idea or a bug report from the wall on the board, in Idea, tagged from-kids, and gives the
+        """Puts an idea or a bug report from the wall on the board, in New, tagged from-kids, and gives the
         card's id. Hub only."""
         with _unavailable_if_the_board_fails():
             return SentIdea(id=ideas.send(body))

@@ -68,6 +68,6 @@ changes**.
    the verdict and the commit reviewed; a table of each criterion with met / not met / unverified and why; findings
    with file and line, blocking first; the commands you ran and their results.
 3. The same on the PR, in Markdown: `gh pr comment <pr> --body-file -` with the text on stdin.
-4. If you requested changes: `node scripts/board.mjs move <id> Active`.
+4. If you requested changes: `node scripts/board.mjs move <id> Develop`.
 
 End with the verdict in two or three lines. Never edit, commit, push or merge anything.

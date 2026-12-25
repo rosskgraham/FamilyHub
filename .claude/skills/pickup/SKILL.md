@@ -12,13 +12,13 @@ only when Ross asks, in another session. Never review your own work, never start
 ## 1. Pick the card
 
 - With an id (`$ARGUMENTS`), use it and read it: `node scripts/board.mjs show <id>`.
-  - **In Active with a Review comment asking for changes**: address every finding, then carry on from step 4.
-  - **In review, and its PR is merged**: go to step 7.
-  - **In review, PR open**: it's waiting for Ross; say so and stop.
-- Without one, run `node scripts/board.mjs next Active --without-tag cloud` for cards sent back from review first, then
+  - **In Develop with a comment saying what to fix**: address every point, then carry on from step 4.
+  - **In Test or Test Pass, and its PR is merged**: go to step 7.
+  - **In Test or Test Pass, PR open**: it's waiting for Ross; say so and stop.
+- Without one, run `node scripts/board.mjs next Develop --without-tag cloud` for cards sent back first, then
   `node scripts/board.mjs next Refined --without-tag cloud`. Offer the top one. Cards tagged `cloud` are for
   `/pickup-cloud`, so they're only picked up here when given by id.
-- Check it meets the Definition of Ready. If it doesn't, stop, suggest `/refine-story <id>`, and move it back to Idea
+- Check it meets the Definition of Ready. If it doesn't, stop, suggest `/refine-story <id>`, and move it back to New
   with a comment saying what's missing.
 
 ## 2. Start
@@ -27,7 +27,7 @@ only when Ross asks, in another session. Never review your own work, never start
   `git fetch origin && git worktree add -b ab<id>-<short-name> .claude/worktrees/ab<id> origin/main`, and work there.
 - If the card changes anything on the screen, start its dev server, so Ross can see it while it's built: in the
   worktree's `app/`, `node scripts/card-dev.mjs`. It prints the address, `http://localhost:<6000 + id>`.
-- `node scripts/board.mjs move <id> Active`, then post a **Started** comment (branch, the dev server's address if there
+- `node scripts/board.mjs move <id> Develop`, then post a **Started** comment (branch, the dev server's address if there
   is one, and the plan in a few lines) with `node scripts/board.mjs comment <id>` reading HTML from stdin.
 
 ## 3. Build
@@ -43,7 +43,7 @@ only when Ross asks, in another session. Never review your own work, never start
   it fixed. Use sample data for anything going in the PR.
 - The card's dev server reloads as files change. A change to `vite.config.ts` or the packages needs
   `node scripts/card-dev.mjs --stop` and starting it again. Tell Ross when there's something new to see on it.
-- Anything the card didn't foresee that's Ross's to decide: ask. Anything out of scope: create a new card in Idea with
+- Anything the card didn't foresee that's Ross's to decide: ask. Anything out of scope: create a new card in New with
   `node scripts/board.mjs create`, rather than doing it.
 
 ## 4. Open the PR
@@ -70,7 +70,7 @@ Attach screenshots with `node scripts/board.mjs attach <id> <file> "<caption>"`.
 
 ## 6. Hand over
 
-- `node scripts/board.mjs move <id> "In review"`.
+- `node scripts/board.mjs move <id> Test`, as Ross reviews it there.
 - Don't start a review. Tell Ross the PR is ready, and that he can have it reviewed with
   `node scripts/review-story.mjs <id>` if he wants one.
 
@@ -81,7 +81,7 @@ Attach screenshots with `node scripts/board.mjs attach <id> <file> "<caption>"`.
   need Ross to run the playbook first. Backend changes: after the pipeline's deploy.
 - Post a **Verified** comment (what was checked, where, which release, screenshots if visible) and
   `node scripts/board.mjs move <id> Done`.
-- If it can't be checked yet, say what's waiting and leave it in review.
+- If it can't be checked yet, say what's waiting and leave it where it is.
 - Update Ross's dev server to what's merged: `node scripts/card-dev.mjs --main` (in any worktree's `app/`). If it says
   the main checkout is changed, on a branch other than main, or diverged, tell Ross rather than touching it.
 - Stop the card's dev server, `node scripts/card-dev.mjs --stop` in its worktree's `app/`, then remove the worktree:

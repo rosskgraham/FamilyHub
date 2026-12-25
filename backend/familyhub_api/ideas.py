@@ -1,11 +1,11 @@
 """The Household's ideas and bug reports, on the private Azure DevOps board (#115, ADR 0018).
 
 The Hub sends what someone typed on the wall's Ideas tab here, and the backend puts it on the board as a
-card in Idea, tagged from-kids, with who sent it. The Hub sets each card's "me too" count, which shows on the
+card in New, tagged from-kids, with who sent it. The Hub sets each card's "me too" count, which shows on the
 board card as one "me too: N" tag, and asks where each idea is now. The backend holds the board's token, a
 personal access token with Work Items (Read & write) only, from the Key Vault, so the Pi never holds one.
 
-The backend only ever creates cards in Idea (a new card's first column), and only ever changes or reads cards
+The backend only ever creates cards in New (a new card's first column), and only ever changes or reads cards
 tagged from-kids.
 
 Who sent an idea is on the card, which is on the private board. It never goes in the repo.
@@ -34,6 +34,16 @@ MOST_VOTES = 999
 
 # The board's columns, for a card whose BoardColumn is missing, as it can be once it's off the board.
 COLUMN_FOR_STATE = {"New": "Idea", "Active": "Active", "Resolved": "In review", "Closed": "Done"}
+
+# The names the Hub knows the board's columns by (whereItIs in app/src/lib/ideas.ts), for those the board
+# calls something else (#182). They're kept apart so the board can change without the Hub, which saves them.
+COLUMN_FOR_THE_HUB = {
+    "New": "Idea",
+    "Develop": "Active",
+    "Develop Done": "In review",
+    "Test": "In review",
+    "Test Pass": "In review",
+}
 
 API_VERSION = "7.1"
 TIMEOUT_SECONDS = 10
@@ -123,7 +133,7 @@ class Ideas:
         self._board = board
 
     def send(self, idea: NewIdea) -> int:
-        """Puts the idea on the board, in Idea, and gives the card's id."""
+        """Puts the idea on the board, in New, and gives the card's id."""
         title = " ".join(idea.text.split())
         lines = [title, f"Sent from the Hub by {idea.sender}."]
         if idea.part is not None:
@@ -155,7 +165,7 @@ class Ideas:
         raise BoardUnavailable("The card kept changing.")
 
     def list(self) -> list[IdeaShown]:
-        """Every from-kids card, with its column and when it last changed state, by id."""
+        """Every from-kids card, with its column as the Hub knows it and when it last changed state, by id."""
         shown = []
         for item in sorted(self._board.tagged(FROM_KIDS), key=lambda item: item.id):
             # The query matches the tag, and this makes sure, so nothing else is ever shown.
@@ -166,7 +176,7 @@ class Ideas:
             shown.append(
                 IdeaShown(
                     id=item.id,
-                    column=column or COLUMN_FOR_STATE.get(state, state),
+                    column=COLUMN_FOR_THE_HUB.get(column, column) or COLUMN_FOR_STATE.get(state, state),
                     state_changed_at=item.fields.get("Microsoft.VSTS.Common.StateChangeDate")
                     or item.fields.get("System.CreatedDate", ""),
                 )

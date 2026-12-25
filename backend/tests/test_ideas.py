@@ -185,7 +185,7 @@ def test_an_idea_becomes_a_user_story_in_idea_tagged_from_kids(
     assert item.fields["System.Tags"] == "from-kids"
     assert "A trampoline timer" in item.fields["System.Description"]
     assert "Sam" in item.fields["System.Description"]
-    # Created in New, which is the Idea column: nothing sets a state or a column.
+    # Created in New, the state and the column: nothing sets a state or a column.
     [(_, sent)] = board.created
     assert not {"System.State", "System.BoardColumn"} & sent.keys()
 
@@ -357,6 +357,30 @@ def test_ideas_lists_only_from_kids_cards_with_their_column_and_state_change(
             {"id": removed, "column": "Removed", "state_changed_at": "2026-11-27T10:00:00Z"},
         ]
     }
+
+
+@pytest.mark.parametrize(
+    ("on_the_board", "for_the_hub"),
+    [
+        ("New", "Idea"),
+        ("Refined", "Refined"),
+        ("Develop", "Active"),
+        ("Develop Done", "In review"),
+        ("Test", "In review"),
+        ("Test Pass", "In review"),
+        ("Done", "Done"),
+        # The names before #182, until the board's columns are changed.
+        ("Idea", "Idea"),
+        ("Active", "Active"),
+        ("In review", "In review"),
+    ],
+)
+def test_the_hub_gets_each_column_by_the_name_it_knows(
+    client: TestClient, board: FakeAzureDevOps, on_the_board: str, for_the_hub: str
+) -> None:
+    board.add(tags="from-kids", **{"System.BoardColumn": on_the_board})
+    [idea] = client.get("/ideas", headers=hub()).json()["ideas"]
+    assert idea["column"] == for_the_hub
 
 
 def test_a_card_off_the_board_gets_its_column_from_its_state(
