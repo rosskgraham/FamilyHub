@@ -81,12 +81,16 @@ class FakeStore:
         self.meals = FakePartition()
         self.todos = FakePartition()
         self.photos = FakePartition()
+        self.hub = FakePartition()
 
     def partition(self, list_id: str) -> FakePartition:
-        assert list_id in ("shopping", "meals", "todos", "photos")
-        return {"shopping": self.shopping, "meals": self.meals, "todos": self.todos, "photos": self.photos}[
-            list_id
-        ]
+        return {
+            "shopping": self.shopping,
+            "meals": self.meals,
+            "todos": self.todos,
+            "photos": self.photos,
+            "hub": self.hub,
+        }[list_id]
 
 
 class Clock:

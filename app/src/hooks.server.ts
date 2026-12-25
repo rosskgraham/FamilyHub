@@ -1,5 +1,6 @@
 import type { ServerInit } from '@sveltejs/kit/hooks';
 import { checkBackendSignIn } from '#lib/server/backend/index.ts';
+import { startVersionReport } from '#lib/server/backend/version.ts';
 import { startLiveUpdates } from '#lib/server/backend/live.ts';
 import { meals, onMealsMessage } from '#lib/server/meals/index.ts';
 import { onPhotosConnected, onPhotosMessage, photos } from '#lib/server/photos/index.ts';
@@ -22,6 +23,8 @@ export const init: ServerInit = () => {
 	startBackups();
 	startTemperatureWatch();
 	void checkBackendSignIn();
+	// Tells the backend which release this is, so it can be checked from outside the house (AB#188).
+	void startVersionReport();
 	// Sends ideas that waited, and reads where each is, every 15 minutes outside Sleep hours (AB#116).
 	startIdeaChecks();
 	// The Hub's copy of every photo: catches up now, and whenever one's due (AB#145).

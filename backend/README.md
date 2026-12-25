@@ -11,7 +11,8 @@ Members sign in with their own Google account through Microsoft Entra External I
 - A session token is checked against Cosmos DB's `sessions` container, by its hash, and stands for the Member whose account it is. Either way, the account must still be on the list, on every call.
 - `GET /me` says who the caller is: `{"kind": "member", "member_id": "…"}` or `{"kind": "hub", "member_id": null}`.
 - No token, or a bad one, is a 401. A good token for an account not on the list, or without the scope or role, is a 403. Before the tenant's details are set (the app settings `ENTRA_TENANT_ID`, `ENTRA_SUBDOMAIN` and `API_CLIENT_ID`), it's a 503.
-- `/health` needs no sign-in.
+- `/health` needs no sign-in. Its `hub` is the release the Hub last reported, `{"version": "2026.11.20.73", "reported_at": "…"}`, or null if it never has or the store can't be read (#188).
+- `PUT /hub/version` takes `{"version": "2026.11.20.73"}` and answers 204. Hub only: a Member gets a 403. Anything that isn't a release's name is a 422.
 - The family app calls from another origin, its Static Web Apps address, so the API answers CORS for that and `http://localhost:5173` only. In Azure that's the function app's own CORS setting, in `infra/backend.bicep`: the Functions host answers the browser's preflight itself, before FastAPI sees it. On a PC, set `ALLOWED_ORIGINS` (comma-separated) and FastAPI answers instead, allowing `GET`, `POST` and `DELETE` with `Authorization`. Never both, as the header would be sent twice, and never cookies.
 
 ### Sessions
