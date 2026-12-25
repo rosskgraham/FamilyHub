@@ -138,9 +138,9 @@ const MOST_TITLE = 80;
 /** A title short enough for one line: a long one is cut at the end of a word, or anywhere if it has no spaces. */
 export function shortTitle(title) {
 	if (title.length <= MOST_TITLE) return title;
-	const cut = title.slice(0, MOST_TITLE + 1);
+	const cut = title.slice(0, MOST_TITLE);
 	const space = cut.lastIndexOf(' ');
-	return `${space > 0 ? cut.slice(0, space) : cut.slice(0, MOST_TITLE)}…`;
+	return `${space > 0 ? cut.slice(0, space) : cut}…`;
 }
 
 /** A card's line in `next`: its number, type and title, then its tags if it has any. */

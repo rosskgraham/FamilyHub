@@ -246,6 +246,7 @@ describe('next', () => {
 	test('cuts a long title at the end of a word, and leaves a short one whole', () => {
 		const short = shortTitle('word '.repeat(30).trim());
 		assert.ok(short.endsWith('word…'));
+		assert.ok(short.length <= 80);
 		assert.ok(shortTitle('x'.repeat(100)).endsWith('x…'));
 		assert.equal(shortTitle('x'.repeat(80)), 'x'.repeat(80));
 	});
