@@ -53,6 +53,10 @@ from Refined to Test Pass. Cards built without the squad skip Develop Done and g
 
 A second fail, or a decision that's Ross's, goes to New with a **Question**.
 
+Ross starts them with [`/deliver`](../.claude/skills/deliver/SKILL.md), the delivery manager, in a cloud session. It acts
+on his sign-offs, then takes one card as far as Ross: one sent back first, then one waiting for the tester, then the top
+Refined one. `scripts/deliver.mjs` decides, and `/deliver` only starts the agents. It ends with what's waiting for Ross.
+
 No card goes to Done without evidence of a test pass on it: a **Tested: pass** newer than its last change, or **Evidence**
 that covers every criterion. If it has neither, it's tested first.
 
@@ -71,8 +75,10 @@ only what the next one needs:
 ### Signing off
 
 A card in Test Pass is Ross's. He merges it, checks it where it runs, and signs it off by dragging it to Done, or back to
-Develop with a comment saying what to fix. Once the squad has its delivery manager (AB#186), a comment does it too: `OK`,
-or `Fix: <what's wrong>`.
+Develop with a comment saying what to fix. For a card tagged `cloud`, a comment does it too: `OK`, or
+`Fix: <what's wrong>`, which the next `/deliver` acts on. `OK` counts only once the PR is merged and the card has a
+**Tested: pass** newer than its last change. Agents' comments are posted as Ross, so no agent ever starts one with `OK`
+or `Fix:`.
 
 A card that turns out not to be needed goes to Removed, with a comment saying why.
 
@@ -223,6 +229,7 @@ updated with `node scripts/card-dev.mjs --main`, and the card's is stopped befor
 node scripts/board.mjs show <id>                 the card: fields, links, comments
 node scripts/board.mjs next <column> [type] [--tag <tag>] [--without-tag <tag>]
                                                  cards in a column, top priority first, with their tags
+node scripts/board.mjs cards <tag>               the cards with a tag that aren't Done, with their comments, as JSON
 node scripts/board.mjs move <id> <column>        to New, Refined, Develop, Develop Done, Test, Test Pass or Done, if its board has it
 node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 node scripts/board.mjs set <id> <title|description|acceptance> < value.html
