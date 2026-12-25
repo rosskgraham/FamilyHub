@@ -133,10 +133,20 @@ export function nextOptions(args) {
 export const isWanted = (item, { tag, withoutTag }) =>
 	(!tag || hasTag(item, tag)) && !(withoutTag && hasTag(item, withoutTag));
 
+const MOST_TITLE = 80;
+
+/** A title short enough for one line: a long one is cut at the end of a word, or anywhere if it has no spaces. */
+export function shortTitle(title) {
+	if (title.length <= MOST_TITLE) return title;
+	const cut = title.slice(0, MOST_TITLE + 1);
+	const space = cut.lastIndexOf(' ');
+	return `${space > 0 ? cut.slice(0, space) : cut.slice(0, MOST_TITLE)}…`;
+}
+
 /** A card's line in `next`: its number, type and title, then its tags if it has any. */
 export function nextLine(item) {
 	const tags = tagsOf(item);
-	const line = `#${item.id}\t${item.fields['System.WorkItemType']}\t${item.fields['System.Title']}`;
+	const line = `#${item.id}\t${item.fields['System.WorkItemType']}\t${shortTitle(item.fields['System.Title'])}`;
 	return tags.length ? `${line}\tTags: ${tags.join('; ')}` : line;
 }
 

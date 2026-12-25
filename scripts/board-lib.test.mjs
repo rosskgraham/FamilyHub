@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cloudEnv, hasTag, isWanted, LAYOUT, move, nextLine, nextOptions, planColumns } from './board-lib.mjs';
+import { cloudEnv, hasTag, isWanted, LAYOUT, move, nextLine, nextOptions, planColumns, shortTitle } from './board-lib.mjs';
 
 // The boards' columns, as `board.mjs columns` reads them back from Azure DevOps.
 const BOARDS = {
@@ -241,6 +241,21 @@ describe('next', () => {
 	test("shows a card's tags, and nothing extra for a card with none", () => {
 		assert.equal(nextLine(card('cloud; from-kids')), '#40\tBug\tA title\tTags: cloud; from-kids');
 		assert.equal(nextLine(card()), '#40\tBug\tA title');
+	});
+
+	test('cuts a long title at the end of a word, and leaves a short one whole', () => {
+		const short = shortTitle('word '.repeat(30).trim());
+		assert.ok(short.endsWith('word…'));
+		assert.ok(shortTitle('x'.repeat(100)).endsWith('x…'));
+		assert.equal(shortTitle('x'.repeat(80)), 'x'.repeat(80));
+	});
+
+	test("cuts only the title, never a card's number, type or tags", () => {
+		const long = card('cloud; from-kids');
+		long.fields['System.Title'] = 'word '.repeat(30).trim();
+		const line = nextLine(long);
+		assert.ok(line.startsWith('#40\tBug\tword'));
+		assert.ok(line.endsWith('…\tTags: cloud; from-kids'));
 	});
 });
 
