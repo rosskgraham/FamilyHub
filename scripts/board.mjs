@@ -4,6 +4,7 @@
 //   node scripts/board.mjs show <id>                 the card: fields, links, comments
 //   node scripts/board.mjs next <column> [type] [--tag <tag>] [--without-tag <tag>]
 //                                                    cards in a column, top priority first, with their tags
+//   node scripts/board.mjs cards <tag>               the cards with a tag that aren't Done, with their comments, as JSON
 //   node scripts/board.mjs move <id> <column>        to New, Refined, Develop, Develop Done, Test, Test Pass or Done, if its board has it
 //   node scripts/board.mjs comment <id> < body.html  posts HTML from stdin to the card's discussion
 //   node scripts/board.mjs set <id> <title|description|acceptance> < value.html
@@ -33,11 +34,13 @@ import {
 	COLUMNS,
 	LAYOUT,
 	cloudEnv,
+	hasTag,
 	isWanted,
 	move as moveCard,
 	nextLine,
 	nextOptions,
-	planColumns
+	planColumns,
+	tagsOf
 } from './board-lib.mjs';
 
 const ORG = 'https://rossgraham.visualstudio.com';
@@ -172,23 +175,48 @@ function show(id) {
 	console.log(lines.join('\n'));
 }
 
-function next(...args) {
-	const { column, type, tag, withoutTag } = nextOptions(args);
-	if (!(column in COLUMNS)) throw new Error(`Column must be one of: ${Object.keys(COLUMNS).join(', ')}`);
-	const types = type ? [type] : Object.keys(BOARD).filter((t) => t !== 'Epic');
-	const query =
-		`SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${PROJECT}' ` +
-		`AND [System.WorkItemType] IN (${types.map((t) => `'${t}'`).join(', ')}) ` +
-		`AND [System.BoardColumn] = '${column}' ` +
-		(tag ? `AND [System.Tags] CONTAINS '${tag.replace(/'/g, "''")}' ` : '') +
-		`ORDER BY [Microsoft.VSTS.Common.StackRank] ASC, [System.Id] ASC`;
-	const ids = invoke({
+/** The ids of the cards a WIQL condition matches, top priority first. */
+const query = (where) =>
+	invoke({
 		area: 'wit',
 		resource: 'wiql',
 		route: { project: PROJECT },
 		method: 'POST',
-		body: { query }
+		body: {
+			query:
+				`SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${PROJECT}' AND ${where} ` +
+				`ORDER BY [Microsoft.VSTS.Common.StackRank] ASC, [System.Id] ASC`
+		}
 	}).workItems.map((w) => w.id);
+
+function cards(tag) {
+	if (!tag) throw new Error('Give the tag the cards have.');
+	const ids = query(
+		`[System.WorkItemType] IN ('User Story', 'Bug') AND [System.State] NOT IN ('Closed', 'Removed') ` +
+			`AND [System.Tags] CONTAINS '${tag.replace(/'/g, "''")}'`
+	);
+	const found = ids.map(workItem).filter((item) => hasTag(item, tag));
+	const list = found.map((item) => ({
+		id: item.id,
+		title: item.fields['System.Title'],
+		column: item.fields['System.BoardColumn'],
+		tags: tagsOf(item),
+		comments: comments(item.id)
+			.sort((a, b) => a.id - b.id)
+			.map((c) => text(c.text))
+	}));
+	console.log(JSON.stringify(list, null, 2));
+}
+
+function next(...args) {
+	const { column, type, tag, withoutTag } = nextOptions(args);
+	if (!(column in COLUMNS)) throw new Error(`Column must be one of: ${Object.keys(COLUMNS).join(', ')}`);
+	const types = type ? [type] : Object.keys(BOARD).filter((t) => t !== 'Epic');
+	const ids = query(
+		`[System.WorkItemType] IN (${types.map((t) => `'${t}'`).join(', ')}) ` +
+			`AND [System.BoardColumn] = '${column}'` +
+			(tag ? ` AND [System.Tags] CONTAINS '${tag.replace(/'/g, "''")}'` : '')
+	);
 	let listed = 0;
 	for (const id of ids) {
 		const item = workItem(id);
@@ -380,11 +408,11 @@ function layColumns(apply) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-const commands = { show, next, move, comment, set, create, attach, columns, status };
+const commands = { show, next, cards, move, comment, set, create, attach, columns, status };
 try {
 	if (!commands[command])
 		throw new Error(
-			'Usage: node scripts/board.mjs show|next|move|comment|set|create|attach|columns|status … (see the top of this file)'
+			'Usage: node scripts/board.mjs show|next|cards|move|comment|set|create|attach|columns|status … (see the top of this file)'
 		);
 	await commands[command](...args);
 } catch (e) {

@@ -97,7 +97,7 @@ export function planColumns(board, live) {
 }
 
 /** A card's tags, from the "a; b" Azure DevOps keeps them as. */
-const tagsOf = (item) =>
+export const tagsOf = (item) =>
 	(item.fields['System.Tags'] ?? '')
 		.split(';')
 		.map((t) => t.trim())
