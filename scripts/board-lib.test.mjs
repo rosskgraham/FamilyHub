@@ -244,10 +244,10 @@ describe('next', () => {
 	});
 
 	test('cuts a long title at the end of a word, and leaves a short one whole', () => {
-		const short = shortTitle('word '.repeat(30).trim());
-		assert.ok(short.endsWith('word…'));
-		assert.ok(short.length <= 80);
-		assert.ok(shortTitle('x'.repeat(100)).endsWith('x…'));
+		// A word ending at the 79th character fits with the "…"; one ending at the 80th doesn't.
+		assert.equal(shortTitle(`${'a'.repeat(70)} ${'b'.repeat(8)} more`), `${'a'.repeat(70)} ${'b'.repeat(8)}…`);
+		assert.equal(shortTitle(`${'a'.repeat(70)} ${'b'.repeat(9)} more`), `${'a'.repeat(70)}…`);
+		assert.equal(shortTitle('x'.repeat(81)), `${'x'.repeat(79)}…`);
 		assert.equal(shortTitle('x'.repeat(80)), 'x'.repeat(80));
 	});
 
