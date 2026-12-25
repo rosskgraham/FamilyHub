@@ -144,6 +144,12 @@ def test_health_answers_without_the_version_when_the_store_hangs(hanging: Hangin
     assert response.json()["hub"] is None
 
 
+def test_health_s_limit_is_well_under_the_deploy_check_s() -> None:
+    # The deploy's check waits 30 seconds for /health (infra/azure-pipelines.yml).
+    # The fixture above shortens the limit, so only this test sees its real value.
+    assert 0 < main.VERSION_READ_SECONDS <= 10
+
+
 def test_a_hanging_store_holds_up_one_thread_however_often_health_is_asked(
     hanging: HangingStore, clock: Clock
 ) -> None:
