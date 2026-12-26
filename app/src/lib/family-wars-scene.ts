@@ -1,0 +1,276 @@
+// Draws Family Wars (AB#198) on its canvas, as the prototype does (design/mockups/games/family-wars.html). The game
+// itself is in family-wars.ts.
+import {
+	aimDots,
+	arrowAt,
+	clamp,
+	hand,
+	HEIGHT,
+	MAX_PULL,
+	pose,
+	throwOf,
+	WIDTH,
+	type Fighter,
+	type Game,
+	type Pie,
+	type Point,
+	type Pull,
+	type Side
+} from './family-wars.ts';
+
+export interface Look {
+	/** The Evening theme. */
+	dark: boolean;
+	/** Each player's own colour, as the canvas takes it, not a CSS variable. */
+	colours: [string, string];
+	reducedMotion: boolean;
+}
+
+type Canvas = CanvasRenderingContext2D;
+
+function oval(c: Canvas, x: number, y: number, rx: number, ry: number, fill: string) {
+	c.fillStyle = fill;
+	c.beginPath();
+	c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+	c.fill();
+}
+
+function line(c: Canvas, colour: string, width: number, ...points: [number, number][]) {
+	c.strokeStyle = colour;
+	c.lineWidth = width;
+	c.beginPath();
+	for (const [x, y] of points) c.lineTo(x, y);
+	c.stroke();
+}
+
+function fade(c: Canvas, from: number, to: number, stops: [number, string][]) {
+	const gradient = c.createLinearGradient(0, from, 0, to);
+	for (const [at, colour] of stops) gradient.addColorStop(at, colour);
+	return gradient;
+}
+
+function drawSky(c: Canvas, dark: boolean, drift: number) {
+	c.fillStyle = fade(
+		c,
+		0,
+		HEIGHT,
+		dark
+			? [
+					[0, '#1b1a44'],
+					[0.7, '#4a2f6b']
+				]
+			: [
+					[0, '#8fd6e8'],
+					[0.75, '#ffe3b8']
+				]
+	);
+	c.fillRect(0, 0, WIDTH, HEIGHT);
+	oval(c, 1500, 170, 64, 64, dark ? '#fff1c9' : '#ffcf4a');
+
+	const cloud = dark ? '#6b5190' : '#ffd3e4';
+	for (const [x, y, size] of [
+		[330, 210, 1],
+		[880, 150, 1.25],
+		[1300, 260, 0.8]
+	] as const) {
+		const at = (((x + drift) % WIDTH) + WIDTH) % WIDTH;
+		oval(c, at, y, 70 * size, 40 * size, cloud);
+		oval(c, at - 55 * size, y + 16 * size, 48 * size, 28 * size, cloud);
+		oval(c, at + 58 * size, y + 14 * size, 52 * size, 30 * size, cloud);
+	}
+
+	const [far, near] = dark ? ['#5a2f63', '#6a3868'] : ['#f7b2a6', '#f9c1a9'];
+	oval(c, 260, 640, 300, 210, far);
+	oval(c, 980, 660, 420, 250, near);
+	oval(c, 1620, 640, 320, 220, far);
+}
+
+function drawCake(c: Canvas, dark: boolean, ground: number[]) {
+	const sponge = new Path2D();
+	sponge.moveTo(0, HEIGHT);
+	for (let x = 0; x <= WIDTH; x += 4) sponge.lineTo(x, ground[x]!);
+	sponge.lineTo(WIDTH, HEIGHT);
+	sponge.closePath();
+	c.fillStyle = fade(c, 380, HEIGHT, [
+		[0, dark ? '#b9803f' : '#efbd73'],
+		[1, dark ? '#80511f' : '#cf8f43']
+	]);
+	c.fill(sponge);
+
+	// A layer of jam, and crumbs, inside the cake.
+	c.save();
+	c.clip(sponge);
+	const jam: [number, number][] = [];
+	for (let x = 0; x <= WIDTH; x += 16) jam.push([x, 702 + 4 * Math.sin(x / 90)]);
+	line(c, dark ? '#a52a45' : '#d8405c', 20, ...jam);
+	c.fillStyle = dark ? '#fff3' : '#a7682a55';
+	for (let i = 0; i < 120; i++) c.fillRect((i * 139) % WIDTH, 640 + ((i * 53) % 120), 7, 5);
+	c.restore();
+
+	// Icing, with sprinkles.
+	c.fillStyle = dark ? '#d987ae' : '#ff9dc4';
+	c.beginPath();
+	for (let x = 0; x <= WIDTH; x += 4) c.lineTo(x, ground[x]!);
+	for (let x = WIDTH; x >= 0; x -= 4) c.lineTo(x, ground[x]! + 20 + 11 * Math.sin(x / 19) + 6 * Math.sin(x / 47));
+	c.fill();
+	for (let x = 20; x < WIDTH; x += 37) {
+		c.save();
+		c.translate(x, ground[x]! + 11);
+		c.rotate(x * 1.7);
+		c.fillStyle = ['#fff', '#ffd23f', '#3bb7c4', '#d8405c'][x % 4]!;
+		c.fillRect(-8, -3, 16, 6);
+		c.restore();
+	}
+}
+
+const DARK_LINE = '#3a2a35';
+
+/** A player, from their feet. `aiming` is the way they're pulling back, or true while it's their turn. */
+function drawFighter(
+	c: Canvas,
+	f: Fighter,
+	colour: string,
+	time: number,
+	aiming: number | boolean,
+	won: boolean,
+	reducedMotion: boolean
+) {
+	const { up, bob, blink } = pose(f, time, won, reducedMotion);
+	const { dir } = f;
+	const out = f.hearts <= 0;
+	oval(c, f.x, f.y + 3, 46, 9, '#0003');
+	c.save();
+	c.translate(f.x, f.y - up);
+	if (out) c.rotate(dir * -0.35);
+	c.lineCap = 'round';
+
+	for (const x of [-18, 18]) {
+		line(c, DARK_LINE, 15, [x, -24], [x, -6]);
+		oval(c, x + dir * 5, -5, 14, 8, DARK_LINE);
+	}
+
+	line(c, colour, 17, [-dir * 34, -54], [-dir * 56, -36]);
+	const holding: [number, number] =
+		typeof aiming === 'number'
+			? [dir * 34 + Math.cos(aiming) * 30, -104 + Math.sin(aiming) * 12]
+			: [dir * (won ? 48 : 46), won ? -104 : aiming ? -112 : -40];
+	line(c, colour, 17, [dir * 30, -62], holding);
+
+	c.fillStyle = colour;
+	c.beginPath();
+	c.roundRect(-45, -112 - bob, 90, 94 + bob, 42);
+	c.fill();
+	c.save();
+	c.clip();
+	oval(c, -dir * 38, -50, 34, 80, '#0002');
+	c.restore();
+
+	const face = dir * 7;
+	oval(c, face, -80 - bob, 34, 27, '#ffe1c4');
+	for (const side of [-12, 12]) {
+		const eye = face + side;
+		if (out) {
+			line(c, DARK_LINE, 4, [eye - 5, -90], [eye + 5, -80]);
+			line(c, DARK_LINE, 4, [eye + 5, -90], [eye - 5, -80]);
+		} else {
+			oval(c, eye, -85 - bob, 8, blink ? 1.5 : 10, '#fff');
+			if (!blink) oval(c, eye + dir * 3, -84 - bob, 4.5, 5.5, '#2a1a22');
+		}
+	}
+	c.lineWidth = 4;
+	c.strokeStyle = '#7c2f2f';
+	c.beginPath();
+	if (f.hop > 0 || out) c.ellipse(face, -66 - bob, 7, 6, 0, 0, Math.PI * 2);
+	else c.arc(face, -72 - bob, 10, 0.3, 2.85);
+	c.stroke();
+
+	for (const { x, y, r } of f.splats) {
+		oval(c, x, -74 + y, r, r * 0.72, '#fff6d6');
+		oval(c, x + r * 0.7, -68 + y, r * 0.4, r * 0.5, '#fff6d6');
+		oval(c, x - 3, -76 + y, r * 0.35, r * 0.25, '#f2c14e');
+	}
+	c.restore();
+}
+
+function drawPie(c: Canvas, { x, y }: Point, spin: number) {
+	c.save();
+	c.translate(x, y);
+	c.rotate(spin);
+	c.fillStyle = '#b9793a';
+	c.beginPath();
+	c.moveTo(-26, 0);
+	c.lineTo(26, 0);
+	c.lineTo(18, 14);
+	c.lineTo(-18, 14);
+	c.fill();
+	oval(c, 0, -1, 27, 8, '#d99a50');
+	oval(c, -10, -7, 12, 9, '#fff6d6');
+	oval(c, 8, -8, 13, 10, '#fff6d6');
+	oval(c, 0, -15, 9, 8, '#fff');
+	oval(c, 1, -23, 5, 5, '#d8263d');
+	c.restore();
+}
+
+/** The pie in the hand of whoever's turn it is, and, while they pull, the dots, the power and the pull itself. */
+function drawAim(c: Canvas, game: Game, pull: Pull | null, colour: string, dark: boolean) {
+	const fighter = game.fighters[game.turn];
+	const pie = hand(fighter);
+	if (pull) {
+		const { from, to } = pull;
+		const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+		const back = Math.min(length, MAX_PULL) * 0.16;
+		pie.x += ((to.x - from.x) / length) * back;
+		pie.y += ((to.y - from.y) / length) * back;
+
+		aimDots(game, pull).forEach((dot, i) => {
+			const r = 9 - ((i + 1) * 6) / 9;
+			oval(c, dot.x, dot.y, r, r, dark ? '#fff' : '#3a1d12');
+		});
+		c.lineCap = 'round';
+		const thrown = throwOf(pull);
+		if (thrown) {
+			const [left, y] = [fighter.x - 60, fighter.y + 42];
+			line(c, dark ? '#fff4' : '#0002', 16, [left, y], [left + 120, y]);
+			line(c, colour, 16, [left, y], [left + 120 * thrown.power, y]);
+		}
+		c.setLineDash([4, 14]);
+		line(c, dark ? '#fffa' : '#3a1d1299', 5, [from.x, from.y], [to.x, to.y]);
+		c.setLineDash([]);
+		oval(c, to.x, to.y, 22, 22, colour);
+	}
+	drawPie(c, pie, 0);
+}
+
+function drawFlying(c: Canvas, pie: Pie, dark: boolean) {
+	const arrow = arrowAt(pie);
+	if (arrow !== null) {
+		c.fillStyle = dark ? '#fff' : '#3a1d12';
+		c.beginPath();
+		c.moveTo(arrow, 124);
+		c.lineTo(arrow - 18, 150);
+		c.lineTo(arrow + 18, 150);
+		c.fill();
+	}
+	drawPie(c, pie, pie.spin);
+}
+
+/** Draws the game as it is now, or only the sky behind the choice of players. */
+export function draw(c: Canvas, game: Game | null, pull: Pull | null, { dark, colours, reducedMotion }: Look) {
+	drawSky(c, dark, game?.drift ?? 0);
+	if (!game) return;
+	drawCake(c, dark, game.ground);
+	const angle = pull && Math.atan2(pull.to.y - pull.from.y, pull.to.x - pull.from.x);
+	for (const side of [0, 1] as Side[]) {
+		const fighter = game.fighters[side];
+		const aiming = game.phase === 'aim' && game.turn === side && (angle ?? true);
+		const won = game.phase === 'over' && fighter.hearts > 0;
+		drawFighter(c, fighter, colours[side], game.time, aiming, won, reducedMotion);
+	}
+	if (game.phase === 'aim') drawAim(c, game, pull, colours[game.turn], dark);
+	if (game.pie) drawFlying(c, game.pie, dark);
+	for (const bit of game.bits) {
+		c.globalAlpha = clamp(bit.left * 2, 0, 1);
+		oval(c, bit.x, bit.y, bit.r, bit.r * 0.8, bit.filling ? '#f2c14e' : '#fff6d6');
+	}
+	c.globalAlpha = 1;
+}

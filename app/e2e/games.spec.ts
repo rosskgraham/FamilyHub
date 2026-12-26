@@ -5,6 +5,7 @@ import { targetTimeFor } from '../src/lib/server/games/clock.ts';
 import { drawFor, solutionFor } from '../src/lib/server/games/numbers.ts';
 import { wordFor } from '../src/lib/server/games/today.ts';
 import { dayKey } from '../src/lib/time.ts';
+import { choice, fixRandom, picture, player, pullBack, pullThatHits, says, startWars, wars } from './family-wars.ts';
 
 // These run in order: they play the sample's games, which changes them. The sample starts with Ross solved in three,
 // Maya in four, Leo two goes in and Sam not played.
@@ -77,6 +78,13 @@ test('the Games tab opens the front page: the games, who’s played today, and t
 		for (const name of ['Ross', 'Maya', 'Leo']) await expect(card.getByTitle(name, { exact: true })).toBeVisible();
 		await expect(card.getByTitle('Sam: not yet')).toBeVisible();
 	}
+	// Family Wars is just for fun, so it doesn't say who's played (AB#198).
+	await expect(gameCard(page, 'Family Wars')).toHaveText(
+		/^\s*Family Wars\s*Two players · play any time, just for fun\s*$/
+	);
+	// Each game's name is on one line.
+	for (const name of await page.locator('.front .game .name').all())
+		expect((await name.boundingBox())!.height).toBeLessThan(50);
 
 	await expect(page.getByText('Mon 26 Oct – Sun 1 Nov')).toBeVisible();
 	await expect(leaderboard(page)).toHaveText([
@@ -1178,3 +1186,202 @@ test.describe('Stop the clock on a touch screen', () => {
 		await staysUntilDone(page);
 	});
 });
+
+// Family Wars (AB#198). The throw, hits, bites and turns are unit tested in src/lib/family-wars.test.ts. In the browser,
+// the time stands still but for when a test moves it, and the random numbers are fixed (./family-wars.ts).
+const warsStart = (page: Page) => page.getByRole('button', { name: 'Start', exact: true });
+
+/** Opens Family Wars with the time standing still, always at the same moment, so the drawing is the same each run. */
+async function openWars(page: Page, url = '/games/wars') {
+	await page.goto(url);
+	await expect(warsStart(page)).toBeVisible();
+	await page.clock.pauseAt(new Date(new Date(NOW).getTime() + 30 * SECOND));
+}
+
+/** Lets go of a pull, and waits for the pie to land and, unless the game's over, the next turn. */
+async function throwPie(page: Page, pull: { x: number; y: number }, lands: string) {
+	await pullBack(page, pull);
+	await page.mouse.up();
+	// In steps, as what it says when the pie lands shows for only 1.3 seconds.
+	for (let i = 0; i < 20 && (await says(page).innerText()) !== lands; i++) await page.clock.runFor(300);
+	await expect(says(page)).toHaveText(lands);
+	await page.clock.runFor(1400);
+}
+
+test('Family Wars opens on choosing two players, a third replacing the last, and Start needs two', async ({ page }) => {
+	await page.goto('/games');
+	await gameCard(page, 'Family Wars').click();
+	await expect(page).toHaveURL(/\/games\/wars$/);
+	await expect(page.getByRole('group', { name: 'Players' }).getByRole('button')).toHaveText([
+		/Ross/,
+		/Sam/,
+		/Maya/,
+		/Leo/,
+		/Guest/
+	]);
+	await expect(warsStart(page)).toBeDisabled();
+	await choice(page, 'Maya').click();
+	await expect(choice(page, 'Maya')).toContainText('On the left');
+	await expect(warsStart(page)).toBeDisabled();
+	await choice(page, 'Leo').click();
+	await expect(choice(page, 'Leo')).toContainText('On the right');
+	await expect(warsStart(page)).toBeEnabled();
+
+	await choice(page, 'Guest').click();
+	await expect(choice(page, 'Maya')).toContainText('On the left');
+	await expect(choice(page, 'Guest')).toContainText('On the right');
+	await expect(choice(page, 'Leo')).toHaveAttribute('aria-pressed', 'false');
+
+	// A second tap takes someone off again.
+	await choice(page, 'Guest').click();
+	await expect(warsStart(page)).toBeDisabled();
+	await choice(page, 'Guest').click();
+	await warsStart(page).click();
+	for (const name of ['Maya', 'Guest'])
+		await expect(player(page, name).getByRole('img', { name: '3 hearts' })).toBeVisible();
+	await expect(says(page)).toHaveText(/^(Maya|Guest): pull back and let go$/);
+});
+
+test('Family Wars: a very short pull throws nothing, and a longer one throws and passes the turn', async ({ page }) => {
+	await openWars(page);
+	await startWars(page, 'Maya', 'Leo');
+	await expect(player(page, 'Leo')).toHaveAttribute('aria-current', 'true');
+	await expect(player(page, 'Maya')).toHaveAttribute('aria-current', 'false');
+
+	await pullBack(page, { x: 20, y: 20 });
+	await page.mouse.up();
+	await page.clock.runFor(4000);
+	await expect(says(page)).toHaveText('Leo: pull back and let go');
+
+	await throwPie(page, { x: 60, y: 60 }, 'Missed!');
+	await expect(says(page)).toHaveText('Maya: pull back and let go');
+	await expect(player(page, 'Maya')).toHaveAttribute('aria-current', 'true');
+	// Backwards, off the side.
+	await throwPie(page, { x: 200, y: 30 }, 'Off the table!');
+	await expect(says(page)).toHaveText('Leo: pull back and let go');
+});
+
+test('Family Wars: a whole game, its ending, Play again and Done, and nothing saved', async ({ page }) => {
+	// Two whole games, drawn frame by frame.
+	test.slow();
+	const before = await playedSnapshot(page);
+	const sent: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() !== 'GET') sent.push(request.url());
+	});
+
+	await openWars(page);
+	await startWars(page, 'Maya', 'Leo');
+	for (const hearts of ['2 hearts', '1 heart', '0 hearts']) {
+		await throwPie(page, pullThatHits(1), 'Splat! Maya is hit');
+		await expect(player(page, 'Maya').getByRole('img', { name: hearts })).toBeVisible();
+		if (hearts !== '0 hearts') await throwPie(page, { x: -60, y: 60 }, 'Missed!');
+	}
+	const ending = page.getByRole('alertdialog');
+	await expect(ending.getByRole('heading')).toHaveText('Leo wins!');
+	await expect(ending).toContainText('3 hearts left, after 5 throws between you.');
+
+	await ending.getByRole('button', { name: 'Play again' }).click();
+	await expect(ending).toBeHidden();
+	for (const name of ['Maya', 'Leo'])
+		await expect(player(page, name).getByRole('img', { name: '3 hearts' })).toBeVisible();
+	// This time the one on the left wins.
+	await throwPie(page, { x: 60, y: 60 }, 'Missed!');
+	for (let hit = 1; hit <= 3; hit++) {
+		await throwPie(page, pullThatHits(0), 'Splat! Leo is hit');
+		if (hit < 3) await throwPie(page, { x: 60, y: 60 }, 'Missed!');
+	}
+	await expect(ending.getByRole('heading')).toHaveText('Maya wins!');
+	await ending.getByRole('button', { name: 'Done' }).click();
+	await expect(warsStart(page)).toBeDisabled();
+	await expect(choice(page, 'Maya')).toHaveAttribute('aria-pressed', 'false');
+
+	expect(sent).toEqual([]);
+	await page.clock.resume();
+	expect(await playedSnapshot(page)).toEqual(before);
+});
+
+test('Family Wars: End game, the menu and two minutes untouched each end the game', async ({ page }) => {
+	const fresh = async () => {
+		await expect(warsStart(page)).toBeDisabled();
+		for (const pressed of await page.getByRole('group', { name: 'Players' }).getByRole('button').all())
+			await expect(pressed).toHaveAttribute('aria-pressed', 'false');
+	};
+	await page.goto('/games/wars');
+	await startWars(page, 'Ross', 'Guest');
+	await page.getByRole('button', { name: 'End game' }).click();
+	await fresh();
+
+	await startWars(page, 'Ross', 'Guest');
+	await page.getByRole('link', { name: 'Games', exact: true }).click();
+	await expect(page).toHaveURL(/\/games$/);
+	await gameCard(page, 'Family Wars').click();
+	await fresh();
+
+	await startWars(page, 'Ross', 'Guest');
+	// The Hub checks for changes each minute, which mustn't end the game.
+	await page.clock.fastForward('01:50');
+	await expect(says(page)).toHaveText('Guest: pull back and let go');
+	await page.clock.fastForward('00:15');
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto('/games/wars');
+	await fresh();
+});
+
+test('Family Wars: with reduced motion the characters keep still', async ({ page }) => {
+	await openWars(page);
+	// There's no wind, so the clouds are still too: only the characters could move.
+	await startWars(page, 'Maya', 'Leo');
+	const moves = async () => {
+		await page.clock.runFor(100);
+		const before = await picture(page);
+		await page.clock.runFor(500);
+		return (await picture(page)) !== before;
+	};
+	expect(await moves()).toBe(true);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	expect(await moves()).toBe(false);
+});
+
+for (const [theme, suffix] of [
+	['day', ''],
+	['evening', '-evening']
+] as const) {
+	test(`Family Wars matches the prototype: choosing, aiming, a hit and the ending, in the ${theme} theme`, async ({
+		page
+	}) => {
+		test.slow();
+		await openWars(page, `/games/wars?theme=${theme}`);
+		await page.evaluate(() => document.fonts.ready);
+		await choice(page, 'Maya').click();
+		await page.clock.runFor(100);
+		await expect(page).toHaveScreenshot(`games-wars-choosing${suffix}.png`);
+		await choice(page, 'Maya').click();
+
+		// A landscape with a wind to the left, and Leo to throw first.
+		await startWars(page, 'Maya', 'Leo', 7);
+		await pullBack(page, { x: 150, y: 140 });
+		await page.clock.runFor(500);
+		await expect(wars(page).getByRole('img', { name: /^Wind \d to the/ })).toBeVisible();
+		await expect(page).toHaveScreenshot(`games-wars-aiming${suffix}.png`);
+		await page.mouse.up();
+		await page.getByRole('button', { name: 'End game' }).click();
+
+		await startWars(page, 'Maya', 'Leo');
+		await throwPie(page, pullThatHits(1), 'Splat! Maya is hit');
+		await throwPie(page, { x: -60, y: 60 }, 'Missed!');
+		await throwPie(page, pullThatHits(1), 'Splat! Maya is hit');
+		await throwPie(page, { x: -60, y: 60 }, 'Missed!');
+		await pullBack(page, pullThatHits(1));
+		// So the custard flies every way.
+		await fixRandom(page, 3);
+		await page.mouse.up();
+		for (let i = 0; i < 40 && !(await says(page).innerText()).startsWith('Splat!'); i++) await page.clock.runFor(100);
+		await expect(says(page)).toHaveText('Splat! Maya is hit');
+		await page.clock.runFor(200);
+		await expect(page).toHaveScreenshot(`games-wars-hit${suffix}.png`);
+		await page.clock.runFor(3000);
+		await expect(page.getByRole('alertdialog')).toBeVisible();
+		await expect(page).toHaveScreenshot(`games-wars-ending${suffix}.png`);
+	});
+}

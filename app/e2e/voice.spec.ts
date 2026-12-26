@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { NOW, VOICE_URL } from '../playwright.config.ts';
+import { choice, startWars } from './family-wars.ts';
 
 // The wall shows the Shopping list while someone adds by voice (AB#164). The backend's Alexa messages reach the screen
 // on /api/changes; these tests play them in through a fake EventSource, with no backend. They run on a Hub of their own,
@@ -179,4 +180,16 @@ test('on a list longer than 21 items, an item added by voice is scrolled into vi
 	await add(request, name);
 	await shoppingChanged(page);
 	await expect(row(page, name)).toBeInViewport();
+});
+
+test('started ends a game of Family Wars, and coming back starts from choosing players', async ({ page }) => {
+	await page.clock.install({ time: new Date(NOW) });
+	await page.goto('/games/wars');
+	await startWars(page, 'Maya', 'Leo');
+	await started(page);
+	await expect(page).toHaveURL(/\/shopping$/);
+	await ended(page);
+	await page.clock.fastForward('00:11');
+	await expect(page).toHaveURL(/\/games\/wars$/);
+	await expect(choice(page, 'Maya')).toHaveAttribute('aria-pressed', 'false');
 });

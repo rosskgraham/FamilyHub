@@ -7,6 +7,15 @@
 	let { game }: { game: GameName } = $props();
 </script>
 
+{#snippet player(colour: string)}
+	<svg viewBox="0 0 44 44">
+		<rect x="6" y="3" width="32" height="38" rx="16" fill={colour} />
+		<ellipse cx="22" cy="18" rx="12" ry="10" fill="#ffe1c4" />
+		<circle cx="18" cy="17" r="2.4" fill="#2a1a22" />
+		<circle cx="26" cy="17" r="2.4" fill="#2a1a22" />
+	</svg>
+{/snippet}
+
 <span class="tiles" aria-hidden="true">
 	{#if game === 'word'}
 		<WordTile letter="W" mark="right" size={44} />
@@ -18,6 +27,16 @@
 		<span class="tile">75</span>
 		<span class="tile">×</span>
 		<span class="tile">8</span>
+	{:else if game === 'wars'}
+		{@render player('var(--green-solid)')}
+		<svg viewBox="0 0 44 44">
+			<path d="M4 24h36l-6 12H10z" fill="#b9793a" />
+			<ellipse cx="22" cy="24" rx="19" ry="5" fill="#d99a50" />
+			<ellipse cx="15" cy="19" rx="9" ry="6" fill="#fff6d6" stroke="#d99a50" />
+			<ellipse cx="28" cy="19" rx="10" ry="6" fill="#fff6d6" stroke="#d99a50" />
+			<circle cx="22" cy="10" r="4" fill="#d8263d" />
+		</svg>
+		{@render player('var(--purple-solid)')}
 	{:else}
 		<span class="target">7</span>
 		<span class="tile"><TimerIcon size={30} /></span>
@@ -30,6 +49,10 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
+	}
+	svg {
+		width: 44px;
+		height: 44px;
 	}
 	.target,
 	.tile {

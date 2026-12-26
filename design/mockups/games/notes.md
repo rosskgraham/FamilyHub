@@ -132,3 +132,20 @@ The third game (AB#132), designed on 26 December 2026. Boards L–O are in this 
 - **A try interrupted** by a timer or alarm ringing, or by leaving the page, isn't used up.
 - **A Guest** practises with an earlier day's target time, and nothing is kept.
 - **No Stop for now while the clock runs**, as it's too easily mistaken for Stop.
+
+# Family Wars
+
+The first game for two people together (AB#198, under AB#197), designed on 26 December 2026. `family-wars.html` is a prototype to play in a browser: its feel, numbers and look are the design. Board P is the front page.
+
+## Decided (26 December 2026)
+
+- **A food fight, not a season's game**, so it suits any time of year. The two throw custard pies across a cake landscape, taking turns.
+- **Pull back anywhere on the screen and let go.** The pie goes the other way, harder the further you pull. Dots show the start of the throw. It's the same for everyone, with no extra help for younger players.
+- **Two Members, or a Member and a Guest**, as plain characters in their own colours. The Hub picks who throws first.
+- **Three hearts each, and the last one standing wins.** A near miss counts as a hit. Nobody can hurt themselves.
+- **The landscape is new every game, and the wind is new every throw.** A miss takes a bite out of the cake.
+- **Just for fun:** nothing is saved, and it's not on the leaderboard and doesn't count towards a streak.
+- **Leaving ends the game**, whether by the menu, or by the Hub going back to Today after two minutes untouched.
+- **A timer or alarm ringing pauses it**, and it carries on afterwards.
+
+Characters people make themselves are AB#199; other food, seasonal looks and saved scores are AB#200.

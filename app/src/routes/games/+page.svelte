@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Badge from '#lib/components/Badge.svelte';
 	import GameTiles from '#lib/components/GameTiles.svelte';
-	import { GAMES, lastWeekLine, placeLabel, playedToday, weekLabel, winsDetail } from '#lib/games.ts';
+	import { GAMES, lastWeekLine, placeLabel, playedToday, weekLabel, winsDetail, type GameName } from '#lib/games.ts';
 	import { EVERYONE } from '#lib/household.ts';
 	import type { PageProps } from './$types';
 
@@ -11,15 +11,20 @@
 	const names = $derived(Object.fromEntries(members.map((owner) => [owner.id, owner.name])));
 </script>
 
-<!-- The Games front page: each game with who's played it today, and this week's leaderboard (board I). -->
+{#snippet title(game: GameName)}
+	<span class="title">
+		<span class="name">{GAMES[game].name}</span>
+		<GameTiles {game} />
+	</span>
+{/snippet}
+
+<!-- The Games front page: each game with who's played it today, and this week's leaderboard (boards I and P). -->
 <div class="front">
 	<section class="games" aria-labelledby="games-title">
 		<h2 id="games-title">Games</h2>
 		{#each data.games as { game, played } (game)}
-			{@const about = GAMES[game]}
-			<a class="game" href={about.href}>
-				<GameTiles {game} />
-				<span class="name">{about.name}</span>
+			<a class="game" href={GAMES[game].href}>
+				{@render title(game)}
 				<span class="today">
 					<span class="badges">
 						{#each members as owner (owner.id)}
@@ -30,10 +35,15 @@
 							{/if}
 						{/each}
 					</span>
-					<span class="count">{playedToday(played.length, members.length)}</span>
+					<span>{playedToday(played.length, members.length)}</span>
 				</span>
 			</a>
 		{/each}
+		<!-- Just for fun, so without who's played today (AB#198, board P). -->
+		<a class="game" href={GAMES.wars.href}>
+			{@render title('wars')}
+			<span class="today">{GAMES.wars.about}</span>
+		</a>
 	</section>
 
 	<section class="week" aria-labelledby="week-title">
@@ -98,7 +108,7 @@
 		flex: 1;
 		min-height: 0;
 		box-sizing: border-box;
-		padding: 16px 24px;
+		padding: 12px 24px;
 		border-radius: 22px;
 		background: var(--bg);
 		color: var(--ink);
@@ -108,9 +118,15 @@
 		justify-content: center;
 		gap: 10px;
 	}
+	.title {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
 	.name {
-		font-size: 34px;
+		font-size: 32px;
 		font-weight: 700;
+		white-space: nowrap;
 	}
 	.today,
 	.badges {
@@ -118,7 +134,9 @@
 		align-items: center;
 	}
 	.today {
+		height: 40px;
 		gap: 12px;
+		font-size: 24px;
 	}
 	.badges {
 		gap: 6px;
@@ -135,9 +153,6 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-	}
-	.count {
-		font-size: 24px;
 	}
 	.week {
 		flex: 1;
