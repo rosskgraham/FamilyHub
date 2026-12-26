@@ -394,3 +394,18 @@ test.describe('a finished timer rings', () => {
 		await expect(page).toHaveScreenshot('timer-ringing-evening.png');
 	});
 });
+
+test('a timer ringing drops a try at Stop the clock, and it isn’t used up', async ({ page, request }) => {
+	const started = await request.post('/api/timers', { data: { minutes: 1 }, headers: { origin: TIMERS_URL } });
+	expect(started.status()).toBe(201);
+	await page.goto('/games/clock/sam');
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+	await page.clock.setFixedTime(at(1));
+	await page.locator('#ringing').getByRole('button', { name: 'Stop' }).click();
+	await expect(page.locator('#ringing')).toBeHidden();
+	await expect(page.getByRole('status')).toHaveText('That try was interrupted, so it isn’t used up.');
+	await expect(page.getByText('Try 1 of 3')).toBeVisible();
+	await page.goto('/games/clock');
+	await expect(page.getByRole('listitem').filter({ hasText: 'Sam' })).toContainText('Not played yet');
+});

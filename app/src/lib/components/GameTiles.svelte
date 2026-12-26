@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { GameName } from '#lib/games.ts';
+	import TimerIcon from './TimerIcon.svelte';
 	import WordTile from './WordTile.svelte';
 
 	// A game's picture in the Games Section (AB#91, AB#113): a few tiles of the game itself.
@@ -12,11 +13,15 @@
 		<WordTile letter="O" mark="present" size={44} />
 		<WordTile letter="R" mark="absent" size={44} />
 		<WordTile letter="D" mark="right" size={44} />
-	{:else}
+	{:else if game === 'numbers'}
 		<span class="target">605</span>
 		<span class="tile">75</span>
 		<span class="tile">×</span>
 		<span class="tile">8</span>
+	{:else}
+		<span class="target">7</span>
+		<span class="tile"><TimerIcon size={30} /></span>
+		<span class="tile">?</span>
 	{/if}
 </span>
 

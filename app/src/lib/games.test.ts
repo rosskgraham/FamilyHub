@@ -28,8 +28,10 @@ describe('placeLabel', () => {
 
 describe('winsDetail', () => {
 	it('gives the wins in each game and the streak, shown from two days', () => {
-		expect(winsDetail({ word: 3, number: 2, streak: 8 })).toBe('Word 3 · Number 2 · 8 days in a row');
-		expect(winsDetail({ word: 0, number: 0, streak: 1 })).toBe('Word 0 · Number 0');
+		expect(winsDetail({ word: 3, number: 2, clock: 1, streak: 8 })).toBe(
+			'Word 3 · Number 2 · Clock 1 · 8 days in a row'
+		);
+		expect(winsDetail({ word: 0, number: 0, clock: 0, streak: 1 })).toBe('Word 0 · Number 0 · Clock 0');
 	});
 });
 

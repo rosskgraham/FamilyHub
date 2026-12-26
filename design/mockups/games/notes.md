@@ -114,3 +114,21 @@ Number of the day, Target and Step, added with AB#90.
 ## Still open
 
 Nothing. The work is split into AB#90 (the draw and solver, done), AB#91 (playing) and AB#92 (the endings and streak).
+
+# Stop the clock
+
+The third game (AB#132), designed on 26 December 2026. Boards L–O are in this folder.
+
+**Why:** with Word of the day and Number of the day, anyone else in the kitchen can see your answers while you play. A game of skill can be watched without affecting anyone's turn.
+
+## Decided (26 December 2026)
+
+- **Stop a hidden clock at the target time.** The clock shows for the first 2 seconds, then hides.
+- **The same target time for everyone each day**, always a whole second, from 5 to 10, and never the same two days running. A new one comes at midnight.
+- **Three tries a day each, and the closest counts.** A try is measured to the hundredth of a second.
+- **The closest at midnight gets the Win.** A tie gives each of them one, and someone who's the only one to play still wins. Today's Win isn't on the leaderboard until midnight.
+- **One try is enough to keep a streak going.** No Stars, as with the other games.
+- **A try that's never stopped** ends 5 seconds after the target time and is used up.
+- **A try interrupted** by a timer or alarm ringing, or by leaving the page, isn't used up.
+- **A Guest** practises with an earlier day's target time, and nothing is kept.
+- **No Stop for now while the clock runs**, as it's too easily mistaken for Stop.

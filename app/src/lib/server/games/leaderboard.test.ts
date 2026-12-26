@@ -10,6 +10,7 @@ const { openGameStore } = await import('./store.ts');
 const { wordFor } = await import('./today.ts');
 const { answers } = await import('./words.ts');
 const { targetFor } = await import('./numbers.ts');
+const { targetTimeFor } = await import('./clock.ts');
 
 const DAY = '2026-11-25';
 const MONDAY = '2026-11-23';
@@ -40,6 +41,10 @@ function setupWith() {
 		/** A step at the numbers, not finished. */
 		step(member: string, day: DayKey) {
 			store.recordStep({ day, member, a: 1, op: '+', b: 1, at: at(day) });
+		},
+		/** A try at stopping the clock, so many hundredths late, or early if it's less than none. */
+		stop(member: string, day: DayKey, late: number) {
+			store.recordTry({ day, member, time: targetTimeFor(day) * 100 + late, at: at(day) });
 		}
 	};
 	return { setup: { household: sampleHousehold, store, sample: true }, play };
@@ -182,6 +187,59 @@ describe('a new week', () => {
 	});
 });
 
+describe('Stop the clock’s Win', () => {
+	const TUESDAY = addDays(MONDAY, 1);
+	const SUNDAY = addDays(MONDAY, 6);
+	const clockOf = (board: ReturnType<typeof leaderboard>) =>
+		Object.fromEntries(board.rows.map((r) => [r.member, r.clock]));
+
+	it('goes to the day’s closest once the day is over, and not before', () => {
+		const { setup, play } = setupWith();
+		play.stop('maya', TUESDAY, 40);
+		play.stop('maya', TUESDAY, -8);
+		play.stop('leo', TUESDAY, 9);
+		expect(clockOf(leaderboard(setup, TUESDAY))).toEqual({ maya: 0, leo: 0, ross: 0, sam: 0 });
+		expect(clockOf(leaderboard(setup, DAY))).toEqual({ maya: 1, leo: 0, ross: 0, sam: 0 });
+	});
+
+	it('goes to each on a tie, and to someone who’s the only one to play, with one try', () => {
+		const { setup, play } = setupWith();
+		play.stop('maya', MONDAY, 12);
+		play.stop('leo', MONDAY, -12);
+		play.stop('ross', MONDAY, 13);
+		play.stop('sam', TUESDAY, 400);
+		expect(clockOf(leaderboard(setup, DAY))).toEqual({ maya: 1, leo: 1, ross: 0, sam: 1 });
+	});
+
+	it('goes to the week that has just ended when it’s Sunday’s', () => {
+		const { setup, play } = setupWith();
+		play.stop('sam', SUNDAY, 3);
+		expect(row(leaderboard(setup, SUNDAY), 'sam').wins).toBe(0);
+		const monday = leaderboard(setup, addDays(MONDAY, 7));
+		expect(row(monday, 'sam')).toMatchObject({ wins: 0, clock: 0 });
+		expect(monday.lastWeek).toEqual({ members: ['sam'], wins: 1 });
+	});
+
+	it('adds to the total, with the Word and Number Wins as they were', () => {
+		const { setup, play } = setupWith();
+		play.solve('maya', MONDAY);
+		play.finish('maya', TUESDAY);
+		play.finish('maya', DAY);
+		play.stop('maya', MONDAY, 1);
+		expect(row(leaderboard(setup, DAY), 'maya')).toMatchObject({ wins: 4, word: 1, number: 2, clock: 1 });
+	});
+
+	it('isn’t needed for the streak: one try keeps it going, among the other games', () => {
+		const { setup, play } = setupWith();
+		play.stop('ross', MONDAY, 1);
+		play.solve('leo', MONDAY);
+		play.stop('leo', TUESDAY, 300);
+		play.stop('ross', TUESDAY, 1);
+		play.finish('leo', DAY, 4);
+		expect(row(leaderboard(setup, DAY), 'leo')).toMatchObject({ clock: 0, streak: 3 });
+	});
+});
+
 describe('gamesToday', () => {
 	it('lists who has started or finished each game today', () => {
 		const { setup, play } = setupWith();
@@ -190,9 +248,12 @@ describe('gamesToday', () => {
 		play.solve('sam', addDays(DAY, -1));
 		play.finish('ross', DAY, 4);
 		play.step('leo', DAY);
+		play.stop('sam', DAY, 80);
+		play.stop('maya', addDays(DAY, -1), 80);
 		expect(gamesToday(setup, DAY)).toEqual([
 			{ game: 'word', played: ['maya', 'leo'] },
-			{ game: 'numbers', played: ['ross', 'leo'] }
+			{ game: 'numbers', played: ['ross', 'leo'] },
+			{ game: 'clock', played: ['sam'] }
 		]);
 	});
 });

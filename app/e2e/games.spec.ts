@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { HEATING_URL, NOW } from '../playwright.config.ts';
+import { targetTimeFor } from '../src/lib/server/games/clock.ts';
 import { drawFor, solutionFor } from '../src/lib/server/games/numbers.ts';
 import { wordFor } from '../src/lib/server/games/today.ts';
 import { dayKey } from '../src/lib/time.ts';
@@ -56,7 +57,8 @@ async function strayTaps(page: Page, end: Locator) {
 }
 
 // The front page (AB#113). On the sample's day, Wednesday 28 October, this week has Maya with three Words and a
-// Number, Leo and Sam with two Words each, and Ross with today's Word. Last week Maya solved three Words.
+// Number, Leo and Sam with two Words each, and Ross with today's Word. Leo was the closest at Stop the clock on Monday
+// and Maya on Tuesday. Last week Maya solved three Words and was Sunday's closest.
 const gameCard = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) });
 const leaderboard = (page: Page) => page.getByRole('list', { name: 'Leaderboard' }).getByRole('listitem');
 
@@ -68,8 +70,8 @@ test('the Games tab opens the front page: the games, who’s played today, and t
 	await expect(page).toHaveURL(/\/games$/);
 	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
 
-	// Ross, Maya and Leo have started or finished each game today; Sam hasn't played either.
-	for (const game of ['Word of the day', 'Number of the day']) {
+	// Ross, Maya and Leo have started or finished each game today; Sam hasn't played any.
+	for (const game of ['Word of the day', 'Number of the day', 'Stop the clock']) {
 		const card = gameCard(page, game);
 		await expect(card).toContainText('3 of 4 played today');
 		for (const name of ['Ross', 'Maya', 'Leo']) await expect(card.getByTitle(name, { exact: true })).toBeVisible();
@@ -78,12 +80,19 @@ test('the Games tab opens the front page: the games, who’s played today, and t
 
 	await expect(page.getByText('Mon 26 Oct – Sun 1 Nov')).toBeVisible();
 	await expect(leaderboard(page)).toHaveText([
-		/^\s*1st\s*M\s*Maya\s*Word 3 · Number 1 · 6 days in a row\s*4 wins\s*$/,
-		/^\s*Joint 2nd\s*L\s*Leo\s*Word 2 · Number 0 · 5 days in a row\s*2 wins\s*$/,
-		/^\s*Joint 2nd\s*S\s*Sam\s*Word 2 · Number 0 · 3 days in a row\s*2 wins\s*$/,
-		/^\s*4th\s*R\s*Ross\s*Word 1 · Number 0\s*1 win\s*$/
+		/^\s*1st\s*M\s*Maya\s*Word 3 · Number 1 · Clock 1 · 6 days in a row\s*5 wins\s*$/,
+		/^\s*2nd\s*L\s*Leo\s*Word 2 · Number 0 · Clock 1 · 6 days in a row\s*3 wins\s*$/,
+		/^\s*3rd\s*S\s*Sam\s*Word 2 · Number 0 · Clock 0 · 3 days in a row\s*2 wins\s*$/,
+		/^\s*4th\s*R\s*Ross\s*Word 1 · Number 0 · Clock 0\s*1 win\s*$/
 	]);
-	await expect(page.getByText('Last week: Maya won, with 3 wins')).toBeVisible();
+	await expect(page.getByText('Last week: Maya won, with 4 wins')).toBeVisible();
+	await expect(page.getByText('today’s Clock win is added at midnight')).toBeVisible();
+	// Everything fits: each game's card holds what's in it, and none runs off the panel.
+	for (const box of await page.locator('.front .games, .front .game, .front .week, .front .week li').all()) {
+		expect(await box.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(
+			true
+		);
+	}
 
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('games-front.png');
@@ -95,7 +104,8 @@ test('the Games tab opens the front page: the games, who’s played today, and t
 test('a game card opens its Who’s playing, and All games goes back', async ({ page }) => {
 	for (const [game, path] of [
 		['Word of the day', /\/games\/word$/],
-		['Number of the day', /\/games\/numbers$/]
+		['Number of the day', /\/games\/numbers$/],
+		['Stop the clock', /\/games\/clock$/]
 	] as const) {
 		await page.goto('/games');
 		await gameCard(page, game).click();
@@ -603,10 +613,10 @@ async function guestStep(page: Page, a: number, op: string, b: number) {
 	await tapNumber(page, b, a === b ? 1 : 0);
 }
 
-/** What the three pages say about who has played, as text, without the header's clock. */
+/** What the four pages say about who has played, as text, without the header's clock. */
 async function playedSnapshot(page: Page) {
 	const seen: string[] = [];
-	for (const path of ['/games', '/games/word', '/games/numbers']) {
+	for (const path of ['/games', '/games/word', '/games/numbers', '/games/clock']) {
 		await page.goto(path);
 		seen.push(await page.locator('main').innerText());
 	}
@@ -616,7 +626,8 @@ async function playedSnapshot(page: Page) {
 test('each game’s Who’s playing has a Guest card after the Members’', async ({ page }) => {
 	for (const [path, line] of [
 		['/games/word', 'A practice word from an earlier day. Not kept.'],
-		['/games/numbers', 'Practice numbers from an earlier day. Not kept.']
+		['/games/numbers', 'Practice numbers from an earlier day. Not kept.'],
+		['/games/clock', 'Practice with a time from an earlier day. Not kept.']
 	] as const) {
 		await page.goto(path);
 		const guest = page.getByRole('listitem').last();
@@ -853,4 +864,248 @@ test('Stop drops a guest’s game, as does a reload or the Hub going back to Tod
 	await expect(page).toHaveURL(/\/$/);
 	await page.goto('/games/word/guest');
 	await expect(page.getByText(/go 1 of 6/)).toBeVisible();
+});
+
+// Stop the clock (AB#132). In the sample, Maya's the closest today at 0.08 away, Ross finished 0.31 away, Leo has had one
+// try, 0.59 early, and Sam hasn't played.
+const TODAY = dayKey(new Date(NOW));
+const TARGET = targetTimeFor(TODAY);
+const SECOND = 1000;
+const startButton = (page: Page) => page.getByRole('button', { name: 'Start', exact: true });
+const stopButton = (page: Page) => page.getByRole('button', { name: 'Stop', exact: true });
+const doneButton = (page: Page) => page.getByRole('button', { name: 'Done', exact: true });
+const face = (page: Page) => page.getByRole('timer');
+const tries = (page: Page) => page.getByRole('list', { name: 'Tries' }).getByRole('listitem');
+const chimes = (page: Page) => page.evaluate(() => (window as unknown as { chimes: number }).chimes);
+
+/** Opens a game of Stop the clock with the time standing still, so it moves only when a test moves it. */
+async function openClock(page: Page, url: string) {
+	await page.clock.resume();
+	await page.goto(url);
+	await expect(startButton(page)).toBeVisible();
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2 * SECOND);
+}
+
+// Moving between pages needs the time running again.
+async function closeWithDone(page: Page) {
+	await page.clock.resume();
+	await doneButton(page).click();
+	await expect(page).toHaveURL(/\/games\/clock$/);
+}
+
+/** A touch that goes down and, unless it's lifted, stays there. */
+async function touchDown(page: Page, button: Locator) {
+	const box = (await button.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+}
+
+/** A whole try, stopped after so many milliseconds. */
+async function tryFor(page: Page, ms: number) {
+	await page.clock.runFor(SECOND);
+	await startButton(page).click();
+	await page.clock.runFor(ms);
+	await stopButton(page).click();
+	await expect(startButton(page).or(doneButton(page))).toBeVisible();
+}
+
+test('Stop the clock: its Who’s playing shows the target time and its cards', async ({ page }) => {
+	await page.goto('/games/clock');
+	await expect(page.getByText(`Today’s time is ${TARGET} seconds, the same for everyone.`)).toBeVisible();
+	await expect(page.getByText('The closest at midnight gets the win.')).toBeVisible();
+	await expect(page.getByRole('listitem')).toHaveText([/Ross/, /Sam/, /Maya/, /Leo/, /Guest/]);
+	await expect(card(page, 'Ross')).toHaveText(/Finished today\s*0\.31 away/);
+	await expect(card(page, 'Maya')).toHaveText(/Closest so far\s*4 days in a row\s*0\.08 away/);
+	await expect(card(page, 'Leo')).toHaveText(/1 of 3 tries so far\s*5 days in a row\s*Carry on/);
+	await expect(card(page, 'Sam')).toHaveText(/Not played yet\s*3 days in a row\s*Play/);
+	for (const name of ['Ross', 'Maya']) await expect(card(page, name).getByRole('link')).toHaveCount(0);
+
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock.png');
+	await page.goto('/games/clock?theme=evening');
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock-evening.png');
+
+	// A finished game can't be played again that day.
+	await page.goto('/games/clock/maya');
+	await expect(page).toHaveURL(/\/games\/clock$/);
+});
+
+test('Stop the clock: Start and Stop act on touch down, and the clock hides after 2 seconds', async ({ page }) => {
+	await openClock(page, '/games/clock/sam');
+	await expect(page.getByText(`Stop at ${TARGET} seconds`)).toBeVisible();
+	await expect(page.getByText('Try 1 of 3 · 3 days in a row')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Stop for now' })).toBeVisible();
+
+	// The finger is still down when the clock starts, and lifting it does nothing.
+	await touchDown(page, startButton(page));
+	await expect(stopButton(page)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Stop for now' })).toHaveCount(0);
+	await page.clock.runFor(1500);
+	await page.mouse.up();
+	await expect(face(page)).toHaveText(/^1\.[45]$/);
+	await page.clock.runFor(450);
+	await expect(face(page)).toHaveText('1.9');
+	await page.clock.runFor(100);
+	await expect(face(page)).toHaveText('?.?');
+	await page.clock.runFor(TARGET * SECOND - 590 - 2050);
+	await expect(face(page)).toHaveText('?.?');
+	await expect(page.getByRole('link', { name: 'Stop for now' })).toHaveCount(0);
+
+	// So is it when the clock stops.
+	await touchDown(page, stopButton(page));
+	const time = (TARGET - 0.59).toFixed(2);
+	await expect(face(page)).toHaveText(time);
+	await expect(tries(page)).toHaveText([new RegExp(`^\\s*${time}\\s*0\\.59 early · best\\s*$`), 'Try 2', 'Try 3']);
+	await page.clock.runFor(SECOND);
+	await page.mouse.up();
+	await expect(startButton(page)).toBeVisible();
+	await expect(page.getByText('Try 2 of 3 · 4 days in a row')).toBeVisible();
+
+	// The second try, with the clock hidden. Leaving the page drops it, so it isn't used up.
+	await startButton(page).click();
+	await page.clock.runFor(2.5 * SECOND);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock-playing.png');
+	await page.clock.resume();
+	await page.getByRole('link', { name: 'Games', exact: true }).click();
+	await expect(page).toHaveURL(/\/games$/);
+	await page.clock.runFor(20 * SECOND);
+	await page.goto('/games/clock');
+	await expect(card(page, 'Sam')).toContainText('1 of 3 tries so far');
+
+	await openClock(page, '/games/clock/sam?theme=evening');
+	await startButton(page).click();
+	await page.clock.runFor(2.5 * SECOND);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock-playing-evening.png');
+	await page.clock.resume();
+	await page.reload();
+	await expect(page.getByText('Try 2 of 3')).toBeVisible();
+	await page.getByRole('link', { name: 'Stop for now' }).click();
+	await expect(page).toHaveURL(/\/games\/clock(\?theme=evening)?$/);
+});
+
+test('Stop the clock: a try never stopped ends 5 seconds after the target time, and is used up', async ({ page }) => {
+	await openClock(page, '/games/clock/sam');
+	await startButton(page).click();
+	await page.clock.runFor((TARGET + 5) * SECOND - 100);
+	await expect(face(page)).toHaveText('?.?');
+	await page.clock.runFor(200);
+	await expect(face(page)).toHaveText(`${TARGET + 5}.00`);
+	await expect(tries(page)).toHaveText([/0\.59 early · best/, /5\.00 late\s*$/, 'Try 3']);
+	await page.clock.resume();
+	await page.reload();
+	await expect(page.getByText('Try 3 of 3')).toBeVisible();
+});
+
+test('Stop the clock: the ending for the closest so far, closed only by Done', async ({ page }) => {
+	await openClock(page, '/games/clock/sam');
+	// Near enough to the Hub's check each minute that it comes while the ending shows, which mustn't close it.
+	const open = await page.evaluate(() => performance.now());
+	await page.clock.runFor(Math.round((57 - TARGET) * SECOND - open));
+	await startButton(page).click();
+	await page.clock.runFor(TARGET * SECOND + 50);
+	// A double tap: the second lands where Done now is.
+	await stopButton(page).click();
+	await expect(doneButton(page)).toBeVisible();
+	await doneButton(page).click();
+
+	await expect(face(page)).toHaveText(`${TARGET}.05`);
+	await expect(page.getByRole('status')).toHaveText('Closest so far today!');
+	await expect(page.locator('.burst .spark')).toHaveCount(12);
+	expect(await chimes(page)).toBe(1);
+	await expect(page.getByText('Finished today · 4 days in a row')).toBeVisible();
+	await expect(tries(page)).toHaveText([/0\.59 early\s*$/, /5\.00 late\s*$/, /0\.05 late · best/]);
+	await expect(page.getByRole('list', { name: 'Today' }).getByRole('listitem')).toHaveText([
+		/Sam\s*0\.05 away · closest so far/,
+		/Maya\s*0\.08 away\s*$/,
+		/Ross\s*0\.31 away\s*$/,
+		/Leo\s*0\.59 away\s*$/
+	]);
+	await expect(page.getByRole('link', { name: 'Stop for now' })).toHaveCount(0);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock-ending.png');
+
+	const checked = page.waitForResponse(/\/games\/clock\/sam\/__data\.json/);
+	await page.clock.resume();
+	await checked;
+	// Time for the page to act on what it was sent.
+	await page.waitForTimeout(500);
+	await face(page).click();
+	await page.getByRole('list', { name: 'Today' }).click();
+	await page.mouse.click(960, 540);
+	await expect(page.getByRole('status')).toHaveText('Closest so far today!');
+	expect(await chimes(page)).toBe(1);
+
+	await closeWithDone(page);
+	await expect(card(page, 'Sam')).toHaveText(/Closest so far\s*4 days in a row\s*0\.05 away/);
+	await expect(card(page, 'Maya')).toContainText('Finished today');
+	await expect(card(page, 'Sam').getByRole('link')).toHaveCount(0);
+});
+
+test('Stop the clock: the ending for anyone else is quieter, and closes by itself', async ({ page }) => {
+	await openClock(page, '/games/clock/leo');
+	await tryFor(page, TARGET * SECOND - 200);
+	await tryFor(page, TARGET * SECOND + 340);
+	await expect(page.getByRole('status')).toHaveText('Your closest was 0.20 away');
+	await expect(face(page)).toHaveText((TARGET - 0.2).toFixed(2));
+	await expect(tries(page)).toHaveText([/0\.59 early\s*$/, /0\.20 early · best/, /0\.34 late\s*$/]);
+	await expect(page.locator('.burst')).toHaveCount(0);
+	expect(await chimes(page)).toBe(0);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock-ending-quiet.png');
+	await page.clock.runFor(11 * SECOND);
+	await expect(doneButton(page)).toBeVisible();
+	await page.clock.runFor(1.5 * SECOND);
+	await page.clock.resume();
+	await expect(page).toHaveURL(/\/games\/clock$/);
+	await expect(card(page, 'Leo')).toHaveText(/Finished today\s*5 days in a row\s*0\.20 away/);
+});
+
+test('Stop the clock: a tie for the closest has the stars too, in the Evening theme', async ({ page }) => {
+	// The heating tests' Hub has its own sample games, where Maya's 0.08 away and Sam hasn't played yet.
+	await openClock(page, `${HEATING_URL}/games/clock/sam?theme=evening`);
+	await tryFor(page, TARGET * SECOND + 1200);
+	await tryFor(page, TARGET * SECOND - 80);
+	await tryFor(page, TARGET * SECOND + 300);
+	await expect(page.getByRole('status')).toHaveText('Closest so far today!');
+	expect(await chimes(page)).toBe(1);
+	await expect(page.getByRole('list', { name: 'Today' }).getByRole('listitem')).toHaveText([
+		/Sam\s*0\.08 away · closest so far/,
+		/Maya\s*0\.08 away · closest so far/,
+		/Ross/,
+		/Leo/
+	]);
+	// The heating tests change this Hub's target while they run, so the header's heating is hidden.
+	await page.addStyleTag({ content: '.heating { visibility: hidden; }' });
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('games-clock-ending-evening.png');
+});
+
+test('Stop the clock: a guest gets three practice tries, and nothing is kept', async ({ page }) => {
+	const before = await playedSnapshot(page);
+	await page.goto('/games/clock');
+	await page.getByRole('link', { name: /Guest/ }).click();
+	await expect(page).toHaveURL(/\/games\/clock\/guest$/);
+	await expect(page.getByRole('heading', { name: 'Guest’s practice clock' })).toBeVisible();
+	const text = (await page.getByText(/^The time from \w+day \d+ \w+ · try 1 of 3 · not kept$/).textContent())!;
+	const date = /from (\w+ \d+ \w+)/.exec(text)![1]!;
+	const day = new Date(`${date} 2026 12:00 UTC`).toISOString().slice(0, 10);
+	expect(day < TODAY).toBe(true);
+	const target = targetTimeFor(day);
+	await expect(page.getByText(`Stop at ${target} seconds`)).toBeVisible();
+
+	let sent = 0;
+	page.on('request', (request) => (sent += request.method() === 'POST' ? 1 : 0));
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2 * SECOND);
+	for (const by of [-400, 60, 900]) await tryFor(page, target * SECOND + by);
+	await expect(tries(page)).toHaveText([/0\.40 early\s*$/, /0\.06 late · best/, /0\.90 late\s*$/]);
+	await expect(page.getByRole('status')).toHaveText('Your closest was 0.06 away');
+	expect(await chimes(page)).toBe(0);
+	await expect(page.getByRole('list', { name: 'Today' })).toHaveCount(0);
+	expect(sent).toBe(0);
+	await page.clock.runFor(SECOND);
+	await closeWithDone(page);
+	expect(await playedSnapshot(page)).toEqual(before);
 });
