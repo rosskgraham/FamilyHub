@@ -1,6 +1,6 @@
-// Family Wars (AB#198): two players take turns to throw custard pies across a cake landscape. This is the game itself:
-// the landscape, throw, wind, hits, bites and turns, apart from the drawing (family-wars-scene.ts). The numbers are the
-// prototype's (design/mockups/games/family-wars.html), agreed by playing it. Nothing here is saved.
+// Family Wars (AB#198): two players take turns to throw food across a cake landscape. This is the game itself: the
+// landscape, foods, throw, wind, hits, bites and turns, apart from the drawing (family-wars-scene.ts). The numbers are
+// the prototype's (design/mockups/games/family-wars.html), agreed by playing it. Nothing here is saved.
 
 /** The size of the game, the Hub's main area, in its own pixels. */
 export const WIDTH = 1856;
@@ -17,21 +17,113 @@ const SLOWEST = 300;
 const FASTEST = 1450;
 
 const GRAVITY = 900;
-/** The strongest wind, either way, and how hard each point of it pushes the pie. */
+/** The strongest wind, either way, and how hard each point of it pushes a custard pie. */
 export const MAX_WIND = 5;
 const WIND_PUSH = 28;
 
-/** How near the middle of the other player a pie bursts on them, and how near one that lands still counts as a hit. */
-const TOUCHES = 72;
-const NEAR_MISS = 110;
-const BITE = 62;
+/** Something to throw (AB#202). Its speed, fall and push from the wind are against the custard pie's. */
+export interface Food {
+	id: 'pie' | 'sprout' | 'jelly' | 'melon' | 'pizza';
+	name: string;
+	/** How it flies, for whoever's choosing. */
+	about: string;
+	speed: number;
+	fall: number;
+	blown: number;
+	/** How near the middle of the other player it bursts on them, and how near a landing still counts as a hit. */
+	touches: number;
+	near: number;
+	/** How far each way it bites the cake. */
+	bite: number;
+	/** How much of its speed off the cake it keeps when it bounces, which it does once. 0 if it doesn't. */
+	bounce: number;
+	spins: boolean;
+	/** Its splat: mostly the first colour, with some of the second. */
+	colours: readonly [string, string];
+	/** How many blobs fly off its splat. */
+	blobs: number;
+}
+
+const PIE: Food = {
+	id: 'pie',
+	name: 'Custard pie',
+	about: 'Flies in a curve. Landing close is enough.',
+	speed: 1,
+	fall: 1,
+	blown: 1,
+	touches: 72,
+	near: 110,
+	bite: 62,
+	bounce: 0,
+	spins: true,
+	colours: ['#fff6d6', '#f2c14e'],
+	blobs: 22
+};
+
+/** In the order they're shown. */
+export const FOODS: readonly Food[] = [
+	PIE,
+	{
+		...PIE,
+		id: 'sprout',
+		name: 'Sprout',
+		about: 'Fast and hardly blown about, but needs a direct hit.',
+		speed: 1.3,
+		blown: 0.3,
+		touches: 76,
+		near: 0,
+		bite: 26,
+		colours: ['#6fae3c', '#a9d36f']
+	},
+	{
+		...PIE,
+		id: 'jelly',
+		name: 'Jelly',
+		about: 'Bounces once, then splats.',
+		speed: 0.95,
+		touches: 62,
+		near: 66,
+		bite: 46,
+		bounce: 0.62,
+		colours: ['#e5355f', '#ff8fa8']
+	},
+	{
+		...PIE,
+		id: 'melon',
+		name: 'Watermelon',
+		about: 'Heavy, so pull hard. Takes a huge bite out of the cake.',
+		speed: 0.96,
+		fall: 1.15,
+		blown: 0.3,
+		touches: 70,
+		near: 84,
+		bite: 125,
+		colours: ['#e8414e', '#2f8f46'],
+		blobs: 40
+	},
+	{
+		...PIE,
+		id: 'pizza',
+		name: 'Pizza frisbee',
+		about: 'Glides nearly straight, but the wind takes it.',
+		speed: 0.8,
+		fall: 0.36,
+		blown: 2.4,
+		touches: 74,
+		near: 94,
+		bite: 34,
+		spins: false,
+		colours: ['#f3b63f', '#c9382b']
+	}
+];
+
 /** A bite never goes through the bottom of the cake. */
 const LOWEST_GROUND = HEIGHT - 34;
-/** How far past the sides and the bottom a pie is gone for good. */
+/** How far past the sides and the bottom a throw is gone for good. */
 const PAST_SIDE = 400;
 const PAST_BOTTOM = 40;
 const FALL_SPEED = 420;
-/** Seconds from a pie landing to the next turn. */
+/** Seconds from a throw landing to the next turn. */
 const REST = 1.3;
 
 /** How fast the winner jumps, in radians a second with a jump every half turn, and the most seconds they do it for. */
@@ -56,25 +148,27 @@ export interface Fighter extends Point {
 	/** Which way they face: 1 to the right, -1 to the left. */
 	dir: 1 | -1;
 	hearts: number;
-	/** The custard on them, one for each hit, from the middle of their body. */
-	splats: { x: number; y: number; r: number }[];
+	/** The food on them, one for each hit, from the middle of their body. */
+	splats: { x: number; y: number; r: number; colours: Food['colours'] }[];
 	/** 1 when they're hit, down to 0 as the hop ends. */
 	hop: number;
 }
 
+/** What's in the air, whichever food it is: the one chosen by whoever's turn it is. */
 export interface Pie extends Point {
 	vx: number;
 	vy: number;
 	spin: number;
+	bounced?: boolean;
 }
 
-/** A blob of custard flying off a splat. */
+/** A blob of food flying off a splat. */
 interface Bit extends Point {
 	vx: number;
 	vy: number;
 	r: number;
 	left: number;
-	filling: boolean;
+	colour: string;
 }
 
 /** Where a finger went down, and where it is now. */
@@ -92,6 +186,8 @@ export interface Game {
 	/** Whole points, below 0 to the left. */
 	wind: number;
 	turn: Side;
+	/** What each player has chosen to throw, kept from one of their turns to the next. */
+	foods: [Food, Food];
 	/** Taking aim, the pie in the air, the pause after it lands, or the end. */
 	phase: 'aim' | 'fly' | 'rest' | 'over';
 	pie: Pie | null;
@@ -148,6 +244,7 @@ export function newGame(random: Random): Game {
 		fighters,
 		ground: landscape(random, fighters),
 		turn: random() < 0.5 ? 0 : 1,
+		foods: [PIE, PIE],
 		wind: newWind(random),
 		phase: 'aim',
 		pie: null,
@@ -161,50 +258,80 @@ export function newGame(random: Random): Game {
 	};
 }
 
-/** Where a player holds their pie, and it's thrown from. */
+/** What the player whose turn it is has chosen. */
+export const foodOf = ({ foods, turn }: Game): Food => foods[turn];
+
+/** Chooses what the player whose turn it is will throw. Only while they take aim. */
+export function choose(game: Game, food: Food) {
+	if (game.phase === 'aim') game.foods[game.turn] = food;
+}
+
+/** Where a player holds their food, and it's thrown from. */
 export const hand = ({ x, y, dir }: Fighter): Point => ({ x: x + dir * 34, y: y - 134 });
 
 /** The throw a pull makes: the opposite way, and harder the further it goes, up to MAX_PULL. Null if it's too short. */
-export function throwOf({ from, to }: Pull): { power: number; vx: number; vy: number } | null {
+export function throwOf({ from, to }: Pull, food = PIE): { power: number; vx: number; vy: number } | null {
 	const dx = from.x - to.x;
 	const dy = from.y - to.y;
 	const length = Math.hypot(dx, dy);
 	if (length < MIN_PULL) return null;
 	const power = Math.min(length, MAX_PULL) / MAX_PULL;
-	const speed = SLOWEST + power * (FASTEST - SLOWEST);
+	const speed = (SLOWEST + power * (FASTEST - SLOWEST)) * food.speed;
 	return { power, vx: (dx / length) * speed, vy: (dy / length) * speed };
 }
 
 /** Moves a pie on by one step. */
-function fly(pie: Pie, wind: number) {
-	pie.vx += wind * WIND_PUSH * STEP;
-	pie.vy += GRAVITY * STEP;
+function fly(pie: Pie, food: Food, wind: number) {
+	pie.vx += wind * WIND_PUSH * food.blown * STEP;
+	pie.vy += GRAVITY * food.fall * STEP;
 	pie.x += pie.vx * STEP;
 	pie.y += pie.vy * STEP;
-	pie.spin += 7 * STEP;
+	if (food.spins) pie.spin += 7 * STEP;
+}
+
+const inCake = (ground: number[], { x, y }: Point) => {
+	const top = ground[Math.round(x)];
+	return top !== undefined && y >= top;
+};
+
+/** Bounces a pie off the cake, the way the slope sends it. */
+function bounce(pie: Pie, food: Food, ground: number[]) {
+	const i = clamp(Math.round(pie.x), 8, WIDTH - 8);
+	const slope = (ground[i + 8]! - ground[i - 8]!) / 16;
+	const length = Math.hypot(slope, 1);
+	const away = { x: slope / length, y: -1 / length };
+	const into = pie.vx * away.x + pie.vy * away.y;
+	pie.vx = (pie.vx - 2 * into * away.x) * 0.8;
+	pie.vy = (pie.vy - 2 * into * away.y) * food.bounce;
+	pie.y = ground[i]! - 4;
+	pie.bounced = true;
 }
 
 /** The start of the way a pull would throw the pie, as dots. None if it's too short to throw. */
 export function aimDots(game: Game, pull: Pull): Point[] {
-	const thrown = throwOf(pull);
+	const food = foodOf(game);
+	const thrown = throwOf(pull, food);
 	if (!thrown) return [];
 	const pie: Pie = { ...hand(game.fighters[game.turn]), vx: thrown.vx, vy: thrown.vy, spin: 0 };
 	return Array.from({ length: DOTS }, () => {
-		for (let i = 0; i < STEPS_PER_DOT; i++) fly(pie, game.wind);
+		for (let i = 0; i < STEPS_PER_DOT; i++) {
+			fly(pie, food, game.wind);
+			if (food.bounce && !pie.bounced && inCake(game.ground, pie)) bounce(pie, food, game.ground);
+		}
 		return { x: pie.x, y: pie.y };
 	});
 }
 
 /** Lets go of a pull. One that's too short throws nothing, and keeps the turn. */
 export function letGo(game: Game, pull: Pull) {
-	const thrown = throwOf(pull);
+	const thrown = throwOf(pull, foodOf(game));
 	if (game.phase !== 'aim' || !thrown) return;
 	game.pie = { ...hand(game.fighters[game.turn]), vx: thrown.vx, vy: thrown.vy, spin: 0 };
 	game.throws++;
 	game.phase = 'fly';
 }
 
-function splat(game: Game, { x, y }: Point, count: number, random: Random) {
+function splat(game: Game, { x, y }: Point, count: number, [most, some]: Food['colours'], random: Random) {
 	for (let i = 0; i < count; i++) {
 		const angle = between(random, 0, 6.3);
 		const speed = between(random, 80, 420);
@@ -215,7 +342,7 @@ function splat(game: Game, { x, y }: Point, count: number, random: Random) {
 			vy: Math.sin(angle) * speed - 160,
 			r: between(random, 5, 15),
 			left: between(random, 0.5, 1.1),
-			filling: random() < 0.3
+			colour: random() < 0.3 ? some : most
 		});
 	}
 }
@@ -223,17 +350,17 @@ function splat(game: Game, { x, y }: Point, count: number, random: Random) {
 /** Custard everywhere, for the end of the game. */
 export function celebrate(game: Game, random: Random) {
 	for (let i = 0; i < 5; i++)
-		splat(game, { x: between(random, 300, WIDTH - 300), y: between(random, 150, 400) }, 16, random);
+		splat(game, { x: between(random, 300, WIDTH - 300), y: between(random, 150, 400) }, 16, PIE.colours, random);
 }
 
 /** How far a point is from the middle of a player's body. */
 const awayFrom = (fighter: Fighter, { x, y }: Point) => Math.hypot(x - fighter.x, y - (fighter.y - 60));
 
 /** The cake with a bite out of it. A new list, so the drawing can tell that it's changed. */
-function bitten(before: number[], { x, y }: Point): number[] {
+function bitten(before: number[], { x, y }: Point, bite: number): number[] {
 	const ground = [...before];
-	for (let i = Math.max(0, Math.ceil(x - BITE)); i <= Math.min(WIDTH, x + BITE); i++) {
-		const bottom = y + Math.sqrt(BITE ** 2 - (i - x) ** 2) * 0.75;
+	for (let i = Math.max(0, Math.ceil(x - bite)); i <= Math.min(WIDTH, x + bite); i++) {
+		const bottom = y + Math.sqrt(bite ** 2 - (i - x) ** 2) * 0.75;
 		if (ground[i]! < bottom) ground[i] = Math.min(bottom, LOWEST_GROUND);
 	}
 	return ground;
@@ -242,26 +369,33 @@ function bitten(before: number[], { x, y }: Point): number[] {
 // Only the other player can be hit, so a throw never costs the thrower a heart.
 function land(game: Game, pie: Pie, random: Random) {
 	const foe = game.fighters[other(game.turn)];
-	splat(game, pie, 22, random);
-	if (awayFrom(foe, pie) < NEAR_MISS) {
+	const { touches, near, bite, colours, blobs } = foodOf(game);
+	splat(game, pie, blobs, colours, random);
+	if (awayFrom(foe, pie) < Math.max(touches, near)) {
 		game.landing = 'hit';
 		foe.hearts--;
 		foe.hop = 1;
-		foe.splats.push({ x: between(random, -24, 24), y: between(random, -26, 22), r: between(random, 20, 30) });
+		foe.splats.push({
+			x: between(random, -24, 24),
+			y: between(random, -26, 22),
+			r: between(random, 20, 30),
+			colours
+		});
 	} else {
 		game.landing = pie.x < 0 || pie.x > WIDTH || pie.y >= HEIGHT ? 'off' : 'miss';
-		if (pie.y < HEIGHT && pie.x > -BITE && pie.x < WIDTH + BITE) game.ground = bitten(game.ground, pie);
+		if (pie.y < HEIGHT && pie.x > -bite && pie.x < WIDTH + bite) game.ground = bitten(game.ground, pie, bite);
 	}
 	game.pie = null;
 	game.phase = 'rest';
 	game.rest = REST;
 }
 
-function hasLanded({ fighters, ground, turn }: Game, pie: Pie): boolean {
-	const under = ground[Math.round(pie.x)];
+const touching = (game: Game, pie: Pie) => awayFrom(game.fighters[other(game.turn)], pie) < foodOf(game).touches;
+
+function hasLanded(game: Game, pie: Pie): boolean {
 	return (
-		awayFrom(fighters[other(turn)], pie) < TOUCHES ||
-		(under !== undefined && pie.y >= under) ||
+		touching(game, pie) ||
+		inCake(game.ground, pie) ||
 		pie.y > HEIGHT + PAST_BOTTOM ||
 		pie.x < -PAST_SIDE ||
 		pie.x > WIDTH + PAST_SIDE
@@ -286,8 +420,12 @@ export function step(game: Game, random: Random) {
 	game.bits = game.bits.filter((bit) => bit.left > 0);
 
 	if (game.phase === 'fly' && game.pie) {
-		fly(game.pie, game.wind);
-		if (hasLanded(game, game.pie)) land(game, game.pie, random);
+		const food = foodOf(game);
+		fly(game.pie, food, game.wind);
+		if (food.bounce && !game.pie.bounced && inCake(game.ground, game.pie) && !touching(game, game.pie)) {
+			bounce(game.pie, food, game.ground);
+			splat(game, game.pie, 6, food.colours, random);
+		} else if (hasLanded(game, game.pie)) land(game, game.pie, random);
 	} else if (game.phase === 'rest') {
 		game.rest -= STEP;
 		if (game.rest > 0) return;

@@ -2,7 +2,7 @@
 // (none) and who throws first (the player on the right) are the same each game, so a throw found here to hit does so on
 // the screen too.
 import { expect, type Page } from '@playwright/test';
-import { letGo, newGame, step, type Pull, type Side } from '../src/lib/family-wars.ts';
+import { choose, FOODS, letGo, newGame, step, type Food, type Pull, type Side } from '../src/lib/family-wars.ts';
 
 const HALF = () => 0.5;
 
@@ -11,7 +11,10 @@ export const choice = (page: Page, name: string) =>
 export const wars = (page: Page) => page.getByRole('region', { name: 'Family Wars' });
 export const player = (page: Page, name: string) => wars(page).getByRole('group', { name, exact: true });
 export const says = (page: Page) => wars(page).getByRole('status');
-export const picture = (page: Page) => page.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+/** The game's own canvas, not the foods' pictures. */
+export const game = (page: Page) => wars(page).locator('> canvas');
+export const food = (page: Page, name: string) => wars(page).getByRole('button', { name, exact: true });
+export const picture = (page: Page) => game(page).evaluate((c: HTMLCanvasElement) => c.toDataURL());
 
 /** Makes the page's random numbers all a half or, from a seed, varied but the same every run (mulberry32). */
 export async function fixRandom(page: Page, seed: number | null = null) {
@@ -44,12 +47,16 @@ export async function pullBack(page: Page, { x, y }: { x: number; y: number }) {
 }
 
 /** The pull that hits the other player, when the random numbers are all a half. */
-export function pullThatHits(turn: Side): { x: number; y: number } {
+export function pullThatHits(turn: Side, id: Food['id'] = 'pie'): { x: number; y: number } {
 	for (let across = 100; across <= 210; across += 5) {
 		const to = { x: turn === 0 ? -across : across, y: across };
 		const pull: Pull = { from: { x: 0, y: 0 }, to };
 		const game = newGame(HALF);
 		game.turn = turn;
+		choose(
+			game,
+			FOODS.find((food) => food.id === id)!
+		);
 		letGo(game, pull);
 		while (game.phase === 'fly') step(game, HALF);
 		if (game.landing === 'hit') return to;

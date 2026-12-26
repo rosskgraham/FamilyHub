@@ -253,11 +253,11 @@ One run of the clock in Stop the clock, measured to the hundredth of a second. O
 _Avoid_: Go (that's Word of the day), attempt, turn
 
 **Family Wars**:
-The Games Section's game for two people together: a food fight, taking turns to throw custard pies across a cake landscape, with wind. Two Members play, or a Member and a Guest, with three Hearts each, and the last one standing wins. It's just for fun: nothing is saved, so it's never a Win, a streak or "played today".
+The Games Section's game for two people together: a food fight, taking turns to choose a food (custard pie, sprout, jelly, watermelon or pizza frisbee) and throw it across a cake landscape, with wind. Two Members play, or a Member and a Guest, with three Hearts each, and the last one standing wins. It's just for fun: nothing is saved, so it's never a Win, a streak or "played today".
 _Avoid_: Worms (another game's name)
 
 **Heart**:
-One of a player's three lives in Family Wars, lost to a pie that hits them or lands close by. A throw never costs the thrower one.
+One of a player's three lives in Family Wars, lost to a food that hits them or, for all but the sprout, lands close by. Every hit takes one, whatever the food. A throw never costs the thrower one.
 _Avoid_: Life, health, Star (that's Chores)
 
 **Win**:
