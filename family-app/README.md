@@ -97,6 +97,12 @@ The backend lets the app call it from `http://localhost:5173` as well as its own
 - `static/icons/`: the home-screen icons, made from `static/logo.svg` (a copy of `site/logo.svg`) by `npm run icons`. Run it again after changing the logo, and commit the results. The sign-in screens show `static/logo.svg` itself. The wall app keeps a copy as well, at `app/static/logo.svg`, for its browser-tab icon; a test in each app fails if its copy differs from `site/logo.svg`.
 - The colours are the Hub's (`app/src/lib/theme.ts`): its Day theme when the phone is set to light, its Evening theme when dark. They're copied rather than shared, until there's enough in common to share (decided 22 November 2026).
 
+## Which version a phone is running
+
+Tap the circle at the top: the line under **Sign out** says when the app was built, in UK time, and its short commit, such as "Version 2 Dec 06:45 · 2b82687" (AB#155). It's built into the app (`src/lib/version.ts`), so it's the version the phone is running, signal or not. A build with no commit, as on a PC, says "Development build"; the pipeline sets it, as `FAMILYHUB_COMMIT`.
+
+To see whether the phone is behind, open `/_app/version.json` at the app's address: it has the live version's build time, in UTC, and commit. A phone that's behind downloads the new version when the app is opened, and runs it the next time.
+
 ## Run it on the PC
 
 You need Node 24, as CI uses.

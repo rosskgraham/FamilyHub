@@ -38,6 +38,8 @@ sw.addEventListener('fetch', (event) => {
 	if (request.method !== 'GET') return;
 	// Only the app's own files. Calls to the API go to the network, untouched.
 	if (url.origin !== sw.location.origin) return;
+	// The live version, to compare with the phone's (AB#155): opened in a browser, it isn't a page of the app.
+	if (url.pathname === '/_app/version.json') return;
 
 	event.respondWith(
 		(async () => {

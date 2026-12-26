@@ -24,6 +24,7 @@ export default defineConfig({
 		timeout: 180_000,
 		// Sample settings only, whatever is in family-app/.env.
 		env: {
+			FAMILYHUB_COMMIT: '2b82687c0ffee0123456789abcdef0123456789a',
 			VITE_FAMILYHUB_ENTRA_TENANT_ID: 'e2e-tenant',
 			VITE_FAMILYHUB_ENTRA_SUBDOMAIN: 'e2e',
 			VITE_FAMILYHUB_APP_CLIENT_ID: 'e2e-client',
