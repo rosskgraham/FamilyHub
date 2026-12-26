@@ -124,7 +124,15 @@ export const MIGRATIONS = [
 		time INTEGER NOT NULL,
 		at TEXT NOT NULL
 	);
-	CREATE INDEX clock_tries_day ON clock_tries (day);`
+	CREATE INDEX clock_tries_day ON clock_tries (day);`,
+	// Snake (AB#203): each Member's best score on each day, and when they got it. A score of 0 isn't kept.
+	`CREATE TABLE snake_scores (
+		day TEXT NOT NULL,
+		member TEXT NOT NULL,
+		score INTEGER NOT NULL,
+		at TEXT NOT NULL,
+		PRIMARY KEY (day, member)
+	);`
 ];
 
 /** Opens the database at `path`, creating and upgrading it as needed. `:memory:` keeps it in memory. */

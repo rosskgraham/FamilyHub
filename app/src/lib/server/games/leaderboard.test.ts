@@ -45,6 +45,10 @@ function setupWith() {
 		/** A try at stopping the clock, so many hundredths late, or early if it's less than none. */
 		stop(member: string, day: DayKey, late: number) {
 			store.recordTry({ day, member, time: targetTimeFor(day) * 100 + late, at: at(day) });
+		},
+		/** A game of Snake, with so many fruit eaten. */
+		snake(member: string, day: DayKey, score: number) {
+			store.recordScore({ day, member, score, at: at(day) });
 		}
 	};
 	return { setup: { household: sampleHousehold, store, sample: true }, play };
@@ -240,6 +244,52 @@ describe('Stop the clock’s Win', () => {
 	});
 });
 
+describe('Snake’s Win', () => {
+	const TUESDAY = addDays(MONDAY, 1);
+	const SUNDAY = addDays(MONDAY, 6);
+	const snakeOf = (board: ReturnType<typeof leaderboard>) =>
+		Object.fromEntries(board.rows.map((r) => [r.member, r.snake]));
+
+	it('goes to the day’s best score once the day is over, and not before', () => {
+		const { setup, play } = setupWith();
+		play.snake('maya', TUESDAY, 3);
+		play.snake('maya', TUESDAY, 12);
+		play.snake('leo', TUESDAY, 11);
+		expect(snakeOf(leaderboard(setup, TUESDAY))).toEqual({ maya: 0, leo: 0, ross: 0, sam: 0 });
+		expect(snakeOf(leaderboard(setup, DAY))).toEqual({ maya: 1, leo: 0, ross: 0, sam: 0 });
+	});
+
+	it('goes to each on a tie, and to someone who’s the only one to play', () => {
+		const { setup, play } = setupWith();
+		play.snake('maya', MONDAY, 7);
+		play.snake('leo', MONDAY, 7);
+		play.snake('ross', MONDAY, 6);
+		play.snake('sam', TUESDAY, 1);
+		expect(snakeOf(leaderboard(setup, DAY))).toEqual({ maya: 1, leo: 1, ross: 0, sam: 1 });
+	});
+
+	it('goes to the week that has just ended when it’s Sunday’s, and adds to the other Wins', () => {
+		const { setup, play } = setupWith();
+		play.snake('sam', SUNDAY, 4);
+		play.stop('sam', SUNDAY, 3);
+		play.solve('sam', SUNDAY);
+		play.snake('leo', MONDAY, 2);
+		expect(row(leaderboard(setup, SUNDAY), 'leo')).toMatchObject({ wins: 1, snake: 1 });
+		const monday = leaderboard(setup, addDays(MONDAY, 7));
+		expect(row(monday, 'sam')).toMatchObject({ wins: 0, snake: 0 });
+		expect(monday.lastWeek).toEqual({ members: ['sam'], wins: 3 });
+	});
+
+	it('isn’t needed for the streak: one fruit keeps it going, among the other games', () => {
+		const { setup, play } = setupWith();
+		play.solve('leo', MONDAY);
+		play.snake('leo', TUESDAY, 1);
+		play.snake('ross', TUESDAY, 9);
+		play.stop('leo', DAY, 90);
+		expect(row(leaderboard(setup, DAY), 'leo')).toMatchObject({ snake: 0, streak: 3 });
+	});
+});
+
 describe('gamesToday', () => {
 	it('lists who has started or finished each game today', () => {
 		const { setup, play } = setupWith();
@@ -250,10 +300,13 @@ describe('gamesToday', () => {
 		play.step('leo', DAY);
 		play.stop('sam', DAY, 80);
 		play.stop('maya', addDays(DAY, -1), 80);
+		play.snake('leo', DAY, 1);
+		play.snake('ross', addDays(DAY, -1), 8);
 		expect(gamesToday(setup, DAY)).toEqual([
 			{ game: 'word', played: ['maya', 'leo'] },
 			{ game: 'numbers', played: ['ross', 'leo'] },
-			{ game: 'clock', played: ['sam'] }
+			{ game: 'clock', played: ['sam'] },
+			{ game: 'snake', played: ['leo'] }
 		]);
 	});
 });

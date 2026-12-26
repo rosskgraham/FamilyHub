@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { NOW, TIMERS_URL } from '../playwright.config.ts';
 import { countDrawings, expectStill, picture, player, pullBack, pullThatHits, says, startWars } from './family-wars.ts';
+import * as snake from './snake.ts';
 
 // The kitchen timers (AB#151): the Timer button and the soonest timer in the header, and the Timers panel. They run
 // on a Hub of their own, in order, each test clearing what the one before started. The formatting and steps are tested
@@ -471,4 +472,26 @@ test('Family Wars isn’t redrawn while a timer has it paused, but for a change 
 	const paused = await picture(page);
 	await page.clock.runFor(1000);
 	expect((await picture(page)) === paused, 'it carries on').toBe(false);
+});
+
+test('a timer ringing holds Snake still, and once stopped it counts down and carries on from the same place', async ({
+	page,
+	request
+}) => {
+	const started = await request.post('/api/timers', { data: { minutes: 1 }, headers: { origin: TIMERS_URL } });
+	expect(started.status()).toBe(201);
+	await page.clock.install({ time: new Date(NOW) });
+	await page.goto('/games/snake');
+	await page.clock.pauseAt(at(0.9));
+	await snake.start(page, 'Guest', [[0, 0]]);
+	await page.clock.runFor(7000);
+	const ringing = page.locator('#ringing');
+	await expect(ringing).toBeVisible();
+	await page.clock.runFor(100);
+	const held = await snake.bodyPixels(page);
+	await page.clock.runFor(3000);
+	expect((await snake.bodyPixels(page)) === held, 'the snake keeps still').toBe(true);
+	await ringing.getByRole('button', { name: 'Stop' }).click();
+	await expect(ringing).toBeHidden();
+	await snake.countsDown(page, held);
 });

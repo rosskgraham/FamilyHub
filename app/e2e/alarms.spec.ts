@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { NOW, TIMERS_URL } from '../playwright.config.ts';
 import { player, pullBack, pullThatHits, says, startWars } from './family-wars.ts';
+import * as snake from './snake.ts';
 
 // Alarms at a time of day (AB#153): the Alarms tab of the Timers panel, and an alarm ringing. They run on the Hub the
 // timer tests use, in order, each test clearing the alarms the one before set. That Hub's clock is fixed at NOW,
@@ -284,4 +285,23 @@ test('an alarm ringing drops a pull in Family Wars without throwing, and keeps t
 	await pullBack(page, pullThatHits(1));
 	await page.mouse.up();
 	await expect(says(page)).toHaveText('Splat! Maya is hit');
+});
+
+test('an alarm ringing holds Snake still, and once stopped it counts down before carrying on', async ({
+	page,
+	request
+}) => {
+	await add(request, { time: '08:16' });
+	await page.goto('/games/snake');
+	await snake.start(page, 'Guest', [[0, 0]]);
+	await page.clock.setFixedTime(at(1));
+	const ringing = page.locator('#ringing');
+	await expect(ringing).toBeVisible();
+	const held = await snake.bodyPixels(page);
+	await page.waitForTimeout(1000);
+	expect((await snake.bodyPixels(page)) === held, 'the snake keeps still').toBe(true);
+	await ringing.getByRole('button', { name: 'Stop' }).click();
+	await expect(ringing).toBeHidden();
+	await expect(snake.region(page).getByRole('status')).toHaveText(/[321]/);
+	await expect.poll(async () => (await snake.bodyPixels(page)) === held).toBe(false);
 });

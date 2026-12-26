@@ -27,6 +27,29 @@
 		<span class="tile">75</span>
 		<span class="tile">×</span>
 		<span class="tile">8</span>
+	{:else if game === 'snake'}
+		<svg class="snake" viewBox="0 0 94 44">
+			<path
+				d="M8 32H40V14H76"
+				fill="none"
+				stroke="var(--purple-solid)"
+				stroke-width="16"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+			<ellipse cx="78" cy="14" rx="14" ry="12" fill="var(--purple-solid)" />
+			<circle cx="82" cy="9" r="4" fill="#fff" />
+			<circle cx="82" cy="19" r="4" fill="#fff" />
+			<circle cx="83.5" cy="9" r="2" fill="#1c1420" />
+			<circle cx="83.5" cy="19" r="2" fill="#1c1420" />
+		</svg>
+		<svg viewBox="0 0 44 44">
+			<path d="M22 40C2 26 6 10 22 14C38 10 42 26 22 40z" fill="#e0263f" />
+			<path d="M12 13q10-8 20 0q-10 6-20 0z" fill="#2f8f46" />
+			<circle cx="16" cy="22" r="1.6" fill="#ffe08a" />
+			<circle cx="28" cy="22" r="1.6" fill="#ffe08a" />
+			<circle cx="22" cy="28" r="1.6" fill="#ffe08a" />
+		</svg>
 	{:else if game === 'wars'}
 		{@render player('var(--green-solid)')}
 		<svg viewBox="0 0 44 44">
@@ -53,6 +76,9 @@
 	svg {
 		width: 44px;
 		height: 44px;
+	}
+	svg.snake {
+		width: 94px;
 	}
 	.target,
 	.tile {
