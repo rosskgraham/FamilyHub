@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Snake prototype</title>
-<meta name="claude:search" content="A playable prototype of Snake for a shared touchscreen. Pick a player, then swipe anywhere, or use arrow buttons, to steer a cartoon snake around a picnic cloth and eat fruit. It grows and speeds up; hitting a wall or itself ends the game. The classic arcade and phone game.">
+<meta name="claude:search" content="A playable prototype of Snake for a shared touchscreen. Pick a player, then swipe anywhere, or use arrow buttons, to steer a cartoon snake around a picnic cloth and eat fruit. It grows and speeds up, goes off one side and comes back on the other, and running into itself ends the game. The classic arcade and phone game.">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700;800&display=swap">
 <style>
@@ -43,7 +43,7 @@ h1,h2{margin:0;font-size:56px;font-weight:800;line-height:1.1}p{margin:8px 0 22p
 <div id="hud" hidden><span class="dot" id="dot"></span><b id="name"></b><span id="score" aria-label="Score">0</span><span id="best"></span><button id="pause" type="button">Pause</button><button id="stop" type="button">End game</button></div>
 <div id="pad" hidden></div>
 <div id="count" aria-live="polite" hidden></div>
-<div class="panel" id="pick"><div><h1>Snake</h1><p>Eat the fruit. Don't hit the edge or yourself.</p><div id="who" class="row"></div><div id="how" class="row"><button type="button" data-h="swipe">Swipe to turn</button><button type="button" data-h="arrows">Arrow buttons</button></div><button class="go" id="start" type="button" disabled>Start</button></div></div>
+<div class="panel" id="pick"><div><h1>Snake</h1><p>Eat the fruit, and don't run into yourself. Go off one side to come back on the other.</p><div id="who" class="row"></div><div id="how" class="row"><button type="button" data-h="swipe">Swipe to turn</button><button type="button" data-h="arrows">Arrow buttons</button></div><button class="go" id="start" type="button" disabled>Start</button></div></div>
 <div class="panel" id="held" hidden><div><h2>Paused</h2><p>It counts down before it starts again.</p><button class="go" id="carry" type="button">Carry on</button></div></div>
 <div class="panel" id="end" hidden><div><h2 id="got"></h2><p id="why"></p><button class="go" id="again" type="button">Play again</button> <button class="plain" id="done" type="button">Done</button></div></div>
 </div>
@@ -97,9 +97,9 @@ $('pad').innerHTML=[['up',142,0,'M4 15 12 7l8 8'],['left',0,142,'M15 4 7 12l8 8'
 $('pad').onpointerdown=e=>{const b=e.target.closest('button');if(b)turn(b.dataset.d)};
 
 function move(){
-  if(turns.length)dir=turns.shift();const[a,b]=body[0],n=[a+DIR[dir][0],b+DIR[dir][1]],eats=fruit&&n[0]===fruit[0]&&n[1]===fruit[1];
-  const edge=n[0]<0||n[1]<0||n[0]>=COLS||n[1]>=ROWS,self=body.some(([u,v],i)=>u===n[0]&&v===n[1]&&(eats||i<body.length-1));
-  if(edge||self){phase='over';const old=bests[who];bests[who]=Math.max(old,score);$('got').textContent=`${PEOPLE[who][0]} scored ${score}`;$('why').textContent=(edge?'You hit the edge. ':'You ran into yourself. ')+(score>old?old?`A new best, up from ${old}!`:'':`Your best is ${old}.`);setTimeout(()=>{if(phase==='over')show('hud','end')},700);return}
+  if(turns.length)dir=turns.shift();const[a,b]=body[0],n=[(a+DIR[dir][0]+COLS)%COLS,(b+DIR[dir][1]+ROWS)%ROWS],eats=fruit&&n[0]===fruit[0]&&n[1]===fruit[1];
+  const self=body.some(([u,v],i)=>u===n[0]&&v===n[1]&&(eats||i<body.length-1));
+  if(self){phase='over';const old=bests[who];bests[who]=Math.max(old,score);$('got').textContent=`${PEOPLE[who][0]} scored ${score}`;$('why').textContent='You ran into yourself. '+(score>old?old?`A new best, up from ${old}!`:'':`Your best is ${old}.`);setTimeout(()=>{if(phase==='over')show('hud','end')},700);return}
   body.unshift(n);if(eats){score++;bite=1;tail=null;place();hud()}else tail=body.pop();
 }
 function step(d){
@@ -112,8 +112,10 @@ function step(d){
 const mid=([a,b])=>[left+(a+.5)*C,TOP+(b+.5)*C],mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
 const oval=(a,b,rx,ry,f,r=0)=>{x.fillStyle=f;x.beginPath();x.ellipse(a,b,rx,ry,r,0,7);x.fill()};
 function board(){
-  x.clearRect(0,0,W,H);const w=COLS*C,h=ROWS*C;x.save();x.beginPath();x.roundRect(left-8,TOP-4,w+16,h+12,22);x.fillStyle=dark?'#5b6db0':'#d2503f';x.fill();x.beginPath();x.roundRect(left,TOP,w,h,14);x.clip();
+  x.clearRect(0,0,W,H);const w=COLS*C,h=ROWS*C;x.save();x.beginPath();x.rect(left,TOP,w,h);x.clip();
   x.fillStyle=dark?'#202c55':'#fff6e6';x.fillRect(left,TOP,w,h);x.fillStyle=dark?'#27356394':'#f9dcc4';for(let a=0;a<COLS;a++)for(let b=a%2;b<ROWS;b+=2)x.fillRect(left+a*C,TOP+b*C,C,C);x.restore();
+  // An open, dashed edge: the snake can go through it.
+  x.lineWidth=6;x.lineCap='round';x.strokeStyle=dark?'#8ea0e0':'#d2503f';x.setLineDash([18,24]);x.strokeRect(left-5,TOP-5,w+10,h+10);x.setLineDash([]);
 }
 function drawFruit(){
   const[a,b]=mid(fruit),k=1+Math.sin(clock*4)*.05;x.save();x.translate(a,b);x.scale(k,k);oval(0,22,18,5,'#0002');
@@ -122,8 +124,18 @@ function drawFruit(){
   else{for(const[u,v]of[[-12,-6],[0,-8],[12,-6],[-6,4],[6,4],[0,14]]){oval(u,v,9,9,'#7a3fae');oval(u-3,v-3,2.6,2.6,'#c79be8')}x.strokeStyle='#2f8f46';x.lineWidth=5;x.lineCap='round';x.beginPath();x.moveTo(0,-15);x.lineTo(5,-24);x.stroke()}
   x.restore();
 }
+// The body as one unbroken path from the head, running on past the edges it's gone through. It's drawn again a whole
+// board away for each edge crossed, and only what's on the board shows, so the head comes in as it leaves.
 function snake(){
-  const c=PEOPLE[who][1],k=phase==='over'?1:t,head=body.length>1?mix(mid(body[1]),mid(body[0]),k):mid(body[0]),pts=[head,...body.slice(1).map(mid)];if(tail)pts[pts.length-1]=mid(body.at(-1)),pts.push(mix(mid(tail),mid(body.at(-1)),k));
+  const c=PEOPLE[who][1],k=phase==='over'?1:t,near=(d,n)=>d>1?d-n:d<-1?d+n:d,all=tail?[...body,tail]:body,path=[body[0]];
+  for(let i=1;i<all.length;i++){const p=path[i-1];path.push([p[0]+near(all[i][0]-all[i-1][0],COLS),p[1]+near(all[i][1]-all[i-1][1],ROWS)])}
+  const pts=path.map(mid);pts[0]=mix(pts[1],pts[0],k);if(tail)pts.push(mix(pts.pop(),pts.at(-1),k));const head=pts[0];
+  const span=(v,n)=>[Math.floor(Math.min(...v)/n),Math.floor(Math.max(...v)/n)],[a0,a1]=span(path.map(p=>p[0]),COLS),[b0,b1]=span(path.map(p=>p[1]),ROWS);
+  x.save();x.beginPath();x.rect(left,TOP,COLS*C,ROWS*C);x.clip();
+  for(let a=a0;a<=a1;a++)for(let b=b0;b<=b1;b++){x.save();x.translate(-a*COLS*C,-b*ROWS*C);one(c,pts,head);x.restore()}
+  x.restore();
+}
+function one(c,pts,head){
   const line=(w,s,o=0)=>{x.lineWidth=w;x.strokeStyle=s;x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(a,b+o):x.moveTo(a,b+o));x.stroke()};
   x.lineCap=x.lineJoin='round';line(44,'#0002',5);line(44,dark?'#fff':'#fff8');line(38,c);x.setLineDash([2,28]);line(14,'#fff6');x.setLineDash([]);
   const[dx,dy]=DIR[dir],r=Math.atan2(dy,dx);x.save();x.translate(...head);x.rotate(r);const g=1+bite*.18;x.scale(g,g);
