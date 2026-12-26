@@ -14,9 +14,13 @@
     "NumbersGot.dc.html": { "x": 0, "y": 4500, "w": 1920, "h": 1080, "title": "G · Number of the day: got it" },
     "NumbersClose.dc.html": { "x": 2000, "y": 4500, "w": 1920, "h": 1080, "title": "H · Number of the day: finished 5 away" },
     "Guest.dc.html": { "x": 2000, "y": 6000, "w": 1920, "h": 1080, "title": "J · Who’s playing, with a Guest card (AB#114)" },
-    "GuestPlay.dc.html": { "x": 0, "y": 7500, "w": 1920, "h": 1080, "title": "K · A guest playing a practice word (AB#114)" }
+    "GuestPlay.dc.html": { "x": 0, "y": 7500, "w": 1920, "h": 1080, "title": "K · A guest playing a practice word (AB#114)" },
+    "Clock.dc.html": { "x": 0, "y": 9000, "w": 1920, "h": 1080, "title": "L · Stop the clock: who's playing (AB#132)" },
+    "ClockPlay.dc.html": { "x": 2000, "y": 9000, "w": 1920, "h": 1080, "title": "M · Stop the clock: Leo's second try, clock hidden (AB#132)" },
+    "ClockEnd.dc.html": { "x": 0, "y": 10500, "w": 1920, "h": 1080, "title": "N · Stop the clock: the ending (AB#132)" },
+    "ClockFront.dc.html": { "x": 2000, "y": 10500, "w": 1920, "h": 1080, "title": "O · The Games front page with three games (AB#132)" }
   },
-  "order": ["Main.dc.html", "Play.dc.html", "Solved.dc.html", "Together.dc.html", "Numbers.dc.html", "NumbersPlay.dc.html", "NumbersGot.dc.html", "NumbersClose.dc.html", "Guest.dc.html", "GuestPlay.dc.html"],
+  "order": ["Main.dc.html", "Play.dc.html", "Solved.dc.html", "Together.dc.html", "Numbers.dc.html", "NumbersPlay.dc.html", "NumbersGot.dc.html", "NumbersClose.dc.html", "Guest.dc.html", "GuestPlay.dc.html", "Clock.dc.html", "ClockPlay.dc.html", "ClockEnd.dc.html", "ClockFront.dc.html"],
   "notes": {
     "t1": { "x": 0, "y": -260, "text": "Games: picking a player, and playing at the wall", "kind": "title1", "maxW": 3920 },
     "t2": { "x": 0, "y": 1240, "text": "Finishing, and the shared-board alternative", "kind": "title1", "maxW": 3920 },
