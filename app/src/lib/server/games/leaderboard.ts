@@ -2,6 +2,7 @@ import type { GameToday, LastWeek, Leaderboard, LeaderRow } from '#lib/games.ts'
 import { addDays, dayKey, startOfWeek, type DayKey } from '#lib/time.ts';
 import { streak } from '#lib/word-game.ts';
 import { now } from '../now.ts';
+import { closestOn } from './clock-play.ts';
 import { players, wordEndings, type GamesSetup } from './index.ts';
 import { targetFor } from './numbers.ts';
 
@@ -15,14 +16,16 @@ export function gamesToday({ household, store }: GamesSetup, day: DayKey = dayKe
 		...store.numberSteps(day).map((s) => s.member),
 		...store.numberResults(day).map((r) => r.member)
 	]);
+	const clock = new Set(store.clockTries(day).map((t) => t.member));
 	const members = players(household);
 	return [
 		{ game: 'word', played: members.filter((m) => word.has(m)) },
-		{ game: 'numbers', played: members.filter((m) => numbers.has(m)) }
+		{ game: 'numbers', played: members.filter((m) => numbers.has(m)) },
+		{ game: 'clock', played: members.filter((m) => clock.has(m)) }
 	];
 }
 
-/** A Member's games, by day: the days they won each game, and the days they finished either. */
+/** A Member's games, by day: the days they won Word and Number of the day, and the days they played for a streak. */
 interface History {
 	wordWins: Set<DayKey>;
 	numberWins: Set<DayKey>;
@@ -35,7 +38,11 @@ function recordOf({ store }: GamesSetup, member: string): History {
 	return {
 		wordWins: new Set([...endings].filter(([, end]) => end === 'solved').map(([d]) => d)),
 		numberWins: new Set(results.filter((r) => r.value === targetFor(r.day)).map((r) => r.day)),
-		finished: new Set([...endings.keys(), ...results.map((r) => r.day)])
+		finished: new Set([
+			...endings.keys(),
+			...results.map((r) => r.day),
+			...store.clockTriesBy(member).map((t) => t.day)
+		])
 	};
 }
 
@@ -43,7 +50,8 @@ const within = (days: Set<DayKey>, from: DayKey, to: DayKey) => [...days].filter
 
 /**
  * This week's leaderboard, Monday to Sunday in the Household's time, and last week's winner. A win is solving Word of
- * the day, or finishing Number of the day exactly on its target. Every Member is listed. Members with the same wins
+ * the day, finishing Number of the day exactly on its target, or being the closest at Stop the clock, a tie included,
+ * which counts only once its day is over. Every Member is listed. Members with the same wins
  * share a place, the longest current streak first, then by name.
  */
 export function leaderboard(setup: GamesSetup, day: DayKey = dayKey(now())): Leaderboard {
@@ -52,22 +60,31 @@ export function leaderboard(setup: GamesSetup, day: DayKey = dayKey(now())): Lea
 	const lastTo = addDays(from, -1);
 	const name = (member: string) => setup.household[member]?.name ?? member;
 
+	// Who won Stop the clock on each day that's over, last week's and this week's.
+	const clockWinners = new Map<DayKey, Set<string>>();
+	for (let d = lastFrom; d < day; d = addDays(d, 1)) clockWinners.set(d, closestOn(setup.store, d));
+
 	const members = players(setup.household).map((member) => {
 		const record = recordOf(setup, member);
 		const word = within(record.wordWins, from, day);
 		const number = within(record.numberWins, from, day);
-		const lastWeek = within(record.wordWins, lastFrom, lastTo) + within(record.numberWins, lastFrom, lastTo);
-		return { member, word, number, wins: word + number, streak: streak(record.finished, day), lastWeek };
+		const clockWins = new Set([...clockWinners].filter(([, won]) => won.has(member)).map(([d]) => d));
+		const clock = within(clockWins, from, day);
+		const lastWeek = [record.wordWins, record.numberWins, clockWins]
+			.map((wins) => within(wins, lastFrom, lastTo))
+			.reduce((sum, n) => sum + n);
+		return { member, word, number, clock, wins: word + number + clock, streak: streak(record.finished, day), lastWeek };
 	});
 
 	members.sort((a, b) => b.wins - a.wins || b.streak - a.streak || name(a.member).localeCompare(name(b.member)));
-	const rows: LeaderRow[] = members.map(({ member, word, number, wins, streak }) => ({
+	const rows: LeaderRow[] = members.map(({ member, word, number, clock, wins, streak }) => ({
 		member,
 		place: 1 + members.filter((m) => m.wins > wins).length,
 		joint: members.filter((m) => m.wins === wins).length > 1,
 		wins,
 		word,
 		number,
+		clock,
 		streak
 	}));
 

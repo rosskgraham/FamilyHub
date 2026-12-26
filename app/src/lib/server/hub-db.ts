@@ -114,7 +114,17 @@ export const MIGRATIONS = [
 		name TEXT,
 		enabled INTEGER NOT NULL,
 		next_at TEXT
-	);`
+	);`,
+	// Stop the clock's tries (AB#132), one row per try, by the day of the target time and the Member who made it, with
+	// the time in hundredths of a second.
+	`CREATE TABLE clock_tries (
+		id INTEGER PRIMARY KEY,
+		day TEXT NOT NULL,
+		member TEXT NOT NULL,
+		time INTEGER NOT NULL,
+		at TEXT NOT NULL
+	);
+	CREATE INDEX clock_tries_day ON clock_tries (day);`
 ];
 
 /** Opens the database at `path`, creating and upgrading it as needed. `:memory:` keeps it in memory. */

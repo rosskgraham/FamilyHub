@@ -3,7 +3,7 @@
 import { colours, type Owner } from './household.ts';
 import { addDays, formatDayMonth, formatWeekday, type DayKey } from './time.ts';
 
-/** The first day of both games' orders, so the first day a guest can practise. */
+/** The first day of every game's order, so the first day a guest can practise. */
 export const FIRST_PRACTICE_DAY: DayKey = '2026-01-01';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
