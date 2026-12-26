@@ -466,6 +466,7 @@ test('Family Wars isn’t redrawn while a timer has it paused, but for a change 
 	await expectStill(page);
 	await page.mouse.up();
 	await page.locator('#ringing').getByRole('button', { name: 'Stop' }).click();
+	await expect(page.locator('#ringing')).toBeHidden();
 	await expect(says(page)).toHaveText('Leo: pull back and let go');
 	const paused = await picture(page);
 	await page.clock.runFor(1000);
