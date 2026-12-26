@@ -4,7 +4,7 @@ import { addDays, type DayKey } from './time.ts';
 import { STREAK_SHOWN_FROM } from './word-game.ts';
 
 /** The games in the Games Section. */
-export type GameName = 'word' | 'numbers';
+export type GameName = 'word' | 'numbers' | 'clock';
 
 /** Each game's name, what it is in a line, and its Who's playing page. */
 export const GAMES: Record<GameName, { name: string; about: string; href: string }> = {
@@ -17,6 +17,11 @@ export const GAMES: Record<GameName, { name: string; about: string; href: string
 		name: 'Number of the day',
 		about: 'Six numbers and a target. Add, take away, times and divide to reach it.',
 		href: '/games/numbers'
+	},
+	clock: {
+		name: 'Stop the clock',
+		about: 'Stop the hidden clock as close to the time as you can. Three tries.',
+		href: '/games/clock'
 	}
 };
 
@@ -38,7 +43,9 @@ export interface LeaderRow {
 	word: number;
 	/** Numbers finished exactly on target this week. */
 	number: number;
-	/** Days in a row with a finished game of either kind. */
+	/** Days this week, before today, on which they were the closest at Stop the clock. */
+	clock: number;
+	/** Days in a row with a finished game of any kind, or a try at Stop the clock. */
 	streak: number;
 }
 
@@ -67,9 +74,14 @@ export function placeLabel(place: number, joint: boolean): string {
 	return joint ? `Joint ${ordinal(place)}` : ordinal(place);
 }
 
-/** For example "Word 3 · Number 2 · 8 days in a row". The streak shows from two days, as on the game cards. */
-export function winsDetail({ word, number, streak }: Pick<LeaderRow, 'word' | 'number' | 'streak'>): string {
-	const wins = `Word ${word} · Number ${number}`;
+/** For example "Word 3 · Number 2 · Clock 1 · 8 days in a row". The streak shows from two days, as on the game cards. */
+export function winsDetail({
+	word,
+	number,
+	clock,
+	streak
+}: Pick<LeaderRow, 'word' | 'number' | 'clock' | 'streak'>): string {
+	const wins = `Word ${word} · Number ${number} · Clock ${clock}`;
 	return streak >= STREAK_SHOWN_FROM ? `${wins} · ${streak} days in a row` : wins;
 }
 

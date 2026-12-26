@@ -3,8 +3,8 @@ import type { Operator } from '#lib/number-game.ts';
 import type { DayKey } from '#lib/time.ts';
 import { openHubDatabase } from '../hub-db.ts';
 
-// The Games' record in the Hub's database (ADR 0006): Word of the day's goes and Number of the day's steps, each saved
-// as it's made, so a game carries on after a restart.
+// The Games' record in the Hub's database (ADR 0006): Word of the day's goes, Number of the day's steps and
+// Stop the clock's tries, each saved as it's made, so a game carries on after a restart.
 
 export interface WordGo {
 	day: DayKey;
@@ -31,6 +31,14 @@ export interface NumberResultRow {
 	at: string;
 }
 
+export interface ClockTry {
+	day: DayKey;
+	member: string;
+	/** How long the clock ran, in hundredths of a second. */
+	time: number;
+	at: string;
+}
+
 export interface GameStore {
 	/** Every go on a day, oldest first. */
 	goes(day: DayKey): WordGo[];
@@ -49,6 +57,11 @@ export interface GameStore {
 	/** How every Number of the day a Member has finished ended, on every day. */
 	numberResultsBy(member: string): NumberResultRow[];
 	recordResult(result: NumberResultRow): void;
+	/** Stop the clock's tries on a day, oldest first. */
+	clockTries(day: DayKey): ClockTry[];
+	/** Every try a Member has made, on every day, oldest first. */
+	clockTriesBy(member: string): ClockTry[];
+	recordTry(made: ClockTry): void;
 	close(): void;
 }
 
@@ -72,6 +85,9 @@ export function openGameStore(at: string | DatabaseSync): GameStore {
 	const results = db.prepare('SELECT day, member, value, at FROM number_results WHERE day = ?');
 	const resultsBy = db.prepare('SELECT day, member, value, at FROM number_results WHERE member = ? ORDER BY day');
 	const insertResult = db.prepare('INSERT INTO number_results (day, member, value, at) VALUES (?, ?, ?, ?)');
+	const tries = db.prepare('SELECT day, member, time, at FROM clock_tries WHERE day = ? ORDER BY id');
+	const triesBy = db.prepare('SELECT day, member, time, at FROM clock_tries WHERE member = ? ORDER BY id');
+	const insertTry = db.prepare('INSERT INTO clock_tries (day, member, time, at) VALUES (?, ?, ?, ?)');
 	return {
 		goes(day) {
 			return select.all(day) as unknown as WordGo[];
@@ -102,6 +118,15 @@ export function openGameStore(at: string | DatabaseSync): GameStore {
 		},
 		recordResult(result) {
 			insertResult.run(result.day, result.member, result.value, result.at);
+		},
+		clockTries(day) {
+			return tries.all(day) as unknown as ClockTry[];
+		},
+		clockTriesBy(member) {
+			return triesBy.all(member) as unknown as ClockTry[];
+		},
+		recordTry(made) {
+			insertTry.run(made.day, made.member, made.time, made.at);
 		},
 		close() {
 			if (owned) db.close();

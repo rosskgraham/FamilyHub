@@ -226,7 +226,7 @@ _Avoid_: Wordle (another game's name), puzzle
 
 **Go**:
 One guess at Word of the day. Each letter is marked as in the right place, in the word somewhere else, or not in the word. A guess that isn't a word the Hub knows doesn't use up a Go.
-_Avoid_: Guess, try, turn
+_Avoid_: Guess, try (that's Stop the clock), turn
 
 **Number of the day**:
 The Games Section's daily numbers game: six numbers and a Target, the same for every Member, and + − × ÷ to reach it. Each Member plays their own game, and new numbers come at midnight.
@@ -234,21 +234,33 @@ _Avoid_: Countdown (another game's name)
 
 **Target**:
 The three-digit number to reach in Number of the day, from 101 to 999. It can always be reached exactly.
-_Avoid_: Goal, answer
+_Avoid_: Goal, answer, Target time (that's Stop the clock)
 
 **Step**:
 Two numbers joined with + − × or ÷ into one new number in Number of the day. A Step is allowed only if its answer is a positive whole number, and each number can be used once.
 _Avoid_: Go (that's Word of the day), move, sum
 
+**Stop the clock**:
+The Games Section's daily game of skill: a clock that hides after 2 seconds, to stop as close to the day's Target time as possible. Each Member has three Tries, and their closest counts. A new Target time comes at midnight.
+_Avoid_: Timer (that's a kitchen timer), stopwatch
+
+**Target time**:
+The time to stop at in Stop the clock: a whole second from 5 to 10, the same for every Member, and never the same two days running.
+_Avoid_: Target (that's Number of the day), goal
+
+**Try**:
+One run of the clock in Stop the clock, measured to the hundredth of a second. One never stopped ends 5 seconds after the Target time and is used up. One interrupted by a timer or alarm ringing, or by leaving the page, isn't used up.
+_Avoid_: Go (that's Word of the day), attempt, turn
+
 **Win**:
-Solving Word of the day, or finishing Number of the day exactly on its Target. A game finished any other way keeps a streak going but isn't a Win.
+Solving Word of the day, finishing Number of the day exactly on its Target, or being the day's closest at Stop the clock. A tie at Stop the clock gives each of them a Win, and it counts only once the day is over. A game finished any other way keeps a streak going but isn't a Win.
 _Avoid_: Point, score, Star (that's Chores)
 
 **Leaderboard**:
-The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Every Member is listed, and Members with the same Wins share a place.
+The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Today's Win at Stop the clock joins it at midnight. Every Member is listed, and Members with the same Wins share a place.
 
 **Guest**:
-A visitor at the wall who plays a practice game of Word of the day or Number of the day, from a Guest card on its Who's playing page. A Guest has no name, and gets a puzzle from a random earlier day, never today's. Nothing a Guest does is kept, so it never touches a streak, the Leaderboard or "played today".
+A visitor at the wall who plays a practice game of Word of the day, Number of the day or Stop the clock, from a Guest card on its Who's playing page. A Guest has no name, and gets a puzzle or Target time from a random earlier day, never today's. Nothing a Guest does is kept, so it never touches a streak, the Leaderboard or "played today".
 _Avoid_: Visitor, anonymous player
 _Avoid_: League table, rankings
 

@@ -39,7 +39,7 @@
 	<section class="week" aria-labelledby="week-title">
 		<div class="head">
 			<h2 id="week-title">This week</h2>
-			<p>{weekLabel(data.board.from)} · a win is solving the Word or hitting the target</p>
+			<p>{weekLabel(data.board.from)} · today’s Clock win is added at midnight</p>
 		</div>
 		<ol aria-label="Leaderboard">
 			{#each data.board.rows as row (row.member)}
@@ -92,13 +92,13 @@
 		width: 620px;
 		flex: none;
 		padding: 28px;
-		gap: 18px;
+		gap: 16px;
 	}
 	.game {
 		flex: 1;
 		min-height: 0;
 		box-sizing: border-box;
-		padding: 24px;
+		padding: 16px 24px;
 		border-radius: 22px;
 		background: var(--bg);
 		color: var(--ink);
@@ -106,10 +106,10 @@
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
-		gap: 14px;
+		gap: 10px;
 	}
 	.name {
-		font-size: 36px;
+		font-size: 34px;
 		font-weight: 700;
 	}
 	.today,
