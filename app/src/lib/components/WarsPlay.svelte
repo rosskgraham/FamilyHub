@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ringingAlarms } from '#lib/alarms.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { draw } from '#lib/family-wars-scene.ts';
+	import { draw, newPacer, newScenery, paceOf } from '#lib/family-wars-scene.ts';
 	import {
 		celebrate,
 		HEARTS,
@@ -90,6 +90,13 @@
 		if (paused) pull = null;
 	});
 
+	// Nothing is drawn while nothing moves, so a change to what's shown sets the drawing going again.
+	let wake = () => {};
+	$effect(() => {
+		void [paused, shown];
+		wake();
+	});
+
 	let stage: HTMLElement;
 	let canvas: HTMLCanvasElement;
 
@@ -125,12 +132,21 @@
 
 	onMount(() => {
 		const context = canvas.getContext('2d')!;
+		const scenery = newScenery(() => {
+			const blank = document.createElement('canvas');
+			blank.width = WIDTH;
+			blank.height = HEIGHT;
+			return blank.getContext('2d')!;
+		});
+		const drawsAt = newPacer();
 		const calm = matchMedia('(prefers-reduced-motion: reduce)');
 		// Kept up to date by the browser, so a change of theme shows at once.
 		const style = getComputedStyle(stage);
 		let last: number | null = null;
 		let owed = 0;
-		let frame = requestAnimationFrame(function next(now) {
+		let frame = 0;
+		function next(now: number) {
+			frame = 0;
 			// After a long gap, such as a busy moment, the game carries on rather than catching up.
 			if (game && !paused) owed += Math.min(0.1, (now - (last ?? now)) / 1000);
 			last = now;
@@ -140,14 +156,29 @@
 				if (game.phase === 'over' && shown?.phase !== 'over' && !calm.matches) celebrate(game, Math.random);
 				if (game.phase !== shown?.phase) shown = look(game);
 			}
-			draw(context, game, pull, {
-				dark: style.colorScheme === 'dark',
-				colours: [style.getPropertyValue('--left'), style.getPropertyValue('--right')],
-				reducedMotion: calm.matches
-			});
-			frame = requestAnimationFrame(next);
-		});
-		return () => cancelAnimationFrame(frame);
+			const pace = paceOf(game, pull, paused);
+			if (drawsAt(pace, now))
+				draw(context, scenery, game, pull, {
+					dark: style.colorScheme === 'dark',
+					colours: [style.getPropertyValue('--left'), style.getPropertyValue('--right')],
+					reducedMotion: calm.matches
+				});
+			// Once still, this was the last drawing until something changes.
+			if (pace === 'still') last = null;
+			else frame = requestAnimationFrame(next);
+		}
+		wake = () => {
+			frame ||= requestAnimationFrame(next);
+		};
+		wake();
+		// The theme is a class on the whole Hub (routes/+layout.svelte).
+		const themed = new MutationObserver(() => wake());
+		themed.observe(stage.closest('.hub')!, { attributeFilter: ['class'] });
+		return () => {
+			themed.disconnect();
+			cancelAnimationFrame(frame);
+			wake = () => {};
+		};
 	});
 
 	const hearts = (n: number) => `${n} ${n === 1 ? 'heart' : 'hearts'}`;

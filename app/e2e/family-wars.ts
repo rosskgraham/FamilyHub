@@ -56,3 +56,82 @@ export function pullThatHits(turn: Side): { x: number; y: number } {
 	}
 	throw new Error('No pull hits');
 }
+
+/** Counts how many times the game is drawn, from when the page next opens (AB#201). Read it with `drawings`. */
+export async function countDrawings(page: Page) {
+	await page.addInitScript(() => {
+		const w = window as unknown as { drawings: number };
+		w.drawings = 0;
+		let counted = false;
+		const context = CanvasRenderingContext2D.prototype;
+		for (const name of ['drawImage', 'fillRect', 'fill', 'stroke'] as const) {
+			const real = context[name] as (...args: unknown[]) => void;
+			(context as unknown as Record<string, unknown>)[name] = function (
+				this: CanvasRenderingContext2D,
+				...args: unknown[]
+			) {
+				// All that's drawn in one refresh is one drawing. Canvases that aren't on the page don't count.
+				if (this.canvas.isConnected && !counted) {
+					counted = true;
+					w.drawings++;
+					requestAnimationFrame(() => (counted = false));
+				}
+				return real.apply(this, args);
+			};
+		}
+	});
+}
+const drawings = (page: Page) => page.evaluate(() => (window as unknown as { drawings: number }).drawings);
+
+/** How many times the game is drawn, and how many times the screen refreshes, while so many milliseconds pass. */
+export async function drawnIn(page: Page, ms: number): Promise<{ drawn: number; refreshes: number }> {
+	await page.evaluate(() => {
+		const w = window as unknown as { refreshes: number; counting: number };
+		w.refreshes = 0;
+		w.counting = requestAnimationFrame(function next() {
+			w.refreshes++;
+			w.counting = requestAnimationFrame(next);
+		});
+	});
+	const before = await drawings(page);
+	await page.clock.runFor(ms);
+	const refreshes = await page.evaluate(() => {
+		const w = window as unknown as { refreshes: number; counting: number };
+		cancelAnimationFrame(w.counting);
+		return w.refreshes;
+	});
+	return { drawn: (await drawings(page)) - before, refreshes };
+}
+
+/** Changes the theme without opening the page again, as sunset does. */
+export async function changeTheme(page: Page, theme: 'day' | 'evening') {
+	await page.evaluate((theme) => {
+		const link = document.createElement('a');
+		link.href = `?theme=${theme}`;
+		document.body.append(link);
+		link.click();
+		link.remove();
+	}, theme);
+	// The time may be standing still, and going to another address takes a moment of it.
+	await expect(async () => {
+		await page.clock.runFor(20);
+		await expect(page.locator(`.hub.${theme}`)).toBeVisible({ timeout: 100 });
+	}).toPass({ timeout: 5000 });
+}
+
+/** Nothing is drawn as time passes, but a change of theme shows, with one drawing. */
+export async function expectStill(page: Page) {
+	expect((await drawnIn(page, 3000)).drawn).toBe(0);
+	const day = await picture(page);
+	const before = await drawings(page);
+	await changeTheme(page, 'evening');
+	await page.clock.runFor(100);
+	const evening = await picture(page);
+	// Not toBe, which would print both pictures.
+	expect(evening === day, 'the Evening theme shows').toBe(false);
+	await changeTheme(page, 'day');
+	await page.clock.runFor(100);
+	expect((await picture(page)) === day, 'and the Day theme again, with nothing moved').toBe(true);
+	expect((await drawings(page)) - before).toBe(2);
+	expect((await drawnIn(page, 3000)).drawn).toBe(0);
+}

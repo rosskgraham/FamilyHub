@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { NOW, TIMERS_URL } from '../playwright.config.ts';
-import { picture, player, pullBack, pullThatHits, says, startWars } from './family-wars.ts';
+import { countDrawings, expectStill, picture, player, pullBack, pullThatHits, says, startWars } from './family-wars.ts';
 
 // The kitchen timers (AB#151): the Timer button and the soonest timer in the header, and the Timers panel. They run
 // on a Hub of their own, in order, each test clearing what the one before started. The formatting and steps are tested
@@ -446,4 +446,29 @@ test('a timer ringing pauses Family Wars with the pie in the air, and it carries
 	await page.clock.runFor(4000);
 	await expect(says(page)).toHaveText('Leo: pull back and let go');
 	await expect(player(page, 'Maya').getByRole('img', { name: '2 hearts' })).toBeVisible();
+});
+
+test('Family Wars isn’t redrawn while a timer has it paused, but for a change of theme', async ({ page, request }) => {
+	const started = await request.post('/api/timers', { data: { minutes: 1 }, headers: { origin: TIMERS_URL } });
+	expect(started.status()).toBe(201);
+	await page.clock.install({ time: new Date(NOW) });
+	await countDrawings(page);
+	await page.goto('/games/wars?theme=day');
+	await startWars(page, 'Maya', 'Leo');
+	await page.clock.pauseAt(at(0.95));
+	// With a pull under way, so it's drawing at full speed when the timer rings.
+	const before = await picture(page);
+	await pullBack(page, pullThatHits(1));
+	await page.clock.runFor(500);
+	expect((await picture(page)) === before).toBe(false);
+	await page.clock.runFor(4000);
+	await expect(page.locator('#ringing')).toBeVisible();
+	await expectStill(page);
+	await page.mouse.up();
+	await page.locator('#ringing').getByRole('button', { name: 'Stop' }).click();
+	await expect(page.locator('#ringing')).toBeHidden();
+	await expect(says(page)).toHaveText('Leo: pull back and let go');
+	const paused = await picture(page);
+	await page.clock.runFor(1000);
+	expect((await picture(page)) === paused, 'it carries on').toBe(false);
 });

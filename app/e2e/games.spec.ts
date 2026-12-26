@@ -5,7 +5,20 @@ import { targetTimeFor } from '../src/lib/server/games/clock.ts';
 import { drawFor, solutionFor } from '../src/lib/server/games/numbers.ts';
 import { wordFor } from '../src/lib/server/games/today.ts';
 import { dayKey } from '../src/lib/time.ts';
-import { choice, fixRandom, picture, player, pullBack, pullThatHits, says, startWars, wars } from './family-wars.ts';
+import {
+	choice,
+	countDrawings,
+	drawnIn,
+	expectStill,
+	fixRandom,
+	picture,
+	player,
+	pullBack,
+	pullThatHits,
+	says,
+	startWars,
+	wars
+} from './family-wars.ts';
 
 // These run in order: they play the sample's games, which changes them. The sample starts with Ross solved in three,
 // Maya in four, Leo two goes in and Sam not played.
@@ -1341,6 +1354,73 @@ test('Family Wars: with reduced motion the characters keep still', async ({ page
 	expect(await moves()).toBe(true);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	expect(await moves()).toBe(false);
+});
+
+// So the Pi doesn't heat up (AB#201). While paused is in timers.spec.ts.
+test('Family Wars: nothing is redrawn while choosing players or 10 seconds after the end, but for the theme', async ({
+	page
+}) => {
+	test.slow();
+	await countDrawings(page);
+	await openWars(page, '/games/wars?theme=day');
+	await page.clock.runFor(100);
+	await expectStill(page);
+
+	await startWars(page, 'Maya', 'Leo');
+	for (const last of [false, false, true]) {
+		await throwPie(page, pullThatHits(1), 'Splat! Maya is hit');
+		if (!last) await throwPie(page, { x: -60, y: 60 }, 'Missed!');
+	}
+	await expect(page.getByRole('alertdialog')).toBeVisible();
+	// The winner is still jumping.
+	expect((await drawnIn(page, 1000)).drawn).toBeGreaterThan(50);
+	await page.clock.runFor(9000);
+	await expectStill(page);
+
+	await page.getByRole('button', { name: 'Play again' }).click();
+	expect((await drawnIn(page, 1000)).drawn).toBeGreaterThan(20);
+});
+
+test('Family Wars: drawn at most 30 times a second while a player thinks, and on every refresh while things move', async ({
+	page
+}) => {
+	await countDrawings(page);
+	await openWars(page);
+	// With a wind, so the clouds drift.
+	await startWars(page, 'Maya', 'Leo', 7);
+	await page.clock.runFor(100);
+	/** The sky above the hills, where only the clouds move, and the player on the left. */
+	const parts = () =>
+		page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+			const pixels = (...box: [number, number, number, number]) =>
+				canvas
+					.getContext('2d')!
+					.getImageData(...box)
+					.data.join();
+			return [pixels(0, 100, canvas.width, 180), pixels(150, 400, 200, 240)];
+		});
+	const [sky, left] = await parts();
+	const thinking = await drawnIn(page, 2000);
+	expect(thinking.refreshes).toBeGreaterThan(110);
+	expect(thinking.drawn).toBeLessThanOrEqual(61);
+	expect(thinking.drawn).toBeGreaterThan(50);
+	const [skyLater, leftLater] = await parts();
+	expect(skyLater === sky, 'the clouds keep still').toBe(false);
+	expect(leftLater === left, 'the player keeps still').toBe(false);
+
+	const everyRefresh = async (ms: number) => {
+		const { drawn, refreshes } = await drawnIn(page, ms);
+		expect(refreshes).toBeGreaterThan(10);
+		expect(Math.abs(drawn - refreshes)).toBeLessThanOrEqual(1);
+	};
+	await pullBack(page, { x: 60, y: 60 });
+	await everyRefresh(500);
+	await page.mouse.up();
+	await everyRefresh(300);
+	for (let i = 0; i < 40 && (await says(page).innerText()) !== 'Missed!'; i++) await page.clock.runFor(100);
+	await expect(says(page)).toHaveText('Missed!');
+	// The custard.
+	await everyRefresh(300);
 });
 
 for (const [theme, suffix] of [
