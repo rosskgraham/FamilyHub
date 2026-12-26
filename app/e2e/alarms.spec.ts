@@ -68,6 +68,8 @@ test('holding Later minute keeps stepping until released; a short tap steps once
 	await page.goto('/');
 	const panel = await openAlarms(page);
 	await page.clock.install({ time: new Date(NOW) });
+	// Paused, so only runFor moves it: left running, a slow machine adds real time to the hold (AB#195).
+	await page.clock.pauseAt(at(1));
 	const later = panel.getByRole('button', { name: 'Later minute' });
 	await later.click();
 	await expect(minuteOf(panel)).toHaveText('21');
