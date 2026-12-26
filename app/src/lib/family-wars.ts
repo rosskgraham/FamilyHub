@@ -34,6 +34,10 @@ const FALL_SPEED = 420;
 /** Seconds from a pie landing to the next turn. */
 const REST = 1.3;
 
+/** How fast the winner jumps, in radians a second with a jump every half turn, and the most seconds they do it for. */
+const JUMPING = 6;
+const JUMPS_FOR = 10;
+
 const DOTS = 7;
 const STEPS_PER_DOT = 6;
 
@@ -83,7 +87,7 @@ export type Landing = 'hit' | 'miss' | 'off';
 
 export interface Game {
 	fighters: [Fighter, Fighter];
-	/** The height of the cake's top at each pixel across, from the top of the game down. */
+	/** The height of the cake's top at each pixel across, from the top of the game down. A bite makes a new list. */
 	ground: number[];
 	/** Whole points, below 0 to the left. */
 	wind: number;
@@ -96,6 +100,8 @@ export interface Game {
 	bits: Bit[];
 	/** Seconds left of the pause after a pie lands. */
 	rest: number;
+	/** When it ended, in seconds since the game began, or null until then. */
+	ended: number | null;
 	/** Seconds since the game began, and how far the clouds have blown. */
 	time: number;
 	drift: number;
@@ -149,6 +155,7 @@ export function newGame(random: Random): Game {
 		throws: 0,
 		bits: [],
 		rest: 0,
+		ended: null,
 		time: 0,
 		drift: 0
 	};
@@ -222,11 +229,14 @@ export function celebrate(game: Game, random: Random) {
 /** How far a point is from the middle of a player's body. */
 const awayFrom = (fighter: Fighter, { x, y }: Point) => Math.hypot(x - fighter.x, y - (fighter.y - 60));
 
-function bite(ground: number[], { x, y }: Point) {
+/** The cake with a bite out of it. A new list, so the drawing can tell that it's changed. */
+function bitten(before: number[], { x, y }: Point): number[] {
+	const ground = [...before];
 	for (let i = Math.max(0, Math.ceil(x - BITE)); i <= Math.min(WIDTH, x + BITE); i++) {
 		const bottom = y + Math.sqrt(BITE ** 2 - (i - x) ** 2) * 0.75;
 		if (ground[i]! < bottom) ground[i] = Math.min(bottom, LOWEST_GROUND);
 	}
+	return ground;
 }
 
 // Only the other player can be hit, so a throw never costs the thrower a heart.
@@ -240,7 +250,7 @@ function land(game: Game, pie: Pie, random: Random) {
 		foe.splats.push({ x: between(random, -24, 24), y: between(random, -26, 22), r: between(random, 20, 30) });
 	} else {
 		game.landing = pie.x < 0 || pie.x > WIDTH || pie.y >= HEIGHT ? 'off' : 'miss';
-		if (pie.y < HEIGHT) bite(game.ground, pie);
+		if (pie.y < HEIGHT && pie.x > -BITE && pie.x < WIDTH + BITE) game.ground = bitten(game.ground, pie);
 	}
 	game.pie = null;
 	game.phase = 'rest';
@@ -283,6 +293,7 @@ export function step(game: Game, random: Random) {
 		if (game.rest > 0) return;
 		if (winner(game) !== null) {
 			game.phase = 'over';
+			game.ended = game.time;
 			return;
 		}
 		game.turn = other(game.turn);
@@ -297,21 +308,27 @@ export function winner({ fighters }: Game): Side | null {
 	return fighters[1].hearts <= 0 ? 0 : null;
 }
 
+/** Whether the game's over and the winner has stopped jumping: the last time they land within JUMPS_FOR seconds. */
+export function settled({ ended, time }: Game): boolean {
+	const jump = Math.PI / JUMPING;
+	return ended !== null && time >= Math.floor((ended + JUMPS_FOR) / jump) * jump;
+}
+
 /** How far across to point at a pie that's gone off the top, or null while it can be seen. */
 export function arrowAt(pie: Pie | null): number | null {
 	return pie && pie.y < -20 ? clamp(pie.x, 30, WIDTH - 30) : null;
 }
 
-/** How a player moves on the spot: the hop when hit or winning, the bob, and a blink. All still with reduced motion. */
+/** How a player moves on the spot: the hop when hit or winning, the bob, and a blink. All still if they're to keep still. */
 export function pose(
 	{ x, hop }: Fighter,
 	time: number,
 	won: boolean,
-	reducedMotion: boolean
+	still: boolean
 ): { up: number; bob: number; blink: boolean } {
-	if (reducedMotion) return { up: 0, bob: 0, blink: false };
+	if (still) return { up: 0, bob: 0, blink: false };
 	return {
-		up: Math.sin(hop * Math.PI) * 34 + (won ? Math.abs(Math.sin(time * 6)) * 24 : 0),
+		up: Math.sin(hop * Math.PI) * 34 + (won ? Math.abs(Math.sin(time * JUMPING)) * 24 : 0),
 		bob: Math.sin(time * 3 + x) * 2,
 		blink: time % 4 < 0.13
 	};

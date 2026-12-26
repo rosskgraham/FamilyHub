@@ -8,6 +8,7 @@ import {
 	HEIGHT,
 	MAX_PULL,
 	pose,
+	settled,
 	throwOf,
 	WIDTH,
 	type Fighter,
@@ -49,7 +50,7 @@ function fade(c: Canvas, from: number, to: number, stops: [number, string][]) {
 	return gradient;
 }
 
-function drawSky(c: Canvas, dark: boolean, drift: number) {
+function drawSky(c: Canvas, dark: boolean) {
 	c.fillStyle = fade(
 		c,
 		0,
@@ -66,7 +67,9 @@ function drawSky(c: Canvas, dark: boolean, drift: number) {
 	);
 	c.fillRect(0, 0, WIDTH, HEIGHT);
 	oval(c, 1500, 170, 64, 64, dark ? '#fff1c9' : '#ffcf4a');
+}
 
+function drawClouds(c: Canvas, dark: boolean, drift: number) {
 	const cloud = dark ? '#6b5190' : '#ffd3e4';
 	for (const [x, y, size] of [
 		[330, 210, 1],
@@ -78,7 +81,9 @@ function drawSky(c: Canvas, dark: boolean, drift: number) {
 		oval(c, at - 55 * size, y + 16 * size, 48 * size, 28 * size, cloud);
 		oval(c, at + 58 * size, y + 14 * size, 52 * size, 30 * size, cloud);
 	}
+}
 
+function drawHills(c: Canvas, dark: boolean) {
 	const [far, near] = dark ? ['#5a2f63', '#6a3868'] : ['#f7b2a6', '#f9c1a9'];
 	oval(c, 260, 640, 300, 210, far);
 	oval(c, 980, 660, 420, 250, near);
@@ -123,6 +128,50 @@ function drawCake(c: Canvas, dark: boolean, ground: number[]) {
 	}
 }
 
+/**
+ * The scenery, kept as two pictures so it needn't be drawn again each time: the sky, and the hills and cake in front of
+ * the clouds. Each is drawn again only when it changes: the theme, a new game's cake, or a bite.
+ */
+export function newScenery(blank: () => Canvas) {
+	const sky = blank();
+	const front = blank();
+	let shown: { dark: boolean; ground: number[] | null } | null = null;
+	return (dark: boolean, ground: number[] | null) => {
+		if (shown?.dark !== dark) drawSky(sky, dark);
+		if (shown?.dark !== dark || shown.ground !== ground) {
+			front.clearRect(0, 0, WIDTH, HEIGHT);
+			drawHills(front, dark);
+			if (ground) drawCake(front, dark, ground);
+		}
+		shown = { dark, ground };
+		return { sky: sky.canvas, front: front.canvas };
+	};
+}
+export type Scenery = ReturnType<typeof newScenery>;
+
+/** How often to draw: on every refresh of the screen, at most SLOW_RATE times a second, or not until something changes. */
+export type Pace = 'full' | 'slow' | 'still';
+const SLOW_RATE = 30;
+
+/** Full speed only for what looks jerky without it: a pull, a pie, custard, or a player hopping, jumping or dropping. */
+export function paceOf(game: Game | null, pull: Pull | null, paused: boolean): Pace {
+	if (!game || paused || settled(game)) return 'still';
+	const moving = game.fighters.some((f) => f.hop > 0 || f.y !== game.ground[Math.round(f.x)]);
+	return pull || game.pie || game.bits.length || moving || game.phase === 'over' ? 'full' : 'slow';
+}
+
+/** Says at each refresh, given its time in milliseconds, whether to draw. */
+export function newPacer() {
+	const gap = 1000 / SLOW_RATE;
+	let due = 0;
+	return (pace: Pace, now: number): boolean => {
+		// A refresh can come a little early, and waiting for the one after would make it slower than it should be.
+		if (pace === 'slow' && now < due - 1) return false;
+		due = pace === 'slow' && now - due < gap ? due + gap : now + gap;
+		return true;
+	};
+}
+
 const DARK_LINE = '#3a2a35';
 
 /** A player, from their feet. `aiming` is the way they're pulling back, or true while it's their turn. */
@@ -133,9 +182,9 @@ function drawFighter(
 	time: number,
 	aiming: number | boolean,
 	won: boolean,
-	reducedMotion: boolean
+	still: boolean
 ) {
-	const { up, bob, blink } = pose(f, time, won, reducedMotion);
+	const { up, bob, blink } = pose(f, time, won, still);
 	const { dir } = f;
 	const out = f.hearts <= 0;
 	oval(c, f.x, f.y + 3, 46, 9, '#0003');
@@ -255,16 +304,25 @@ function drawFlying(c: Canvas, pie: Pie, dark: boolean) {
 }
 
 /** Draws the game as it is now, or only the sky behind the choice of players. */
-export function draw(c: Canvas, game: Game | null, pull: Pull | null, { dark, colours, reducedMotion }: Look) {
-	drawSky(c, dark, game?.drift ?? 0);
+export function draw(
+	c: Canvas,
+	scenery: Scenery,
+	game: Game | null,
+	pull: Pull | null,
+	{ dark, colours, reducedMotion }: Look
+) {
+	const { sky, front } = scenery(dark, game?.ground ?? null);
+	c.drawImage(sky, 0, 0);
+	drawClouds(c, dark, game?.drift ?? 0);
+	c.drawImage(front, 0, 0);
 	if (!game) return;
-	drawCake(c, dark, game.ground);
+	const still = reducedMotion || settled(game);
 	const angle = pull && Math.atan2(pull.to.y - pull.from.y, pull.to.x - pull.from.x);
 	for (const side of [0, 1] as Side[]) {
 		const fighter = game.fighters[side];
 		const aiming = game.phase === 'aim' && game.turn === side && (angle ?? true);
 		const won = game.phase === 'over' && fighter.hearts > 0;
-		drawFighter(c, fighter, colours[side], game.time, aiming, won, reducedMotion);
+		drawFighter(c, fighter, colours[side], game.time, aiming, won, still);
 	}
 	if (game.phase === 'aim') drawAim(c, game, pull, colours[game.turn], dark);
 	if (game.pie) drawFlying(c, game.pie, dark);
