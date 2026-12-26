@@ -4,9 +4,9 @@ import { addDays, type DayKey } from './time.ts';
 import { STREAK_SHOWN_FROM } from './word-game.ts';
 
 /** The games in the Games Section. */
-export type GameName = 'word' | 'numbers' | 'clock';
+export type GameName = 'word' | 'numbers' | 'clock' | 'wars';
 
-/** Each game's name, what it is in a line, and its Who's playing page. */
+/** Each game's name, what it is in a line, and the page it opens on. */
 export const GAMES: Record<GameName, { name: string; about: string; href: string }> = {
 	word: {
 		name: 'Word of the day',
@@ -22,6 +22,11 @@ export const GAMES: Record<GameName, { name: string; about: string; href: string
 		name: 'Stop the clock',
 		about: 'Stop the hidden clock as close to the time as you can. Three tries.',
 		href: '/games/clock'
+	},
+	wars: {
+		name: 'Family Wars',
+		about: 'Two players · play any time, just for fun',
+		href: '/games/wars'
 	}
 };
 

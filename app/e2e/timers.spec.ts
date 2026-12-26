@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { NOW, TIMERS_URL } from '../playwright.config.ts';
+import { picture, player, pullBack, pullThatHits, says, startWars } from './family-wars.ts';
 
 // The kitchen timers (AB#151): the Timer button and the soonest timer in the header, and the Timers panel. They run
 // on a Hub of their own, in order, each test clearing what the one before started. The formatting and steps are tested
@@ -408,4 +409,41 @@ test('a timer ringing drops a try at Stop the clock, and it isn’t used up', as
 	await expect(page.getByText('Try 1 of 3')).toBeVisible();
 	await page.goto('/games/clock');
 	await expect(page.getByRole('listitem').filter({ hasText: 'Sam' })).toContainText('Not played yet');
+});
+
+test('a timer ringing pauses Family Wars with the pie in the air, and it carries on after Stop', async ({
+	page,
+	request
+}) => {
+	const started = await request.post('/api/timers', { data: { minutes: 1 }, headers: { origin: TIMERS_URL } });
+	expect(started.status()).toBe(201);
+	await page.clock.install({ time: new Date(NOW) });
+	await page.goto('/games/wars');
+	await startWars(page, 'Maya', 'Leo');
+	await page.clock.pauseAt(at(0.9));
+
+	// Leo hits Maya, then Maya throws high, and the timer rings while the pie is up.
+	await pullBack(page, pullThatHits(1));
+	await page.mouse.up();
+	await page.clock.runFor(4000);
+	await expect(says(page)).toHaveText('Maya: pull back and let go');
+	await pullBack(page, { x: -20, y: 300 });
+	await page.mouse.up();
+	await page.clock.runFor(3000);
+	const ringing = page.locator('#ringing');
+	await expect(ringing).toBeVisible();
+	const inTheAir = await picture(page);
+	await page.clock.runFor(10_000);
+	expect((await picture(page)) === inTheAir, 'nothing moved while it rang').toBe(true);
+
+	await ringing.getByRole('button', { name: 'Stop' }).click();
+	await expect(ringing).toBeHidden();
+	// Still in the air, on Maya's turn, with the same hearts. Then it comes down, and the turn passes.
+	await expect(says(page)).toHaveText('');
+	await expect(player(page, 'Maya')).toHaveAttribute('aria-current', 'true');
+	await expect(player(page, 'Maya').getByRole('img', { name: '2 hearts' })).toBeVisible();
+	await expect(player(page, 'Leo').getByRole('img', { name: '3 hearts' })).toBeVisible();
+	await page.clock.runFor(4000);
+	await expect(says(page)).toHaveText('Leo: pull back and let go');
+	await expect(player(page, 'Maya').getByRole('img', { name: '2 hearts' })).toBeVisible();
 });
