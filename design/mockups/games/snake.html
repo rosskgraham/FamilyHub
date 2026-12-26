@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snake prototype</title>
+<meta name="claude:search" content="A playable prototype of Snake for a shared touchscreen. Pick a player, then swipe anywhere, or use arrow buttons, to steer a cartoon snake around a picnic cloth and eat fruit. It grows and speeds up; hitting a wall or itself ends the game. The classic arcade and phone game.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700;800&display=swap">
+<style>
+/* Snake: a playable mockup, to compare two ways to steer. The stage is the Hub's main area, 1856 by 764. */
+:root{color-scheme:light dark;--bg:light-dark(#f6c9b0,#17213f);--ink:light-dark(#33201a,#f3eddf);--card:light-dark(#fffaf2,#26325a);--soft:light-dark(#ffe6cf,#1a2448);--line:light-dark(#c98e6c,#6272a8);--go:#167a3a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 28px/1.3 Figtree,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+#stage{position:absolute;left:0;top:0;width:1856px;height:764px;transform-origin:0 0}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;inset:0 28px auto;height:92px;display:flex;align-items:center;gap:20px}
+.dot{width:60px;height:60px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:32px;font-weight:700}
+#hud b{font-size:36px}#score{font-size:52px;font-weight:800;margin-left:16px;font-variant-numeric:tabular-nums}#best{flex:1}
+button{font:inherit;font-weight:700;color:var(--ink);border:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:5px solid var(--ink);outline-offset:4px}
+#hud button{height:72px;padding:0 32px;border-radius:36px;background:var(--card);font-size:26px}
+.panel{position:absolute;inset:0;display:grid;place-items:center}
+.panel>div{background:var(--card);border-radius:28px;padding:32px 44px;text-align:center;box-shadow:0 12px 40px #0003}
+h1,h2{margin:0;font-size:56px;font-weight:800;line-height:1.1}p{margin:8px 0 22px}
+.row{display:flex;gap:16px;justify-content:center;margin-bottom:22px}
+#who button{width:176px;height:176px;border-radius:24px;background:var(--soft);border:5px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:30px}
+#who button[aria-pressed=true]{border-color:var(--c)}#who .dot{width:84px;height:84px;font-size:42px}
+#how button{height:84px;padding:0 34px;border-radius:42px;background:var(--soft);border:5px solid transparent;font-size:28px}#how button[aria-pressed=true]{border-color:var(--ink)}
+.go{height:104px;padding:0 64px;border-radius:52px;background:var(--go);color:#fff!important;font-size:40px}.go:disabled{background:var(--line)}
+.plain{height:104px;padding:0 48px;border-radius:52px;background:none;border:3px solid var(--line);font-size:36px}
+#pad{position:absolute;right:28px;bottom:120px;width:420px;height:420px}
+#pad button{position:absolute;width:136px;height:136px;border-radius:32px;background:var(--card);display:grid;place-items:center}#pad button:active{background:var(--line)}
+#pad svg{width:72px;height:72px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#count{position:absolute;inset:92px 0 0;display:grid;place-items:center;font-size:260px;font-weight:800;pointer-events:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="c" width="1856" height="764"></canvas>
+<div id="hud" hidden><span class="dot" id="dot"></span><b id="name"></b><span id="score" aria-label="Score">0</span><span id="best"></span><button id="pause" type="button">Pause</button><button id="stop" type="button">End game</button></div>
+<div id="pad" hidden></div>
+<div id="count" aria-live="polite" hidden></div>
+<div class="panel" id="pick"><div><h1>Snake</h1><p>Eat the fruit. Don't hit the edge or yourself.</p><div id="who" class="row"></div><div id="how" class="row"><button type="button" data-h="swipe">Swipe to turn</button><button type="button" data-h="arrows">Arrow buttons</button></div><button class="go" id="start" type="button" disabled>Start</button></div></div>
+<div class="panel" id="held" hidden><div><h2>Paused</h2><p>It counts down before it starts again.</p><button class="go" id="carry" type="button">Carry on</button></div></div>
+<div class="panel" id="end" hidden><div><h2 id="got"></h2><p id="why"></p><button class="go" id="again" type="button">Play again</button> <button class="plain" id="done" type="button">Done</button></div></div>
+</div>
+<script>
+{
+const W=1856,H=764,C=60,ROWS=11,TOP=92,SWIPE=34,$=i=>document.getElementById(i),stage=$('stage'),x=$('c').getContext('2d');
+const PEOPLE=[['Ross','#2456c9'],['Sam','#b85000'],['Maya','#0c7d66'],['Leo','#6d3fc4'],['Guest','#4a5565']];
+const DIR={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]},FRUIT=['strawberry','orange','grape'];
+// Squares a second: it starts slowly, and each fruit speeds it up a little, to a limit.
+const START=4.5,FASTER=.18,FASTEST=11;
+let scale=1,who=-1,how='swipe',COLS=30,left=28,phase='pick',body=[],tail=null,dir='right',turns=[],fruit=null,kind=0,score=0,t=0,count=0,bests=PEOPLE.map(()=>0),dark=false,bite=0,clock=0,finger=null;
+function fit(){scale=Math.min(innerWidth/W,innerHeight/H);stage.style.transform=`translate(${(innerWidth-W*scale)/2}px,${(innerHeight-H*scale)/2}px) scale(${scale})`}
+addEventListener('resize',fit);fit();
+const isDark=()=>{const m=document.documentElement.dataset.theme;return m?m==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const show=(...on)=>{for(const i of['hud','pad','count','pick','held','end'])$(i).hidden=!on.includes(i)};
+
+function menu(){
+  phase='pick';body=[];show('pick');
+  $('who').innerHTML=PEOPLE.map(([n,c],i)=>`<button type="button" data-i="${i}" style="--c:${c}" aria-pressed="${who===i}"><span class="dot">${n[0]}</span>${n}</button>`).join('');
+  for(const b of $('how').children)b.setAttribute('aria-pressed',b.dataset.h===how);
+  $('start').disabled=who<0;layout();
+}
+$('who').onclick=e=>{const b=e.target.closest('button');if(b){who=+b.dataset.i;menu()}};
+$('how').onclick=e=>{const b=e.target.closest('button');if(b){how=b.dataset.h;menu()}};
+$('start').onclick=$('again').onclick=start;$('done').onclick=$('stop').onclick=()=>{who=-1;menu()};
+$('pause').onclick=()=>{if(phase==='run'||phase==='count'){phase='held';show('hud','held',...pad())}};
+$('carry').onclick=ready;
+const pad=()=>how==='arrows'?['pad']:[];
+// The arrows need room of their own, so the board is narrower with them.
+function layout(){COLS=how==='arrows'?22:30;left=how==='arrows'?28:(W-COLS*C)/2}
+function start(){
+  layout();const y=ROWS>>1;body=[[6,y],[5,y],[4,y],[3,y]];tail=[2,y];dir='right';turns=[];score=0;t=0;bite=0;place();
+  $('dot').style.setProperty('--c',PEOPLE[who][1]);$('dot').textContent=PEOPLE[who][0][0];$('name').textContent=PEOPLE[who][0];hud();ready();
+}
+function hud(){$('score').textContent=score;$('best').textContent=bests[who]?`Best ${Math.max(bests[who],score)}`:''}
+function ready(){phase='count';count=3;finger=null;show('hud','count',...pad());$('count').textContent=3}
+function place(){const free=[];for(let a=0;a<COLS;a++)for(let b=0;b<ROWS;b++)if(!body.some(([u,v])=>u===a&&v===b))free.push([a,b]);fruit=free[Math.floor(Math.random()*free.length)]||null;kind=(kind+1)%3}
+
+// A turn is kept until the snake reaches the next square, and one more after it, so a quick double turn works.
+function turn(d){
+  if(phase!=='run'&&phase!=='count')return;const from=DIR[turns.at(-1)||dir],to=DIR[d];
+  if(from[0]===to[0]&&from[1]===to[1]||from[0]===-to[0]&&from[1]===-to[1]||turns.length>=2)return;turns.push(d);
+}
+const at=e=>[e.clientX/scale,e.clientY/scale];
+addEventListener('pointerdown',e=>{if(how==='swipe'&&!finger&&!e.target.closest('button')){finger={id:e.pointerId,p:at(e)}}});
+// It turns as soon as the finger has gone far enough, then starts measuring again, so one slide can make many turns.
+addEventListener('pointermove',e=>{if(!finger||e.pointerId!==finger.id)return;const[a,b]=at(e),dx=a-finger.p[0],dy=b-finger.p[1];if(Math.max(Math.abs(dx),Math.abs(dy))<SWIPE)return;turn(Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up');finger.p=[a,b]});
+for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(finger&&e.pointerId===finger.id)finger=null});
+addEventListener('keydown',e=>{const d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(d){e.preventDefault();turn(d)}});
+$('pad').innerHTML=[['up',142,0,'M4 15 12 7l8 8'],['left',0,142,'M15 4 7 12l8 8'],['right',284,142,'M9 4l8 8-8 8'],['down',142,284,'M4 9l8 8 8-8']].map(([d,l,p,s])=>`<button type="button" data-d="${d}" aria-label="${d}" style="left:${l}px;top:${p}px"><svg viewBox="0 0 24 24"><path d="${s}"/></svg></button>`).join('');
+$('pad').onpointerdown=e=>{const b=e.target.closest('button');if(b)turn(b.dataset.d)};
+
+function move(){
+  if(turns.length)dir=turns.shift();const[a,b]=body[0],n=[a+DIR[dir][0],b+DIR[dir][1]],eats=fruit&&n[0]===fruit[0]&&n[1]===fruit[1];
+  const edge=n[0]<0||n[1]<0||n[0]>=COLS||n[1]>=ROWS,self=body.some(([u,v],i)=>u===n[0]&&v===n[1]&&(eats||i<body.length-1));
+  if(edge||self){phase='over';const old=bests[who];bests[who]=Math.max(old,score);$('got').textContent=`${PEOPLE[who][0]} scored ${score}`;$('why').textContent=(edge?'You hit the edge. ':'You ran into yourself. ')+(score>old?old?`A new best, up from ${old}!`:'':`Your best is ${old}.`);setTimeout(()=>{if(phase==='over')show('hud','end')},700);return}
+  body.unshift(n);if(eats){score++;bite=1;tail=null;place();hud()}else tail=body.pop();
+}
+function step(d){
+  clock+=d;bite=Math.max(0,bite-d*3);
+  if(phase==='count'){const was=Math.ceil(count);count-=d*1.4;if(count<=0){phase='run';show('hud',...pad())}else if(Math.ceil(count)!==was)$('count').textContent=Math.ceil(count)}
+  else if(phase==='run'){t+=d*Math.min(FASTEST,START+score*FASTER);while(t>=1&&phase==='run'){t-=1;move()}}
+}
+
+// Drawing
+const mid=([a,b])=>[left+(a+.5)*C,TOP+(b+.5)*C],mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+const oval=(a,b,rx,ry,f,r=0)=>{x.fillStyle=f;x.beginPath();x.ellipse(a,b,rx,ry,r,0,7);x.fill()};
+function board(){
+  x.clearRect(0,0,W,H);const w=COLS*C,h=ROWS*C;x.save();x.beginPath();x.roundRect(left-8,TOP-4,w+16,h+12,22);x.fillStyle=dark?'#5b6db0':'#d2503f';x.fill();x.beginPath();x.roundRect(left,TOP,w,h,14);x.clip();
+  x.fillStyle=dark?'#202c55':'#fff6e6';x.fillRect(left,TOP,w,h);x.fillStyle=dark?'#27356394':'#f9dcc4';for(let a=0;a<COLS;a++)for(let b=a%2;b<ROWS;b+=2)x.fillRect(left+a*C,TOP+b*C,C,C);x.restore();
+}
+function drawFruit(){
+  const[a,b]=mid(fruit),k=1+Math.sin(clock*4)*.05;x.save();x.translate(a,b);x.scale(k,k);oval(0,22,18,5,'#0002');
+  if(FRUIT[kind]==='strawberry'){x.fillStyle='#e0263f';x.beginPath();x.moveTo(0,24);x.bezierCurveTo(-34,2,-22,-18,0,-12);x.bezierCurveTo(22,-18,34,2,0,24);x.fill();for(const[u,v]of[[-9,-2],[8,-3],[0,6],[-6,11],[7,10]])oval(u,v,1.8,2.6,'#ffe08a');for(const r of[-.9,0,.9])oval(r*10,-14,8,4,'#2f8f46',r)}
+  else if(FRUIT[kind]==='orange'){oval(0,2,22,22,'#f08a1c');oval(-7,-6,7,5,'#ffbd66',-.6);oval(6,-20,10,5,'#2f8f46',-.4)}
+  else{for(const[u,v]of[[-12,-6],[0,-8],[12,-6],[-6,4],[6,4],[0,14]]){oval(u,v,9,9,'#7a3fae');oval(u-3,v-3,2.6,2.6,'#c79be8')}x.strokeStyle='#2f8f46';x.lineWidth=5;x.lineCap='round';x.beginPath();x.moveTo(0,-15);x.lineTo(5,-24);x.stroke()}
+  x.restore();
+}
+function snake(){
+  const c=PEOPLE[who][1],k=phase==='over'?1:t,head=body.length>1?mix(mid(body[1]),mid(body[0]),k):mid(body[0]),pts=[head,...body.slice(1).map(mid)];if(tail)pts[pts.length-1]=mid(body.at(-1)),pts.push(mix(mid(tail),mid(body.at(-1)),k));
+  const line=(w,s,o=0)=>{x.lineWidth=w;x.strokeStyle=s;x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(a,b+o):x.moveTo(a,b+o));x.stroke()};
+  x.lineCap=x.lineJoin='round';line(44,'#0002',5);line(44,dark?'#fff':'#fff8');line(38,c);x.setLineDash([2,28]);line(14,'#fff6');x.setLineDash([]);
+  const[dx,dy]=DIR[dir],r=Math.atan2(dy,dx);x.save();x.translate(...head);x.rotate(r);const g=1+bite*.18;x.scale(g,g);
+  if(phase!=='over'&&clock%2<.25){x.strokeStyle='#d8263d';x.lineWidth=4;x.beginPath();x.moveTo(24,0);x.lineTo(38,0);x.lineTo(44,-5);x.moveTo(38,0);x.lineTo(44,5);x.stroke()}
+  oval(2,0,28,25,dark?'#fff':'#fff8');oval(2,0,26,23,c);
+  for(const s of[-1,1]){if(phase==='over'){x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.moveTo(3,s*11-5);x.lineTo(13,s*11+5);x.moveTo(13,s*11-5);x.lineTo(3,s*11+5);x.stroke()}else{oval(8,s*11,8.5,8.5,'#fff');oval(11,s*11,4.5,4.5,'#1c1420')}}
+  x.restore();
+}
+function draw(){dark=isDark();board();if(!body.length)return;if(fruit)drawFruit();snake()}
+let last=0;function frame(n){step(Math.min(.1,(n-last)/1000));last=n;draw();requestAnimationFrame(frame)}
+menu();requestAnimationFrame(n=>{last=n;frame(n)});
+}
+</script>
+</body>
+</html>
