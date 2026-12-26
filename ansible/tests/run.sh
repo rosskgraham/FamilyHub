@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 image=familyhub-ansible-test
 name="familyhub-ansible-test-$$"
 
-docker build --progress=plain --tag "$image" --file tests/Dockerfile .
+docker build --quiet --tag "$image" --file tests/Dockerfile . >/dev/null
 docker run --detach --name "$name" --privileged --cgroupns=host \
   --volume /sys/fs/cgroup:/sys/fs/cgroup:rw "$image" >/dev/null
 trap 'docker rm --force "$name" >/dev/null' EXIT
