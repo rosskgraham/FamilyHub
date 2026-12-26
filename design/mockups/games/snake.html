@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Snake prototype</title>
-<meta name="claude:search" content="A playable prototype of Snake for a shared touchscreen. Pick a player, then swipe anywhere, or use arrow buttons, to steer a cartoon snake around a picnic cloth and eat fruit. It grows and speeds up, goes off one side and comes back on the other, and running into itself ends the game. The classic arcade and phone game.">
+<meta name="claude:search" content="A playable prototype of Snake for a shared touchscreen. Pick a player, then swipe anywhere to steer a cartoon snake around a picnic cloth and eat fruit. It grows and speeds up, goes off one side and comes back on the other, and running into itself ends the game. The classic arcade and phone game.">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700;800&display=swap">
 <style>
-/* Snake: a playable mockup, to compare two ways to steer. The stage is the Hub's main area, 1856 by 764. */
+/* Snake (AB#203): a playable mockup. The scores it opens with are made up. The stage is the Hub's main area, 1856 by 764. */
 :root{color-scheme:light dark;--bg:light-dark(#f6c9b0,#17213f);--ink:light-dark(#33201a,#f3eddf);--card:light-dark(#fffaf2,#26325a);--soft:light-dark(#ffe6cf,#1a2448);--line:light-dark(#c98e6c,#6272a8);--go:#167a3a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -25,14 +25,12 @@ button:focus-visible{outline:5px solid var(--ink);outline-offset:4px}
 .panel>div{background:var(--card);border-radius:28px;padding:32px 44px;text-align:center;box-shadow:0 12px 40px #0003}
 h1,h2{margin:0;font-size:56px;font-weight:800;line-height:1.1}p{margin:8px 0 22px}
 .row{display:flex;gap:16px;justify-content:center;margin-bottom:22px}
-#who button{width:176px;height:176px;border-radius:24px;background:var(--soft);border:5px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:30px}
+#today{list-style:none;margin:0 0 24px;padding:0;display:flex;gap:14px;justify-content:center}#today li{display:flex;align-items:center;gap:12px;padding:10px 18px 10px 10px;border-radius:34px;background:var(--soft);font-size:28px}#today .dot{width:48px;height:48px;font-size:26px}#today li.top{outline:4px solid var(--go)}
+#who small{font-size:22px;height:28px}
+#who button{width:190px;height:216px;border-radius:24px;background:var(--soft);border:5px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:30px}
 #who button[aria-pressed=true]{border-color:var(--c)}#who .dot{width:84px;height:84px;font-size:42px}
-#how button{height:84px;padding:0 34px;border-radius:42px;background:var(--soft);border:5px solid transparent;font-size:28px}#how button[aria-pressed=true]{border-color:var(--ink)}
 .go{height:104px;padding:0 64px;border-radius:52px;background:var(--go);color:#fff!important;font-size:40px}.go:disabled{background:var(--line)}
 .plain{height:104px;padding:0 48px;border-radius:52px;background:none;border:3px solid var(--line);font-size:36px}
-#pad{position:absolute;right:28px;bottom:120px;width:420px;height:420px}
-#pad button{position:absolute;width:136px;height:136px;border-radius:32px;background:var(--card);display:grid;place-items:center}#pad button:active{background:var(--line)}
-#pad svg{width:72px;height:72px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #count{position:absolute;inset:92px 0 0;display:grid;place-items:center;font-size:260px;font-weight:800;pointer-events:none}
 [hidden]{display:none!important}
 </style>
@@ -41,11 +39,10 @@ h1,h2{margin:0;font-size:56px;font-weight:800;line-height:1.1}p{margin:8px 0 22p
 <div id="stage">
 <canvas id="c" width="1856" height="764"></canvas>
 <div id="hud" hidden><span class="dot" id="dot"></span><b id="name"></b><span id="score" aria-label="Score">0</span><span id="best"></span><button id="pause" type="button">Pause</button><button id="stop" type="button">End game</button></div>
-<div id="pad" hidden></div>
 <div id="count" aria-live="polite" hidden></div>
-<div class="panel" id="pick"><div><h1>Snake</h1><p>Eat the fruit, and don't run into yourself. Go off one side to come back on the other.</p><div id="who" class="row"></div><div id="how" class="row"><button type="button" data-h="swipe">Swipe to turn</button><button type="button" data-h="arrows">Arrow buttons</button></div><button class="go" id="start" type="button" disabled>Start</button></div></div>
+<div class="panel" id="pick"><div><h1>Snake</h1><p>Swipe to turn. Eat the fruit, and don't run into yourself.</p><div id="who" class="row"></div><button class="go" id="start" type="button" disabled>Start</button></div></div>
 <div class="panel" id="held" hidden><div><h2>Paused</h2><p>It counts down before it starts again.</p><button class="go" id="carry" type="button">Carry on</button></div></div>
-<div class="panel" id="end" hidden><div><h2 id="got"></h2><p id="why"></p><button class="go" id="again" type="button">Play again</button> <button class="plain" id="done" type="button">Done</button></div></div>
+<div class="panel" id="end" hidden><div><h2 id="got"></h2><p id="why"></p><ol id="today" aria-label="Best today"></ol><button class="go" id="again" type="button">Play again</button> <button class="plain" id="done" type="button">Done</button></div></div>
 </div>
 <script>
 {
@@ -54,32 +51,31 @@ const PEOPLE=[['Ross','#2456c9'],['Sam','#b85000'],['Maya','#0c7d66'],['Leo','#6
 const DIR={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]},FRUIT=['strawberry','orange','grape'];
 // Squares a second: it starts slowly, and each fruit speeds it up a little, to a limit.
 const START=4.5,FASTER=.18,FASTEST=11;
-let scale=1,who=-1,how='swipe',COLS=30,left=28,phase='pick',body=[],tail=null,dir='right',turns=[],fruit=null,kind=0,score=0,t=0,count=0,bests=PEOPLE.map(()=>0),dark=false,bite=0,clock=0,finger=null;
+let scale=1,who=-1,COLS=30,left=28,phase='pick',body=[],tail=null,dir='right',turns=[],fruit=null,kind=0,score=0,t=0,count=0,bests=[6,0,9,14,0],dark=false,bite=0,clock=0,finger=null;
 function fit(){scale=Math.min(innerWidth/W,innerHeight/H);stage.style.transform=`translate(${(innerWidth-W*scale)/2}px,${(innerHeight-H*scale)/2}px) scale(${scale})`}
 addEventListener('resize',fit);fit();
 const isDark=()=>{const m=document.documentElement.dataset.theme;return m?m==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
-const show=(...on)=>{for(const i of['hud','pad','count','pick','held','end'])$(i).hidden=!on.includes(i)};
+const show=(...on)=>{for(const i of['hud','count','pick','held','end'])$(i).hidden=!on.includes(i)};
 
 function menu(){
   phase='pick';body=[];show('pick');
-  $('who').innerHTML=PEOPLE.map(([n,c],i)=>`<button type="button" data-i="${i}" style="--c:${c}" aria-pressed="${who===i}"><span class="dot">${n[0]}</span>${n}</button>`).join('');
-  for(const b of $('how').children)b.setAttribute('aria-pressed',b.dataset.h===how);
-  $('start').disabled=who<0;layout();
+  $('who').innerHTML=PEOPLE.map(([n,c],i)=>`<button type="button" data-i="${i}" style="--c:${c}" aria-pressed="${who===i}"><span class="dot">${n[0]}</span>${n}<small>${n==='Guest'?'Just for fun':bests[i]?`Best today ${bests[i]}`:'Not played yet'}</small></button>`).join('');
+  $('start').disabled=who<0;
 }
 $('who').onclick=e=>{const b=e.target.closest('button');if(b){who=+b.dataset.i;menu()}};
-$('how').onclick=e=>{const b=e.target.closest('button');if(b){how=b.dataset.h;menu()}};
-$('start').onclick=$('again').onclick=start;$('done').onclick=$('stop').onclick=()=>{who=-1;menu()};
-$('pause').onclick=()=>{if(phase==='run'||phase==='count'){phase='held';show('hud','held',...pad())}};
+$('start').onclick=$('again').onclick=start;$('done').onclick=()=>{who=-1;menu()};
+// The score so far counts, however a game ends.
+$('stop').onclick=()=>{if(PEOPLE[who][0]!=='Guest')bests[who]=Math.max(bests[who],score);who=-1;menu()};
+$('pause').onclick=()=>{if(phase==='run'||phase==='count'){phase='held';show('hud','held')}};
 $('carry').onclick=ready;
-const pad=()=>how==='arrows'?['pad']:[];
-// The arrows need room of their own, so the board is narrower with them.
-function layout(){COLS=how==='arrows'?22:30;left=how==='arrows'?28:(W-COLS*C)/2}
 function start(){
-  layout();const y=ROWS>>1;body=[[6,y],[5,y],[4,y],[3,y]];tail=[2,y];dir='right';turns=[];score=0;t=0;bite=0;place();
+  const y=ROWS>>1;body=[[6,y],[5,y],[4,y],[3,y]];tail=[2,y];dir='right';turns=[];score=0;t=0;bite=0;place();
   $('dot').style.setProperty('--c',PEOPLE[who][1]);$('dot').textContent=PEOPLE[who][0][0];$('name').textContent=PEOPLE[who][0];hud();ready();
 }
-function hud(){$('score').textContent=score;$('best').textContent=bests[who]?`Best ${Math.max(bests[who],score)}`:''}
-function ready(){phase='count';count=3;finger=null;show('hud','count',...pad());$('count').textContent=3}
+function hud(){$('score').textContent=score;const m=Math.max(...bests),l=PEOPLE.filter((_,i)=>bests[i]===m).map(q=>q[0]).join(' and ');$('best').textContent=score>m?'Best today!':m?`Best today: ${l}, ${m}`:''}
+// Everyone's best today, with the winner so far. A Guest's isn't kept.
+function today(){const m=Math.max(...bests);$('today').innerHTML=PEOPLE.map(([n,c],i)=>[n,c,bests[i]]).filter(q=>q[2]).sort((a,b)=>b[2]-a[2]).map(([n,c,v])=>`<li class="${v===m?'top':''}"><span class="dot" style="--c:${c}">${n[0]}</span>${n} ${v}</li>`).join('')}
+function ready(){phase='count';count=3;finger=null;show('hud','count');$('count').textContent=3}
 function place(){const free=[];for(let a=0;a<COLS;a++)for(let b=0;b<ROWS;b++)if(!body.some(([u,v])=>u===a&&v===b))free.push([a,b]);fruit=free[Math.floor(Math.random()*free.length)]||null;kind=(kind+1)%3}
 
 // A turn is kept until the snake reaches the next square, and one more after it, so a quick double turn works.
@@ -88,23 +84,21 @@ function turn(d){
   if(from[0]===to[0]&&from[1]===to[1]||from[0]===-to[0]&&from[1]===-to[1]||turns.length>=2)return;turns.push(d);
 }
 const at=e=>[e.clientX/scale,e.clientY/scale];
-addEventListener('pointerdown',e=>{if(how==='swipe'&&!finger&&!e.target.closest('button')){finger={id:e.pointerId,p:at(e)}}});
+addEventListener('pointerdown',e=>{if(!finger&&!e.target.closest('button')){finger={id:e.pointerId,p:at(e)}}});
 // It turns as soon as the finger has gone far enough, then starts measuring again, so one slide can make many turns.
 addEventListener('pointermove',e=>{if(!finger||e.pointerId!==finger.id)return;const[a,b]=at(e),dx=a-finger.p[0],dy=b-finger.p[1];if(Math.max(Math.abs(dx),Math.abs(dy))<SWIPE)return;turn(Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up');finger.p=[a,b]});
 for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(finger&&e.pointerId===finger.id)finger=null});
 addEventListener('keydown',e=>{const d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(d){e.preventDefault();turn(d)}});
-$('pad').innerHTML=[['up',142,0,'M4 15 12 7l8 8'],['left',0,142,'M15 4 7 12l8 8'],['right',284,142,'M9 4l8 8-8 8'],['down',142,284,'M4 9l8 8 8-8']].map(([d,l,p,s])=>`<button type="button" data-d="${d}" aria-label="${d}" style="left:${l}px;top:${p}px"><svg viewBox="0 0 24 24"><path d="${s}"/></svg></button>`).join('');
-$('pad').onpointerdown=e=>{const b=e.target.closest('button');if(b)turn(b.dataset.d)};
 
 function move(){
   if(turns.length)dir=turns.shift();const[a,b]=body[0],n=[(a+DIR[dir][0]+COLS)%COLS,(b+DIR[dir][1]+ROWS)%ROWS],eats=fruit&&n[0]===fruit[0]&&n[1]===fruit[1];
   const self=body.some(([u,v],i)=>u===n[0]&&v===n[1]&&(eats||i<body.length-1));
-  if(self){phase='over';const old=bests[who];bests[who]=Math.max(old,score);$('got').textContent=`${PEOPLE[who][0]} scored ${score}`;$('why').textContent='You ran into yourself. '+(score>old?old?`A new best, up from ${old}!`:'':`Your best is ${old}.`);setTimeout(()=>{if(phase==='over')show('hud','end')},700);return}
+  if(self){phase='over';const old=bests[who],m=Math.max(...bests),guest=PEOPLE[who][0]==='Guest';if(!guest)bests[who]=Math.max(old,score);today();$('got').textContent=`${PEOPLE[who][0]} scored ${score}`;$('why').textContent=guest||!score?'You ran into yourself.':score>m?'The best score today!':score===m?'Level with the best score today!':score>old?'Your best today.':`Your best today is ${old}.`;setTimeout(()=>{if(phase==='over')show('hud','end')},700);return}
   body.unshift(n);if(eats){score++;bite=1;tail=null;place();hud()}else tail=body.pop();
 }
 function step(d){
   clock+=d;bite=Math.max(0,bite-d*3);
-  if(phase==='count'){const was=Math.ceil(count);count-=d*1.4;if(count<=0){phase='run';show('hud',...pad())}else if(Math.ceil(count)!==was)$('count').textContent=Math.ceil(count)}
+  if(phase==='count'){const was=Math.ceil(count);count-=d*1.4;if(count<=0){phase='run';show('hud')}else if(Math.ceil(count)!==was)$('count').textContent=Math.ceil(count)}
   else if(phase==='run'){t+=d*Math.min(FASTEST,START+score*FASTER);while(t>=1&&phase==='run'){t-=1;move()}}
 }
 

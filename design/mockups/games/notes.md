@@ -156,3 +156,17 @@ Characters people make themselves are AB#199; seasonal looks and saved scores ar
 - **As many of each as you like**, so none may be the obvious best. Over 414 random games every food could reach the other player, and a rough aim hit 53% of the time with the pie, 41% sprout, 65% jelly, 51% watermelon and 41% pizza.
 - **The foods are along the bottom while someone's aiming**, with a line on how the chosen one flies, and hide while something's in the air. End game is at the top, beside the wind.
 - **Each player starts their turn on the food they threw last**, and a new game starts on the pie.
+
+# Snake
+
+The fifth game (AB#203), designed on 26 December 2026. `snake.html` is a prototype to play in a browser: its feel, numbers and look are the design. Board Q is the front page.
+
+## Decided (26 December 2026)
+
+- **Swipe anywhere to turn**, and keep sliding for the next turn without lifting. Arrow buttons were tried and dropped.
+- **It wraps round:** off one side and back on the other. Only running into itself ends the game.
+- **It starts at 4.5 squares a second**, and each fruit makes it a little faster, to 11 at most.
+- **As many goes as you like.** The day's best score gets the Win, once the day is over. A tie gives each of them one, as with Stop the clock.
+- **The score so far counts however a game ends**, so nobody loses a good score to End game or the Hub changing screen.
+- **A Guest plays just for fun**, and nothing is kept.
+- **A timer or alarm ringing pauses it**, and it counts down 3, 2, 1 before carrying on.
