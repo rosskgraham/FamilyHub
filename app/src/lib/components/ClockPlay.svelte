@@ -173,8 +173,12 @@
 	// The ending closes by its button or by itself, never by a tap anywhere else (AB#133).
 	const SHOW_ENDING_MS = 12_000;
 	const close = () => goto('/games/clock', { invalidateAll: true });
-	const done = () => {
-		if (settled(performance.now())) void close();
+	// Stop acts on touch down, so the finger that stopped the last try lifts over Done, which gets the click. Only a press
+	// that began on Done, once it had settled, closes the ending. A click with no press is a keyboard's.
+	let donePressed = false;
+	const pressDone = (event: PointerEvent) => (donePressed = settled(event.timeStamp));
+	const done = (event: MouseEvent) => {
+		if (donePressed || (event.detail === 0 && settled(event.timeStamp))) void close();
 	};
 	$effect(() => {
 		if (!finished) return;
@@ -205,7 +209,7 @@
 			<p class="result" role="status">
 				{leads ? 'Closest so far today!' : `Your closest was ${awayLabel(awayFrom(shown.tries[best]!, shown.target))}`}
 			</p>
-			<button class="done" onclick={done}>Done</button>
+			<button class="done" onpointerdown={pressDone} onclick={done}>Done</button>
 		{:else}
 			<p class="hint" class:problem class:result={last !== null} role="status">
 				{problem ??

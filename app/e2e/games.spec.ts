@@ -1109,3 +1109,72 @@ test('Stop the clock: a guest gets three practice tries, and nothing is kept', a
 	await closeWithDone(page);
 	expect(await playedSnapshot(page)).toEqual(before);
 });
+
+test.describe('Stop the clock on a touch screen', () => {
+	test.use({ hasTouch: true });
+
+	// Real touches: unlike a mouse's, one that goes down on Stop clicks Done as it lifts, as Done has taken its place.
+	async function fingerOn(page: Page) {
+		const cdp = await page.context().newCDPSession(page);
+		return {
+			down: async (button: Locator) => {
+				const box = (await button.boundingBox())!;
+				const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+				await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+			},
+			lift: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+		};
+	}
+
+	/** Opens a guest's third try, ready to stop, and counts the clicks Done gets. */
+	async function openLastTry(page: Page) {
+		await openClock(page, '/games/clock/guest');
+		await page.evaluate(() => {
+			const counts = window as unknown as { doneClicks: number };
+			counts.doneClicks = 0;
+			document.addEventListener('click', (event) => {
+				if ((event.target as Element).closest('button.done')) counts.doneClicks++;
+			});
+		});
+		for (let i = 0; i < 2; i++) await tryFor(page, 3 * SECOND);
+		await page.clock.runFor(SECOND);
+		await startButton(page).tap();
+		await page.clock.runFor(3 * SECOND);
+	}
+
+	/** Done has had its click, and the ending is still there. Then a new touch on Done closes it. */
+	async function staysUntilDone(page: Page) {
+		await expect
+			.poll(() => page.evaluate(() => (window as unknown as { doneClicks: number }).doneClicks))
+			.toBeGreaterThan(0);
+		await page.clock.resume();
+		// Time for the page to leave, if it were going to.
+		await page.waitForTimeout(500);
+		await expect(page).toHaveURL(/\/games\/clock\/guest$/);
+		await expect(page.getByRole('status')).toHaveText(/^Your closest was/);
+		await doneButton(page).tap();
+		await expect(page).toHaveURL(/\/games\/clock$/);
+	}
+
+	test('a finger held on the last Stop, then lifted, leaves the ending open', async ({ page }) => {
+		const finger = await fingerOn(page);
+		await openLastTry(page);
+		await finger.down(stopButton(page));
+		await expect(doneButton(page)).toBeVisible();
+		await page.clock.runFor(2 * SECOND);
+		await finger.lift();
+		await staysUntilDone(page);
+	});
+
+	test('a double tap on the last Stop, the second one held, leaves the ending open', async ({ page }) => {
+		const finger = await fingerOn(page);
+		await openLastTry(page);
+		await stopButton(page).tap();
+		await expect(doneButton(page)).toBeVisible();
+		await page.clock.runFor(200);
+		await finger.down(doneButton(page));
+		await page.clock.runFor(2 * SECOND);
+		await finger.lift();
+		await staysUntilDone(page);
+	});
+});
