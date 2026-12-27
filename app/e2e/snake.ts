@@ -7,6 +7,7 @@ import { advance, COLS, newGame, ROWS, type Direction, type SnakeGame, type Squa
 export type { Square };
 
 export const region = (page: Page) => page.getByRole('region', { name: 'Snake' });
+export const canvas = (page: Page) => region(page).locator('canvas');
 export const choice = (page: Page, name: string) =>
 	page.getByRole('group', { name: 'Player' }).getByRole('button', { name });
 export const score = (page: Page, n: number) => region(page).getByRole('img', { name: `Score ${n}`, exact: true });

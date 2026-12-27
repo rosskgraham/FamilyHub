@@ -1,7 +1,7 @@
 // Plays Family Wars (AB#198) at the wall, for the tests. With every random number the same, the landscape, the wind
 // (none) and who throws first (the player on the right) are the same each game, so a throw found here to hit does so on
 // the screen too.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { choose, FOODS, letGo, newGame, step, type Food, type Pull, type Side } from '../src/lib/family-wars.ts';
 
 const HALF = () => 0.5;
@@ -14,7 +14,8 @@ export const says = (page: Page) => wars(page).getByRole('status');
 /** The game's own canvas, not the foods' pictures. */
 export const game = (page: Page) => wars(page).locator('> canvas');
 export const food = (page: Page, name: string) => wars(page).getByRole('button', { name, exact: true });
-export const picture = (page: Page) => game(page).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+const pixels = (canvas: Locator) => canvas.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+export const picture = (page: Page) => pixels(game(page));
 
 /** Makes the page's random numbers all a half or, from a seed, varied but the same every run (mulberry32). */
 export async function fixRandom(page: Page, seed: number | null = null) {
@@ -126,19 +127,19 @@ export async function changeTheme(page: Page, theme: 'day' | 'evening') {
 	}).toPass({ timeout: 5000 });
 }
 
-/** Nothing is drawn as time passes, but a change of theme shows, with one drawing. */
-export async function expectStill(page: Page) {
+/** Nothing is drawn as time passes, but a change of theme shows, with one drawing. Another game gives its own canvas. */
+export async function expectStill(page: Page, canvas = game(page)) {
 	expect((await drawnIn(page, 3000)).drawn).toBe(0);
-	const day = await picture(page);
+	const day = await pixels(canvas);
 	const before = await drawings(page);
 	await changeTheme(page, 'evening');
 	await page.clock.runFor(100);
-	const evening = await picture(page);
+	const evening = await pixels(canvas);
 	// Not toBe, which would print both pictures.
 	expect(evening === day, 'the Evening theme shows').toBe(false);
 	await changeTheme(page, 'day');
 	await page.clock.runFor(100);
-	expect((await picture(page)) === day, 'and the Day theme again, with nothing moved').toBe(true);
+	expect((await pixels(canvas)) === day, 'and the Day theme again, with nothing moved').toBe(true);
 	expect((await drawings(page)) - before).toBe(2);
 	expect((await drawnIn(page, 3000)).drawn).toBe(0);
 }

@@ -1697,7 +1697,7 @@ test('Snake: nothing is redrawn while choosing a player, paused, or once a game 
 	await countDrawings(page);
 	await snake.open(page, '/games/snake?theme=day');
 	await page.clock.runFor(100);
-	await expectStill(page);
+	await expectStill(page, snake.canvas(page));
 
 	await snake.start(page, 'Guest', [
 		[8, 5],
@@ -1707,14 +1707,14 @@ test('Snake: nothing is redrawn while choosing a player, paused, or once a game 
 	expect((await drawnIn(page, 1000)).drawn).toBeGreaterThan(50);
 	await page.getByRole('button', { name: 'Pause' }).click();
 	await page.clock.runFor(100);
-	await expectStill(page);
+	await expectStill(page, snake.canvas(page));
 
 	await page.getByRole('button', { name: 'Carry on' }).click();
 	await page.clock.runFor(4000);
 	await snake.crash(page);
 	await page.clock.runFor(1000);
 	await expect(snakeEnding(page)).toBeVisible();
-	await expectStill(page);
+	await expectStill(page, snake.canvas(page));
 });
 
 test('Snake: Pause holds it still, and Carry on counts down 3, 2, 1 from the same place', async ({ page }) => {
