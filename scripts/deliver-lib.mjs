@@ -37,7 +37,7 @@ export function signOff(card) {
  * What one card needs next. An agent that has started and not handed over is never started again: that's `stuck`.
  *
  * @param {Card} card
- * @param {{ merged?: boolean }} [pr] the card's PR, for a card in Test Pass
+ * @param {{ merged?: boolean, draft?: boolean }} [pr] the card's PR, for a card in Test Pass
  * @returns {Step}
  */
 export function stepFor(card, pr) {
@@ -63,6 +63,10 @@ export function stepFor(card, pr) {
 			if (said && !said.ok) return { do: 'fix', quote: said.quote, move: 'Develop' };
 			if (last(card, PASS) <= Math.max(built, last(card, FAIL)))
 				return { do: 'stuck', why: 'has no Tested: pass since its last change' };
+			if (!pr?.merged && pr?.draft) {
+				const so = said ? 'signed off' : 'passed';
+				return { do: 'wait', why: `${so}, but its PR is still a draft: mark it ready on GitHub, then merge` };
+			}
 			if (!pr?.merged) return { do: 'wait', why: said ? "signed off, but its PR isn't merged" : 'ready to merge' };
 			return said
 				? { do: 'done', quote: said.quote }
@@ -86,9 +90,9 @@ export function pick(cards) {
 	return null;
 }
 
-/** What to do with a card once an agent has stopped. One that left the card where it was isn't started again. */
-export function after(card, agent) {
-	const step = stepFor(card);
+/** What to do with a card, and its PR, once an agent has stopped. One that left the card where it was isn't started again. */
+export function after(card, agent, pr) {
+	const step = stepFor(card, pr);
 	if (step.do === 'start' && step.agent === agent)
 		return { do: 'stuck', why: `the ${agent} stopped without moving it on` };
 	return step;

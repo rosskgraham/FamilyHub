@@ -20,12 +20,13 @@ comment naming the PR, change nothing, say which is wrong, and stop.
 Then get the PR's latest commit and CI's results on it:
 
 ```
-gh api repos/rosskgraham/FamilyHub/pulls/<pr> --jq '.head.sha, .state, .mergeable_state'
+gh api repos/rosskgraham/FamilyHub/pulls/<pr> --jq '.head.sha, .state, .draft, .mergeable_state'
 gh api "repos/rosskgraham/FamilyHub/commits/<sha>/check-runs?per_page=100" --jq '.check_runs[] | "\(.name): \(.conclusion // .status)"'
 ```
 
-`node scripts/board.mjs move <id> Test`. If the PR isn't open or a CI job has failed, that's a fail (step 4). If CI is still
-running, test meanwhile, and look again about every 30 seconds until it's finished, before you post the result.
+`node scripts/board.mjs move <id> Test`. If the PR isn't open or a CI job has failed, that's a fail (step 4). A draft
+is open, and is what you should find. If CI is still running, test meanwhile, and look again about every 30 seconds until
+it's finished, before you post the result.
 
 ## 2. Work in a throwaway copy
 
@@ -61,12 +62,29 @@ Post one comment (HTML on stdin to `node scripts/board.mjs comment <id>`), start
 - what you didn't check, and what only Ross can check once it's merged, as steps he can follow.
 
 Never claim a check that didn't happen. It fails if a criterion isn't met, or there's a fault that would matter to the
-Household or to a deploy. Then move the card:
+Household or to a deploy. Then:
 
-- **Pass:** `node scripts/board.mjs move <id> "Test Pass"`
+- **Pass:** mark the PR ready (below), then `node scripts/board.mjs move <id> "Test Pass"`
 - **First fail:** `node scripts/board.mjs move <id> Develop`
 - **Second fail** (the card already has a **Tested: fail**), or a decision that's Ross's: also post a **Question**
   comment with what has to be decided, the options and your recommendation, then `node scripts/board.mjs move <id> New`.
+
+Only a pass makes the PR ready to merge. On a fail or a **Question**, leave it a draft. On a pass, once the comment is
+posted, read the PR's latest commit again:
+
+```
+gh api repos/rosskgraham/FamilyHub/pulls/<pr> --jq '.head.sha, .draft'
+```
+
+- **It isn't the commit you tested:** don't mark it ready or move the card. Test the new one first, and post its result.
+- **It is:** mark it ready, then read it again to see that `.draft` is `false`:
+
+  ```
+  gh api -X POST repos/rosskgraham/FamilyHub/pulls/<pr>/ccr/ready_for_review
+  ```
+
+- **It's still a draft after that:** the pass stands, and the card still moves to Test Pass. Say so in your last message,
+  and that Ross can press "Ready for review" on GitHub himself.
 
 Remove your copy, check `git status` in the main checkout is as you found it, and stop. Your last message goes to the
 delivery manager, in under 80 words: the result, the commit, the column, problems worst first, and what wasn't checked.
