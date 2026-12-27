@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Family Wars prototype</title>
-<meta name="claude:search" content="A playable prototype of a two-player food fight. Pick two cartoon players, then take turns to pull back and let go to throw a custard pie over a cake landscape, with wind. Three hearts each, last one standing wins. An artillery or catapult game for one shared touchscreen.">
+<meta name="claude:search" content="A playable prototype of a two-player food fight. Pick two cartoon players, then take turns to choose a food, pull back and let go to throw it over a cake landscape, with wind. Three hearts each, last one standing wins. An artillery or catapult game for one shared touchscreen.">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700;800&display=swap">
 <style>
-/* Family Wars, the basic game (AB#198): a playable mockup. The stage is the Hub's main area, 1856 by 764. */
+/* Family Wars: a playable mockup of the basic game (AB#198) and choosing what to throw (AB#202). The stage is the Hub's main area, 1856 by 764. */
 :root{color-scheme:light dark;--bg:light-dark(#ffd9a8,#1d1b3a);--ink:light-dark(#3a1d12,#fff1dc);--card:light-dark(#fffaf2,#2c2950);--line:light-dark(#d9ab74,#5a5590);--go:#167a3a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -34,7 +34,11 @@ button:focus-visible{outline:5px solid var(--ink);outline-offset:4px}
 #who button[aria-pressed=true]{border-color:var(--c)}#who .dot{width:96px;height:96px;font-size:48px}#who small{font-size:22px;height:28px}
 .go{height:104px;padding:0 64px;border-radius:52px;background:var(--go);color:#fff;font-size:40px}.go:disabled{background:var(--line);color:var(--card)}
 .plain{height:104px;padding:0 48px;border-radius:52px;background:none;border:3px solid var(--line);font-size:36px}
-#stop{position:absolute;left:50%;translate:-50%;bottom:20px;height:76px;padding:0 32px;border-radius:38px;background:var(--card);font-size:26px}
+#stop{position:absolute;left:1110px;top:24px;height:76px;padding:0 32px;border-radius:38px;background:var(--card);font-size:26px}
+#tray{position:absolute;left:50%;translate:-50%;bottom:14px;background:var(--card);border-radius:26px;padding:10px 14px 12px;text-align:center;font-size:24px}
+#tray div{display:flex;gap:10px;margin-top:6px}
+#tray button{width:136px;height:104px;border-radius:18px;background:var(--bg);border:5px solid transparent;font-size:21px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#tray button[aria-pressed=true]{border-color:var(--c)}#tray canvas{position:static;width:80px;height:56px;pointer-events:none}
 #turn{display:none}
 @media(orientation:portrait) and (max-width:700px){#turn{display:block;position:absolute;bottom:18%;left:16px;right:16px;text-align:center;font-size:18px}}
 #end{background:none}#end>div{box-shadow:0 12px 40px #0004}
@@ -46,6 +50,7 @@ button:focus-visible{outline:5px solid var(--ink);outline-offset:4px}
 <canvas id="c" width="1856" height="764"></canvas>
 <div id="hud" hidden><div class="side" id="s0"></div><div id="wind"></div><div class="side" id="s1"></div></div>
 <div id="say" aria-live="polite" hidden><span></span></div>
+<div id="tray" hidden><span id="about"></span><div id="foods"></div></div>
 <button id="stop" type="button" hidden>End game</button>
 <div class="panel" id="pick"><div><h1>Family Wars</h1><p>Pick two players for a food fight.</p><div id="who"></div><button class="go" id="start" type="button" disabled>Start</button></div></div>
 <div class="panel" id="end" hidden><div><h2 id="won"></h2><p id="how"></p><button class="go" id="again" type="button">Play again</button> <button class="plain" id="done" type="button">Done</button></div></div>
@@ -53,11 +58,19 @@ button:focus-visible{outline:5px solid var(--ink);outline-offset:4px}
 <div id="turn">Turn your phone sideways for a bigger game.</div>
 <script>
 {
-const W=1856,H=764,G=900,PULL=300,R=52,$=i=>document.getElementById(i),stage=$('stage'),x=$('c').getContext('2d');
+const W=1856,H=764,G=900,PULL=300,R=52,$=i=>document.getElementById(i),stage=$('stage'),ctx=$('c').getContext('2d');let x=ctx;
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PEOPLE=[['Ross','#2456c9'],['Sam','#b85000'],['Maya','#0c7d66'],['Leo','#6d3fc4'],['Guest','#4a5565']];
+// What there is to throw. v: speed, g: how much it falls, w: how much the wind pushes it, body: how close it has to
+// fly to touch someone, near: how close a landing counts, bite: how much cake it takes, c: the colours of its splat.
+const FOODS=[
+  {id:'pie',name:'Custard pie',about:'Flies in a curve. Landing close is enough.',v:1,g:1,w:1,body:72,near:110,bite:62,c:['#fff6d6','#f2c14e']},
+  {id:'sprout',name:'Sprout',about:'Fast and hardly blown about, but needs a direct hit.',v:1.3,g:1,w:.3,body:76,near:0,bite:26,c:['#6fae3c','#a9d36f']},
+  {id:'jelly',name:'Jelly',about:'Bounces once, then splats.',v:.95,g:1,w:1,body:62,near:66,bite:46,bounce:.62,c:['#e5355f','#ff8fa8']},
+  {id:'melon',name:'Watermelon',about:'Heavy, so pull hard. Takes a huge bite out of the cake.',v:.96,g:1.15,w:.3,body:70,near:84,bite:125,c:['#e8414e','#2f8f46']},
+  {id:'pizza',name:'Pizza frisbee',about:'Glides nearly straight, but the wind takes it.',v:.8,g:.36,w:2.4,body:74,near:94,bite:34,c:['#f3b63f','#c9382b']}];
 const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-let scale=1,picked=[],P=[],ground=[],wind=0,turn=0,phase='pick',pull=null,pie=null,bits=[],wait=0,throws=0,dark=false,time=0;
+let scale=1,picked=[],P=[],ground=[],wind=0,turn=0,food=[0,0],phase='pick',pull=null,pie=null,bits=[],wait=0,throws=0,dark=false,time=0;
 function fit(){scale=Math.min(innerWidth/W,innerHeight/H);stage.style.transform=`translate(${(innerWidth-W*scale)/2}px,${(innerHeight-H*scale)/2}px) scale(${scale})`}
 addEventListener('resize',fit);fit();
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
@@ -69,7 +82,7 @@ function who(){
 }
 $('who').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;picked=picked.includes(i)?picked.filter(p=>p!==i):[...picked.slice(-1),i];who()};
 $('start').onclick=$('again').onclick=start;
-$('done').onclick=$('stop').onclick=()=>{phase='pick';picked=[];who();for(const i of['hud','say','stop','end'])$(i).hidden=true;$('pick').hidden=false};
+$('done').onclick=$('stop').onclick=()=>{phase='pick';picked=[];who();for(const i of['hud','say','stop','end','tray'])$(i).hidden=true;$('pick').hidden=false};
 
 // A new landscape every game: rolling cake with one bigger hill, flat where the players stand.
 function land(){
@@ -80,11 +93,19 @@ function land(){
 function start(){
   P=picked.map((i,s)=>({name:PEOPLE[i][0],c:PEOPLE[i][1],x:s?W-rnd(170,300):rnd(170,300),y0:rnd(540,630),dir:s?-1:1,hearts:3,splats:[],hop:0}));
   land();for(const p of P)p.y=ground[Math.round(p.x)];
-  turn=Math.random()<.5?0:1;throws=0;bits=[];pie=null;
+  turn=Math.random()<.5?0:1;throws=0;food=[0,0];bits=[];pie=null;
   $('pick').hidden=$('end').hidden=true;for(const i of['hud','say','stop'])$(i).hidden=false;next(false);
 }
 function say(t){$('say').firstChild.textContent=t}
-function next(swap=true){if(swap)turn=1-turn;wind=Math.round(rnd(-5,5));phase='aim';pull=null;hud();say(`${P[turn].name}: pull back and let go`)}
+function next(swap=true){if(swap)turn=1-turn;wind=Math.round(rnd(-5,5));phase='aim';pull=null;hud();tray();say(`${P[turn].name}: pull back and let go`)}
+// Each player starts their turn on the food they threw last.
+function tray(){
+  const show=phase==='aim';$('tray').hidden=!show;if(!show)return;const f=FOODS[food[turn]];
+  $('tray').style.setProperty('--c',P[turn].c);$('about').textContent=f.about;
+  $('foods').innerHTML=FOODS.map((o,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===food[turn]}"><canvas width="160" height="112"></canvas>${o.name}</button>`).join('');
+  $('foods').querySelectorAll('canvas').forEach((e,i)=>{const o=x;x=e.getContext('2d');x.scale(1.7,1.7);drawFood(FOODS[i],47,36,0);x=o});
+}
+$('foods').onclick=e=>{const b=e.target.closest('button');if(!b||phase!=='aim'||pull)return;food[turn]=+b.dataset.i;tray()};
 const heart=l=>`<svg viewBox="0 0 24 24" class="${l?'lost':''}"><path d="M12 21 4 13a5 5 0 0 1 8-6 5 5 0 0 1 8 6z"/></svg>`;
 function hud(){
   P.forEach((p,s)=>{const e=$('s'+s);e.style.setProperty('--c',p.c);e.className='side'+(s===turn&&phase!=='over'?' on':'');e.innerHTML=`<span class="dot">${p.name[0]}</span><b>${p.name}</b><span class="hearts" role="img" aria-label="${p.hearts} hearts">${[0,1,2].map(i=>heart(i>=p.hearts)).join('')}</span>`});
@@ -95,18 +116,22 @@ function hud(){
 // Pull back anywhere on the stage; the throw goes the other way.
 const hand=p=>({x:p.x+p.dir*34,y:p.y-134});
 const at=e=>({x:(e.clientX-stage.getBoundingClientRect().left)/scale,y:(e.clientY-stage.getBoundingClientRect().top)/scale});
-function shot(){const dx=pull.a.x-pull.b.x,dy=pull.a.y-pull.b.y,l=Math.hypot(dx,dy),k=Math.min(l,PULL)/PULL,v=300+k*1150;return{ok:l>=40,k,vx:dx/(l||1)*v,vy:dy/(l||1)*v}}
+function shot(){const dx=pull.a.x-pull.b.x,dy=pull.a.y-pull.b.y,l=Math.hypot(dx,dy),k=Math.min(l,PULL)/PULL,v=(300+k*1150)*FOODS[food[turn]].v;return{ok:l>=40,k,vx:dx/(l||1)*v,vy:dy/(l||1)*v}}
 const c=$('c');
 c.onpointerdown=e=>{if(phase!=='aim'||pull)return;try{c.setPointerCapture(e.pointerId)}catch{}const a=at(e);pull={id:e.pointerId,a,b:a}};
 c.onpointermove=e=>{if(pull&&e.pointerId===pull.id)pull.b=at(e)};
 c.onpointercancel=e=>{if(pull&&e.pointerId===pull.id)pull=null};
-c.onpointerup=e=>{if(!pull||e.pointerId!==pull.id)return;pull.b=at(e);const s=shot(),h=hand(P[turn]);pull=null;if(!s.ok)return;pie={...h,vx:s.vx,vy:s.vy,t:0,r:0};throws++;phase='fly';say('')};
+c.onpointerup=e=>{if(!pull||e.pointerId!==pull.id)return;pull.b=at(e);const s=shot(),h=hand(P[turn]);pull=null;if(!s.ok)return;pie={...h,vx:s.vx,vy:s.vy,r:0,f:FOODS[food[turn]],left:FOODS[food[turn]].bounce?1:0};throws++;phase='fly';tray();say('')};
 
-function splat(px,py,n=22){for(let i=0;i<n;i++){const a=rnd(0,6.3),v=rnd(80,420);bits.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-160,r:rnd(5,15),l:rnd(.5,1.1),c:Math.random()<.7?'#fff6d6':'#f2c14e'})}}
+function move(o,f,d){o.vx+=wind*28*f.w*d;o.vy+=G*f.g*d;o.x+=o.vx*d;o.y+=o.vy*d}
+// The jelly's one bounce, off the slope it lands on.
+function bounce(o){const i=clamp(Math.round(o.x),8,W-8),s=(ground[i+8]-ground[i-8])/16,l=Math.hypot(s,1),nx=s/l,ny=-1/l,k=o.vx*nx+o.vy*ny;o.vx=(o.vx-2*k*nx)*.8;o.vy=(o.vy-2*k*ny)*o.f.bounce;o.y=ground[i]-4;o.left=0;splat(o.x,o.y,6,o.f.c)}
+
+function splat(px,py,n=22,cs=FOODS[0].c){for(let i=0;i<n;i++){const a=rnd(0,6.3),v=rnd(80,420);bits.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-160,r:rnd(5,15),l:rnd(.5,1.1),c:Math.random()<.7?cs[0]:cs[1]})}}
 function land2(px,py){
-  const foe=P[1-turn],hit=Math.hypot(px-foe.x,py-(foe.y-60))<R+58;pie=null;splat(px,py);
-  if(hit){foe.hearts--;foe.hop=1;foe.splats.push([rnd(-24,24),rnd(-26,22),rnd(20,30)])}
-  else if(py<H)for(let i=Math.max(0,Math.ceil(px-62));i<=Math.min(W,px+62);i++){const b=py+Math.sqrt(62*62-(i-px)**2)*.75;if(ground[i]<b)ground[i]=Math.min(b,H-34)}
+  const foe=P[1-turn],f=pie.f,B=f.bite,hit=Math.hypot(px-foe.x,py-(foe.y-60))<Math.max(f.near,f.body);pie=null;splat(px,py,f.id==='melon'?40:22,f.c);
+  if(hit){foe.hearts--;foe.hop=1;foe.splats.push([rnd(-24,24),rnd(-26,22),rnd(20,30),f.c])}
+  else if(py<H)for(let i=Math.max(0,Math.ceil(px-B));i<=Math.min(W,px+B);i++){const b=py+Math.sqrt(B*B-(i-px)**2)*.75;if(ground[i]<b)ground[i]=Math.min(b,H-34)}
   phase='rest';wait=1.3;say(hit?`Splat! ${foe.name} is hit`:px<0||px>W||py>=H?'Off the table!':'Missed!');hud();
 }
 function step(d){
@@ -114,9 +139,11 @@ function step(d){
   for(const p of P){const g=ground[Math.round(p.x)];p.y=Math.min(g,p.y+d*420);p.hop=Math.max(0,p.hop-d*1.4)}
   bits=bits.filter(b=>(b.l-=d)>0);for(const b of bits){b.vy+=G*d;b.x+=b.vx*d;b.y+=b.vy*d}
   if(phase==='fly'){
-    pie.t+=d;pie.vx+=wind*28*d;pie.vy+=G*d;pie.x+=pie.vx*d;pie.y+=pie.vy*d;pie.r+=d*7;
+    move(pie,pie.f,d);pie.r+=pie.f.id==='pizza'?0:d*7;
     const foe=P[1-turn],i=Math.round(pie.x);
-    if(Math.hypot(pie.x-foe.x,pie.y-(foe.y-60))<R+20||(i>=0&&i<=W&&pie.y>=ground[i])||pie.y>H+40||pie.x<-400||pie.x>W+400)land2(pie.x,pie.y);
+    const on=i>=0&&i<=W&&pie.y>=ground[i],touch=Math.hypot(pie.x-foe.x,pie.y-(foe.y-60))<pie.f.body;
+    if(on&&!touch&&pie.left)bounce(pie);
+    else if(touch||on||pie.y>H+40||pie.x<-400||pie.x>W+400)land2(pie.x,pie.y);
   }else if(phase==='rest'&&(wait-=d)<=0){
     const lost=P.findIndex(p=>p.hearts<=0);
     if(lost<0)next();else{phase='over';hud();const w=P[1-lost];$('won').textContent=`${w.name} wins!`;$('how').textContent=`${w.hearts} ${w.hearts===1?'heart':'hearts'} left, after ${throws} throws between you.`;say('');$('stop').hidden=true;$('end').hidden=false;if(!calm)for(let i=0;i<5;i++)splat(rnd(300,W-300),rnd(150,400),16)}
@@ -156,22 +183,31 @@ function person(p,on,win){
   const blink=!calm&&time%4<.13;
   for(const s of[-12,12]){const e=p.dir*7+s;if(out){x.lineWidth=4;x.strokeStyle='#3a2a35';x.beginPath();x.moveTo(e-5,-90);x.lineTo(e+5,-80);x.moveTo(e+5,-90);x.lineTo(e-5,-80);x.stroke()}else{oval(e,-85-b,8,blink?1.5:10,'#fff');if(!blink)oval(e+p.dir*3,-84-b,4.5,5.5,'#2a1a22')}}
   x.lineWidth=4;x.strokeStyle='#7c2f2f';x.beginPath();const m=p.dir*7;if(p.hop>0||out)x.ellipse(m,-66-b,7,6,0,0,7);else x.arc(m,-72-b,10,.3,2.85);x.stroke();
-  for(const[a,c2,r]of p.splats){oval(a,-74+c2,r,r*.72,'#fff6d6');oval(a+r*.7,-68+c2,r*.4,r*.5,'#fff6d6');oval(a-3,-76+c2,r*.35,r*.25,'#f2c14e')}
+  for(const[a,c2,r,cs]of p.splats){oval(a,-74+c2,r,r*.72,cs[0]);oval(a+r*.7,-68+c2,r*.4,r*.5,cs[0]);oval(a-3,-76+c2,r*.35,r*.25,cs[1])}
   x.restore();
 }
 function drawPie(a,b,r){x.save();x.translate(a,b);x.rotate(r);x.fillStyle='#b9793a';x.beginPath();x.moveTo(-26,0);x.lineTo(26,0);x.lineTo(18,14);x.lineTo(-18,14);x.fill();oval(0,-1,27,8,'#d99a50');oval(-10,-7,12,9,'#fff6d6');oval(8,-8,13,10,'#fff6d6');oval(0,-15,9,8,'#fff');oval(1,-23,5,5,'#d8263d');x.restore()}
+function drawFood(f,a,b,r){
+  if(f.id==='pie')return drawPie(a,b,r);
+  x.save();x.translate(a,b);x.rotate(r);
+  if(f.id==='sprout'){oval(0,0,19,19,'#5b9a2e');oval(-5,-5,12,12,'#8cc152');x.lineWidth=2.5;x.strokeStyle='#d5ebae';x.beginPath();x.moveTo(-2,17);x.quadraticCurveTo(-9,2,1,-17);x.moveTo(-4,6);x.lineTo(-15,-3);x.moveTo(-3,1);x.lineTo(10,-8);x.stroke();oval(0,18,6,4,'#d5ebae')}
+  else if(f.id==='jelly'){oval(0,13,27,6,'#fff');x.fillStyle='#e5355f';x.beginPath();x.moveTo(-23,13);x.lineTo(-16,-14);x.quadraticCurveTo(-8,-24,0,-15);x.quadraticCurveTo(8,-24,16,-14);x.lineTo(23,13);x.fill();x.lineWidth=5;x.lineCap='round';x.strokeStyle='#ff9db3';x.beginPath();x.moveTo(-11,-9);x.lineTo(-15,6);x.stroke()}
+  else if(f.id==='melon'){oval(0,0,32,24,'#2f8f46');x.lineWidth=4;x.strokeStyle='#1c5f2d';for(const q of[-18,0,18]){x.beginPath();x.ellipse(0,0,Math.abs(q)||.1,23,0,q<0?1.57:-1.57,q<0?4.71:1.57);x.stroke()}oval(-12,-11,8,4,'#7fce8c')}
+  else{oval(0,0,34,13,'#c98a3f');oval(0,-2,30,10,'#c9382b');oval(0,-3,27,8.5,'#f6c453');for(const[u,v]of[[-15,-3],[-3,-7],[4,0],[16,-4]])oval(u,v,5,2.6,'#b8322a')}
+  x.restore();
+}
 function draw(){
   dark=isDark();scene();
   P.forEach((p,s)=>person(p,s===turn&&phase==='aim',phase==='over'&&p.hearts>0));
   if(phase==='aim'){
     const p=P[turn],h=hand(p);let a=h.x,b=h.y;
     if(pull){const s=shot(),l=Math.hypot(pull.b.x-pull.a.x,pull.b.y-pull.a.y)||1,q=Math.min(l,PULL)*.16;a-=(pull.a.x-pull.b.x)/l*q;b-=(pull.a.y-pull.b.y)/l*q;
-      if(s.ok){let u=h.x,v=h.y,vx=s.vx,vy=s.vy;for(let i=1;i<=42;i++){vx+=wind*28/120;vy+=G/120;u+=vx/120;v+=vy/120;if(i%6===0)oval(u,v,9-i/9,9-i/9,dark?'#fff':'#3a1d12')}
+      if(s.ok){const o={...h,vx:s.vx,vy:s.vy};for(let i=1;i<=42;i++){move(o,FOODS[food[turn]],1/120);if(i%6===0)oval(o.x,o.y,9-i/9,9-i/9,dark?'#fff':'#3a1d12')}
         x.lineWidth=16;x.lineCap='round';x.strokeStyle=dark?'#fff4':'#0002';x.beginPath();x.moveTo(p.x-60,p.y+42);x.lineTo(p.x+60,p.y+42);x.stroke();x.strokeStyle=p.c;x.beginPath();x.moveTo(p.x-60,p.y+42);x.lineTo(p.x-60+120*s.k,p.y+42);x.stroke()}
       x.lineWidth=5;x.setLineDash([4,14]);x.strokeStyle=dark?'#fffa':'#3a1d1299';x.beginPath();x.moveTo(pull.a.x,pull.a.y);x.lineTo(pull.b.x,pull.b.y);x.stroke();x.setLineDash([]);oval(pull.b.x,pull.b.y,22,22,p.c)}
-    drawPie(a,b,0);
+    drawFood(FOODS[food[turn]],a,b,0);
   }
-  if(pie){if(pie.y<-20){x.fillStyle=dark?'#fff':'#3a1d12';const q=clamp(pie.x,30,W-30);x.beginPath();x.moveTo(q,124);x.lineTo(q-18,150);x.lineTo(q+18,150);x.fill()}drawPie(pie.x,pie.y,pie.r)}
+  if(pie){if(pie.y<-20){x.fillStyle=dark?'#fff':'#3a1d12';const q=clamp(pie.x,30,W-30);x.beginPath();x.moveTo(q,124);x.lineTo(q-18,150);x.lineTo(q+18,150);x.fill()}drawFood(pie.f,pie.x,pie.y,pie.r)}
   for(const b of bits){x.globalAlpha=Math.min(1,b.l*2);oval(b.x,b.y,b.r,b.r*.8,b.c)}x.globalAlpha=1;
 }
 let last=0,left=0;

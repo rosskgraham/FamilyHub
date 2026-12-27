@@ -3,9 +3,12 @@
 	import { page } from '$app/state';
 	import { ringingAlarms } from '#lib/alarms.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { draw, newPacer, newScenery, paceOf } from '#lib/family-wars-scene.ts';
+	import { draw, drawPicture, newPacer, newScenery, paceOf, PICTURE } from '#lib/family-wars-scene.ts';
 	import {
 		celebrate,
+		choose,
+		foodOf,
+		FOODS,
 		HEARTS,
 		HEIGHT,
 		letGo,
@@ -15,6 +18,7 @@
 		STEP,
 		WIDTH,
 		winner,
+		type Food,
 		type Game,
 		type Point,
 		type Pull,
@@ -40,18 +44,19 @@
 	}
 
 	// The game moves on many times a second, so it isn't reactive. What's shown over the canvas changes only when its
-	// phase does.
+	// phase does, or a food is chosen.
 	let game: Game | null = null;
 	let pull: Pull | null = null;
 	let shown = $state.raw<ReturnType<typeof look> | null>(null);
 
-	const look = ({ phase, turn, wind, throws, landing, fighters }: Game) => ({
-		phase,
-		turn,
-		wind,
-		throws,
-		landing,
-		hearts: fighters.map((f) => f.hearts)
+	const look = (game: Game) => ({
+		phase: game.phase,
+		turn: game.turn,
+		food: foodOf(game),
+		wind: game.wind,
+		throws: game.throws,
+		landing: game.landing,
+		hearts: game.fighters.map((f) => f.hearts)
 	});
 
 	const won = $derived(shown?.phase === 'over' && game ? winner(game) : null);
@@ -80,6 +85,12 @@
 		shown = null;
 		players = null;
 		picked = [];
+	}
+
+	function pickFood(food: Food) {
+		if (!game || pull || paused) return;
+		choose(game, food);
+		shown = look(game);
 	}
 
 	// A timer or alarm ringing covers the screen, so the game waits, and a pull under way is dropped.
@@ -227,22 +238,27 @@
 		{@const wind = Math.abs(shown.wind)}
 		<div class="top">
 			{@render side(0)}
-			<div
-				class="wind"
-				role="img"
-				aria-label={wind ? `Wind ${wind} to the ${shown.wind < 0 ? 'left' : 'right'}` : 'No wind'}
-			>
-				{#if wind}
-					Wind {wind}
-					<svg viewBox="-100 -17 200 34">
-						<g transform="scale({shown.wind < 0 ? -1 : 1} 1)">
-							{#each { length: wind } as _, i (i)}
-								<path d="M{(i - (wind - 1) / 2) * 28 - 7} -11 l12 11 -12 11" />
-							{/each}
-						</g>
-					</svg>
-				{:else}
-					No wind
+			<div class="middle">
+				<div
+					class="wind"
+					role="img"
+					aria-label={wind ? `Wind ${wind} to the ${shown.wind < 0 ? 'left' : 'right'}` : 'No wind'}
+				>
+					{#if wind}
+						Wind {wind}
+						<svg viewBox="-100 -17 200 34">
+							<g transform="scale({shown.wind < 0 ? -1 : 1} 1)">
+								{#each { length: wind } as _, i (i)}
+									<path d="M{(i - (wind - 1) / 2) * 28 - 7} -11 l12 11 -12 11" />
+								{/each}
+							</g>
+						</svg>
+					{:else}
+						No wind
+					{/if}
+				</div>
+				{#if won === null}
+					<button class="stop" onclick={end}>End game</button>
 				{/if}
 			</div>
 			{@render side(1)}
@@ -250,9 +266,19 @@
 		<p class="says" role="status">
 			{#if says}<span>{says}</span>{/if}
 		</p>
-		{#if won === null}
-			<button class="stop" onclick={end}>End game</button>
-		{:else}
+		{#if shown.phase === 'aim'}
+			<div class="foods" style:--colour={players[shown.turn].solid}>
+				<p>{shown.food.about}</p>
+				<div role="group" aria-label="What to throw">
+					{#each FOODS as food (food.id)}
+						<button aria-pressed={food === shown.food} onclick={() => pickFood(food)}>
+							<canvas {...PICTURE} {@attach (picture) => drawPicture(picture.getContext('2d')!, food)}></canvas>
+							{food.name}
+						</button>
+					{/each}
+				</div>
+			</div>
+		{:else if won !== null}
 			<div class="panel ending">
 				<div role="alertdialog" aria-labelledby="won" aria-describedby="how">
 					<h2 id="won">{players[won].name} wins!</h2>
@@ -300,7 +326,7 @@
 		font-weight: 600;
 		line-height: 1.3;
 	}
-	canvas {
+	.stage > canvas {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -394,16 +420,59 @@
 		outline: 5px solid var(--text);
 		outline-offset: 4px;
 	}
+	.middle {
+		position: relative;
+	}
+	/* Beside the wind, which stays where it is when this goes. */
 	.stop {
 		position: absolute;
-		left: 50%;
-		translate: -50%;
-		bottom: 20px;
+		left: calc(100% + 52px);
+		top: 4px;
+		white-space: nowrap;
+		pointer-events: auto;
 		height: 76px;
 		padding: 0 32px;
 		border-radius: 38px;
 		background: var(--paper);
 		font-size: 26px;
+	}
+	.foods {
+		position: absolute;
+		left: 50%;
+		translate: -50%;
+		bottom: 14px;
+		padding: 10px 14px 12px;
+		border-radius: 26px;
+		background: var(--paper);
+		text-align: center;
+		font-size: 24px;
+	}
+	.foods div {
+		display: flex;
+		gap: 10px;
+		margin-top: 6px;
+	}
+	.foods button {
+		width: 136px;
+		height: 104px;
+		box-sizing: border-box;
+		padding: 0;
+		border: 5px solid transparent;
+		border-radius: 18px;
+		background: var(--plate);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		font-size: 21px;
+		white-space: nowrap;
+	}
+	.foods button[aria-pressed='true'] {
+		border-color: var(--colour);
+	}
+	.foods canvas {
+		width: 80px;
+		height: 56px;
 	}
 	.panel {
 		position: absolute;
