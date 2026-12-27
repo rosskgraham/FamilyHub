@@ -1,3 +1,9 @@
+# From GitHub rather than Ansible Galaxy, so Galaxy being down can't stop CI or setting up the PC (AB#204).
 collections:
-  - name: community.general
-    version: ">=14.0.0,<15.0.0"
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: 14.1.0
+  # community.general depends on this. Left out, the installer asks Galaxy for it.
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 1.1.5
