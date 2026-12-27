@@ -15,7 +15,7 @@ Each run brings the Pi up to date with the scripts, so it's safe to run again at
 
 In Ubuntu (WSL):
 
-1. Install Python's venv: `sudo apt update && sudo apt install -y python3-venv`.
+1. Install Python's venv, and git, which step 3 uses to get Ansible's collections from GitHub: `sudo apt update && sudo apt install -y python3-venv git`.
 2. Make an SSH key for the Pi, if there isn't one already: `ssh-keygen -t ed25519 -C familyhub`. Keep `~/.ssh/id_ed25519` safe. It's the only way into the Pi, and rebuilding with the same key saves a step.
 3. Install Ansible, the same version CI uses:
 
