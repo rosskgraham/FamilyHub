@@ -28,12 +28,12 @@ const readCards = () => JSON.parse(board(['cards', 'cloud']));
 const escape = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const name = (card) => `#${card.id} ${card.title}`;
 
-/** The card's PR, if it's in Test Pass, where it matters whether it's merged. */
+/** The card's PR, if it's in Test Pass, where it matters whether it's merged or still a draft. */
 function prOf(card) {
 	const number = card.column === 'Test Pass' && pullRequest(card);
 	if (!number) return undefined;
-	const { merged, merge_commit_sha: commit } = github(`pulls/${number}`);
-	return { number, merged, commit };
+	const { merged, draft, merge_commit_sha: commit } = github(`pulls/${number}`);
+	return { number, merged, draft, commit };
 }
 
 /** The release the Hub last said it's running, or null if that can't be read. */
@@ -108,7 +108,7 @@ try {
 	else if (command === 'after') {
 		if (!['coder', 'tester'].includes(agent)) throw new Error('Usage: node scripts/deliver.mjs after <id> <agent>');
 		const card = readCards().find((c) => c.id === Number(id));
-		const step = card ? after(card, agent) : { do: 'stuck', why: 'is no longer an open card tagged cloud' };
+		const step = card ? after(card, agent, prOf(card)) : { do: 'stuck', why: 'is no longer an open card tagged cloud' };
 		if (step.do === 'start') start(card, step);
 		else {
 			console.log(`#${id}: ${step.why ?? `is in ${card.column}`}.`);

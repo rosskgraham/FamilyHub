@@ -25,7 +25,16 @@ wrong, and stop.
 
 - New: `git fetch origin main && git switch -c ab<id>-<short-name> origin/main`, then `git push --dry-run origin HEAD`.
   If GitHub refuses, say what it said and stop.
-- Sent back: the same branch and PR. If the PR has merged, a new branch from the latest main, and a new PR.
+- Sent back: the same branch and PR. If the PR has merged, a new branch from the latest main, and a new PR. If it's open
+  and not a draft, turn it back into one before you push anything, so Ross can't merge a fix that isn't tested:
+
+  ```
+  gh api repos/rosskgraham/FamilyHub/pulls/<pr> --jq '.state, .merged, .draft'
+  gh api -X POST repos/rosskgraham/FamilyHub/pulls/<pr>/ccr/convert_to_draft
+  ```
+
+  Read it again. If it still isn't a draft, push nothing, say what GitHub said, and stop.
+
 - Post a **Started** comment: the branch, and the plan in up to five lines, made from the acceptance criteria and any
   **Design** comment.
 
@@ -49,16 +58,17 @@ wrong, and stop.
 - Every commit message has `AB#<id>` and the attribution lines from the session's instructions. Add commits; never
   amend, rebase or force-push.
 - `gh pr` doesn't work here. Write the description in a file outside the repo (`AB#<id>`, what changed and why, how it
-  was checked), then:
+  was checked), then open it as a draft, always, a fix's new PR included:
 
   ```
   gh api repos/rosskgraham/FamilyHub/pulls -f title="<title> (AB#<id>)" -f head=<branch> -f base=main \
-    -F body=@<file> --jq .html_url
+    -F draft=true -F body=@<file> --jq '.html_url, .draft'
   ```
 
   Use `Fixes AB#<id>` only if nothing needs checking after the merge.
 
-- Wait for CI on the latest commit, checking about every 30 seconds, and fix anything red:
+- Leave it a draft. Only the tester marks it ready, once it passes; you never do.
+- Wait for CI on the latest commit (it runs on drafts too), checking about every 30 seconds, and fix anything red:
 
   ```
   gh api "repos/rosskgraham/FamilyHub/commits/$(git rev-parse HEAD)/check-runs?per_page=100" \
