@@ -148,7 +148,14 @@ The first game for two people together (AB#198, under AB#197), designed on 26 De
 - **Leaving ends the game**, whether by the menu, or by the Hub going back to Today after two minutes untouched.
 - **A timer or alarm ringing pauses it**, and it carries on afterwards.
 
-Characters people make themselves are AB#199; other food, seasonal looks and saved scores are AB#200.
+Characters people make themselves are AB#199; seasonal looks and saved scores are AB#200.
+
+## Choosing what to throw (AB#202, 26 December 2026)
+
+- **Five foods:** custard pie, sprout, jelly, watermelon and a pizza frisbee. They differ in how they fly and land; every hit takes one heart. Their numbers are in `FOODS` in `family-wars.html`.
+- **As many of each as you like**, so none may be the obvious best. Over 414 random games every food could reach the other player, and a rough aim hit 53% of the time with the pie, 41% sprout, 65% jelly, 51% watermelon and 41% pizza.
+- **The foods are along the bottom while someone's aiming**, with a line on how the chosen one flies, and hide while something's in the air. End game is at the top, beside the wind.
+- **Each player starts their turn on the food they threw last**, and a new game starts on the pie.
 
 # Snake
 

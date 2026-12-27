@@ -21,7 +21,7 @@ Games at the wall: Word of the day, a five-letter word to find in six goes (boar
 | `ClockEnd.dc.html` | N · Stop the clock: the ending (AB#132) |
 | `ClockFront.dc.html` | O · The Games front page with three games (AB#132) |
 | `WarsFront.dc.html` | P · The Games front page with four games (AB#198) |
-| `family-wars.html` | Family Wars: a prototype to play in a browser (AB#198) |
+| `family-wars.html` | Family Wars: a prototype to play in a browser, with five foods to throw (AB#198, AB#202) |
 | `SnakeFront.dc.html` | Q · The Games front page with five games (AB#203) |
 | `snake.html` | Snake: a prototype to play in a browser (AB#203) |
 | `canvas.json` | Board layout and titles for the design canvas |

@@ -12,6 +12,8 @@ import {
 	drawnIn,
 	expectStill,
 	fixRandom,
+	food,
+	game,
 	picture,
 	player,
 	pullBack,
@@ -1295,6 +1297,86 @@ test('Family Wars: a very short pull throws nothing, and a longer one throws and
 	await expect(says(page)).toHaveText('Leo: pull back and let go');
 });
 
+const FOOD_NAMES = ['Custard pie', 'Sprout', 'Jelly', 'Watermelon', 'Pizza frisbee'];
+
+/** Only this food is chosen, of the five. */
+async function expectChosen(page: Page, name: string) {
+	const foods = wars(page).getByRole('group', { name: 'What to throw' }).getByRole('button');
+	await expect(foods).toHaveText(FOOD_NAMES);
+	for (const each of FOOD_NAMES) await expect(food(page, each)).toHaveAttribute('aria-pressed', String(each === name));
+}
+
+test('Family Wars: tapping a food puts it in the player’s hand, without throwing or ending the turn', async ({
+	page
+}) => {
+	await openWars(page);
+	await startWars(page, 'Maya', 'Leo');
+	await expectChosen(page, 'Custard pie');
+	await expect(wars(page)).toContainText('Flies in a curve. Landing close is enough.');
+	/** What Leo, on the right, has in his hand. */
+	const inHand = () =>
+		game(page).evaluate((canvas: HTMLCanvasElement) =>
+			canvas.getContext('2d')!.getImageData(1480, 400, 160, 90).data.join()
+		);
+	const seen = new Set([await inHand()]);
+	for (const name of FOOD_NAMES.slice(1)) {
+		await food(page, name).click();
+		await expectChosen(page, name);
+		await page.clock.runFor(100);
+		seen.add(await inHand());
+		await expect(says(page)).toHaveText('Leo: pull back and let go');
+	}
+	expect(seen.size).toBe(5);
+	await expect(wars(page)).toContainText('Glides nearly straight, but the wind takes it.');
+});
+
+test('Family Wars: the foods can’t be changed during a pull, and hide until the next turn', async ({ page }) => {
+	await openWars(page);
+	await startWars(page, 'Maya', 'Leo');
+	await food(page, 'Jelly').click();
+	await pullBack(page, { x: 60, y: 60 });
+	// As a second finger would.
+	await food(page, 'Sprout').dispatchEvent('click');
+	await expectChosen(page, 'Jelly');
+	await page.mouse.up();
+	await page.clock.runFor(100);
+	const foods = wars(page).getByRole('group', { name: 'What to throw' });
+	await expect(foods).toBeHidden();
+	for (let i = 0; i < 40 && (await says(page).innerText()) !== 'Missed!'; i++) await page.clock.runFor(100);
+	await expect(says(page)).toHaveText('Missed!');
+	await expect(foods).toBeHidden();
+	await page.clock.runFor(1400);
+	await expect(foods).toBeVisible();
+});
+
+test('Family Wars: each player starts on the food they threw last, and a new game on the custard pie', async ({
+	page
+}) => {
+	test.slow();
+	await openWars(page);
+	await startWars(page, 'Maya', 'Leo');
+	await food(page, 'Watermelon').click();
+	await throwPie(page, pullThatHits(1, 'melon'), 'Splat! Maya is hit');
+	await expectChosen(page, 'Custard pie');
+	await food(page, 'Sprout').click();
+	await throwPie(page, { x: -60, y: 60 }, 'Missed!');
+	await expectChosen(page, 'Watermelon');
+	await throwPie(page, pullThatHits(1, 'melon'), 'Splat! Maya is hit');
+	await expectChosen(page, 'Sprout');
+	await throwPie(page, { x: -60, y: 60 }, 'Missed!');
+	await throwPie(page, pullThatHits(1, 'melon'), 'Splat! Maya is hit');
+
+	await page.getByRole('button', { name: 'Play again' }).click();
+	await expectChosen(page, 'Custard pie');
+	await throwPie(page, { x: 60, y: 60 }, 'Missed!');
+	await expectChosen(page, 'Custard pie');
+
+	await food(page, 'Jelly').click();
+	await page.getByRole('button', { name: 'End game' }).click();
+	await startWars(page, 'Maya', 'Leo');
+	await expectChosen(page, 'Custard pie');
+});
+
 test('Family Wars: a whole game, its ending, Play again and Done, and nothing saved', async ({ page }) => {
 	// Two whole games, drawn frame by frame.
 	test.slow();
@@ -1412,7 +1494,7 @@ test('Family Wars: drawn at most 30 times a second while a player thinks, and on
 	await page.clock.runFor(100);
 	/** The sky above the hills, where only the clouds move, and the player on the left. */
 	const parts = () =>
-		page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+		game(page).evaluate((canvas: HTMLCanvasElement) => {
 			const pixels = (...box: [number, number, number, number]) =>
 				canvas
 					.getContext('2d')!
@@ -1448,7 +1530,7 @@ for (const [theme, suffix] of [
 	['day', ''],
 	['evening', '-evening']
 ] as const) {
-	test(`Family Wars matches the prototype: choosing, aiming, a hit and the ending, in the ${theme} theme`, async ({
+	test(`Family Wars matches the prototype: choosing, aiming, the foods, hits and the ending, in the ${theme} theme`, async ({
 		page
 	}) => {
 		test.slow();
@@ -1466,6 +1548,24 @@ for (const [theme, suffix] of [
 		await expect(wars(page).getByRole('img', { name: /^Wind \d to the/ })).toBeVisible();
 		await expect(page).toHaveScreenshot(`games-wars-aiming${suffix}.png`);
 		await page.mouse.up();
+		await page.getByRole('button', { name: 'End game' }).click();
+
+		await startWars(page, 'Maya', 'Leo', 7);
+		await food(page, 'Jelly').click();
+		await page.clock.runFor(500);
+		await expect(page).toHaveScreenshot(`games-wars-foods${suffix}.png`);
+		await page.getByRole('button', { name: 'End game' }).click();
+
+		// A splat in the food's own colours, on the other player and flying off.
+		await startWars(page, 'Maya', 'Leo');
+		await food(page, 'Watermelon').click();
+		await pullBack(page, pullThatHits(1, 'melon'));
+		await fixRandom(page, 3);
+		await page.mouse.up();
+		for (let i = 0; i < 40 && !(await says(page).innerText()).startsWith('Splat!'); i++) await page.clock.runFor(100);
+		await expect(says(page)).toHaveText('Splat! Maya is hit');
+		await page.clock.runFor(200);
+		await expect(page).toHaveScreenshot(`games-wars-splat${suffix}.png`);
 		await page.getByRole('button', { name: 'End game' }).click();
 
 		await startWars(page, 'Maya', 'Leo');

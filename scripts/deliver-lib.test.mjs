@@ -11,7 +11,9 @@ const BUILT = 'Built\n\nPR 215, commit 2d85ad7.';
 const PASS = 'Tested: pass\n\nCommit 2d85ad7.';
 const FAIL = 'Tested: fail\n\nCommit 2d85ad7.';
 const QUESTION = 'Question\n\nWhich?';
-const MERGED = { merged: true };
+const MERGED = { merged: true, draft: false };
+const READY = { merged: false, draft: false };
+const DRAFT = { merged: false, draft: true };
 
 describe('what a card needs next', () => {
 	test('Refined goes to Develop with the coder', () =>
@@ -58,14 +60,24 @@ describe('signing off', () => {
 	test('OK is Done, once the PR is merged', () => {
 		for (const ok of ['OK', 'ok', ' Ok. ', 'OK!'])
 			assert.deepEqual(stepFor(passed(ok), MERGED), { do: 'done', quote: ok.trim() });
-		assert.equal(stepFor(passed('OK'), { merged: false }).do, 'wait');
+		assert.equal(stepFor(passed('OK'), READY).do, 'wait');
+		assert.equal(stepFor(passed('OK'), DRAFT).do, 'wait');
 		assert.equal(stepFor(passed('OK')).do, 'wait');
 	});
 
-	test('Fix: goes back to Develop, merged or not', () => {
+	test('Fix: goes back to Develop, merged or not, draft or not', () => {
 		const step = { do: 'fix', quote: 'Fix: the text is too small', move: 'Develop' };
 		assert.deepEqual(stepFor(passed('Fix: the text is too small'), MERGED), step);
 		assert.deepEqual(stepFor(passed('Fix: the text is too small')), step);
+		assert.deepEqual(stepFor(passed('Fix: the text is too small'), READY), step);
+		assert.deepEqual(stepFor(passed('Fix: the text is too small'), DRAFT), step);
+	});
+
+	test("it's ready to merge only if its PR isn't a draft", () => {
+		const draft = 'but its PR is still a draft: mark it ready on GitHub, then merge';
+		assert.deepEqual(stepFor(passed(), READY), { do: 'wait', why: 'ready to merge' });
+		assert.deepEqual(stepFor(passed(), DRAFT), { do: 'wait', why: `passed, ${draft}` });
+		assert.deepEqual(stepFor(passed('OK'), DRAFT), { do: 'wait', why: `signed off, ${draft}` });
 	});
 
 	test("his latest word counts, and only since the card's last test", () => {
@@ -124,7 +136,9 @@ describe('after an agent stops', () => {
 	});
 
 	test('it stops at Ross', () => {
-		assert.equal(after(card('Test Pass', [STARTED, BUILT, PASS]), 'tester').do, 'wait');
+		const passed = card('Test Pass', [STARTED, BUILT, PASS]);
+		assert.equal(after(passed, 'tester', READY).why, 'ready to merge');
+		assert.match(after(passed, 'tester', DRAFT).why, /still a draft/);
 		assert.equal(after(card('New', [STARTED, BUILT, FAIL, FAIL, QUESTION]), 'tester').do, 'wait');
 	});
 });

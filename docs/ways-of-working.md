@@ -24,9 +24,9 @@ repeats its rule from here.
 | New          | New      | Written down, nothing more; or a question on it for Ross                                                    |
 | Refined      | New      | Fully kitted and ready to implement: meets the Definition of Ready                                          |
 | Develop      | Active   | Being built, on a branch                                                                                    |
-| Develop Done | Active   | Built, and waiting for the tester: a PR is open and CI is green                                             |
+| Develop Done | Active   | Built, and waiting for the tester: a draft PR is open and CI is green                                       |
 | Test         | Resolved | Being checked against its acceptance criteria: by the tester, or by Ross for a card built without the squad |
-| Test Pass    | Resolved | Passed, and waiting for Ross to merge it, check it where it runs and sign it off                            |
+| Test Pass    | Resolved | Passed, its PR marked ready, and waiting for Ross to merge it, check it where it runs and sign it off       |
 | Done         | Closed   | Merged and checked                                                                                          |
 
 ## How a card moves
@@ -53,6 +53,11 @@ from Refined to Test Pass. Cards built without the squad skip Develop Done and g
 
 A second fail, or a decision that's Ross's, goes to New with a **Question**.
 
+A squad PR is a draft, which GitHub won't merge, until the tester has passed its latest commit. The coder opens it as a
+draft, and turns an open one back into a draft before pushing a fix. On a pass, the tester marks it ready; on a fail or a
+**Question**, it stays a draft. Ross can mark one ready himself, with "Ready for review" on GitHub, such as when the
+tester passed it but couldn't. `/pickup` and `/pickup-cloud` have no tester, so they don't use drafts.
+
 Ross starts them with [`/deliver`](../.claude/skills/deliver/SKILL.md), the delivery manager, in a cloud session. It acts
 on his sign-offs, then takes one card as far as Ross: one sent back first, then one waiting for the tester, then the top
 Refined one. `scripts/deliver.mjs` decides, and `/deliver` only starts the agents. It ends with what's waiting for Ross.
@@ -74,11 +79,11 @@ only what the next one needs:
 
 ### Signing off
 
-A card in Test Pass is Ross's. He merges it, checks it where it runs, and signs it off by dragging it to Done, or back to
-Develop with a comment saying what to fix. For a card tagged `cloud`, a comment does it too: `OK`, or
-`Fix: <what's wrong>`, which the next `/deliver` acts on. `OK` counts only once the PR is merged and the card has a
-**Tested: pass** newer than its last change. Agents' comments are posted as Ross, so no agent ever starts one with `OK`
-or `Fix:`.
+A card in Test Pass is Ross's. If its PR is still a draft, `/deliver` says so, and he marks it ready first. He merges it,
+checks it where it runs, and signs it off by dragging it to Done, or back to Develop with a comment saying what to fix.
+For a card tagged `cloud`, a comment does it too: `OK`, or `Fix: <what's wrong>`, which the next `/deliver` acts on. `OK`
+counts only once the PR is merged and the card has a **Tested: pass** newer than its last change. Agents' comments are
+posted as Ross, so no agent ever starts one with `OK` or `Fix:`.
 
 A card that turns out not to be needed goes to Removed, with a comment saying why.
 

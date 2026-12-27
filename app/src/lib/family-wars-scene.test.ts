@@ -47,7 +47,7 @@ describe('when it draws', () => {
 		expect(paceOf(game, null, false)).toBe('full');
 
 		const custard = newGame(HALF);
-		custard.bits.push({ x: 0, y: 0, vx: 0, vy: 0, r: 5, left: 1, filling: false });
+		custard.bits.push({ x: 0, y: 0, vx: 0, vy: 0, r: 5, left: 1, colour: '#fff' });
 		expect(paceOf(custard, null, false)).toBe('full');
 		run(custard, 1.1);
 		expect(paceOf(custard, null, false)).toBe('slow');

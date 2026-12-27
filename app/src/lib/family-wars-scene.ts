@@ -4,6 +4,7 @@ import {
 	aimDots,
 	arrowAt,
 	clamp,
+	foodOf,
 	hand,
 	HEIGHT,
 	MAX_PULL,
@@ -12,6 +13,7 @@ import {
 	throwOf,
 	WIDTH,
 	type Fighter,
+	type Food,
 	type Game,
 	type Pie,
 	type Point,
@@ -153,7 +155,7 @@ export type Scenery = ReturnType<typeof newScenery>;
 export type Pace = 'full' | 'slow' | 'still';
 const SLOW_RATE = 30;
 
-/** Full speed only for what looks jerky without it: a pull, a pie, custard, or a player hopping, jumping or dropping. */
+/** Full speed only for what looks jerky without it: a pull, a pie, its splat, or a player hopping, jumping or dropping. */
 export function paceOf(game: Game | null, pull: Pull | null, paused: boolean): Pace {
 	if (!game || paused || settled(game)) return 'still';
 	const moving = game.fighters.some((f) => f.hop > 0 || f.y !== game.ground[Math.round(f.x)]);
@@ -233,34 +235,104 @@ function drawFighter(
 	else c.arc(face, -72 - bob, 10, 0.3, 2.85);
 	c.stroke();
 
-	for (const { x, y, r } of f.splats) {
-		oval(c, x, -74 + y, r, r * 0.72, '#fff6d6');
-		oval(c, x + r * 0.7, -68 + y, r * 0.4, r * 0.5, '#fff6d6');
-		oval(c, x - 3, -76 + y, r * 0.35, r * 0.25, '#f2c14e');
+	for (const { x, y, r, colours } of f.splats) {
+		oval(c, x, -74 + y, r, r * 0.72, colours[0]);
+		oval(c, x + r * 0.7, -68 + y, r * 0.4, r * 0.5, colours[0]);
+		oval(c, x - 3, -76 + y, r * 0.35, r * 0.25, colours[1]);
 	}
 	c.restore();
 }
 
-function drawPie(c: Canvas, { x, y }: Point, spin: number) {
+/** Each food, around its middle. */
+const DRAW_FOOD: Record<Food['id'], (c: Canvas) => void> = {
+	pie(c) {
+		c.fillStyle = '#b9793a';
+		c.beginPath();
+		c.moveTo(-26, 0);
+		c.lineTo(26, 0);
+		c.lineTo(18, 14);
+		c.lineTo(-18, 14);
+		c.fill();
+		oval(c, 0, -1, 27, 8, '#d99a50');
+		oval(c, -10, -7, 12, 9, '#fff6d6');
+		oval(c, 8, -8, 13, 10, '#fff6d6');
+		oval(c, 0, -15, 9, 8, '#fff');
+		oval(c, 1, -23, 5, 5, '#d8263d');
+	},
+	sprout(c) {
+		oval(c, 0, 0, 19, 19, '#5b9a2e');
+		oval(c, -5, -5, 12, 12, '#8cc152');
+		c.lineWidth = 2.5;
+		c.strokeStyle = '#d5ebae';
+		c.beginPath();
+		c.moveTo(-2, 17);
+		c.quadraticCurveTo(-9, 2, 1, -17);
+		c.moveTo(-4, 6);
+		c.lineTo(-15, -3);
+		c.moveTo(-3, 1);
+		c.lineTo(10, -8);
+		c.stroke();
+		oval(c, 0, 18, 6, 4, '#d5ebae');
+	},
+	jelly(c) {
+		oval(c, 0, 13, 27, 6, '#fff');
+		c.fillStyle = '#e5355f';
+		c.beginPath();
+		c.moveTo(-23, 13);
+		c.lineTo(-16, -14);
+		c.quadraticCurveTo(-8, -24, 0, -15);
+		c.quadraticCurveTo(8, -24, 16, -14);
+		c.lineTo(23, 13);
+		c.fill();
+		c.lineCap = 'round';
+		line(c, '#ff9db3', 5, [-11, -9], [-15, 6]);
+	},
+	melon(c) {
+		oval(c, 0, 0, 32, 24, '#2f8f46');
+		c.lineWidth = 4;
+		c.strokeStyle = '#1c5f2d';
+		for (const x of [-18, 0, 18]) {
+			const from = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+			c.beginPath();
+			c.ellipse(0, 0, Math.abs(x) || 0.1, 23, 0, from, from + Math.PI);
+			c.stroke();
+		}
+		oval(c, -12, -11, 8, 4, '#7fce8c');
+	},
+	pizza(c) {
+		oval(c, 0, 0, 34, 13, '#c98a3f');
+		oval(c, 0, -2, 30, 10, '#c9382b');
+		oval(c, 0, -3, 27, 8.5, '#f6c453');
+		for (const [x, y] of [
+			[-15, -3],
+			[-3, -7],
+			[4, 0],
+			[16, -4]
+		] as const)
+			oval(c, x, y, 5, 2.6, '#b8322a');
+	}
+};
+
+function drawFood(c: Canvas, food: Food, { x, y }: Point, spin: number) {
 	c.save();
 	c.translate(x, y);
 	c.rotate(spin);
-	c.fillStyle = '#b9793a';
-	c.beginPath();
-	c.moveTo(-26, 0);
-	c.lineTo(26, 0);
-	c.lineTo(18, 14);
-	c.lineTo(-18, 14);
-	c.fill();
-	oval(c, 0, -1, 27, 8, '#d99a50');
-	oval(c, -10, -7, 12, 9, '#fff6d6');
-	oval(c, 8, -8, 13, 10, '#fff6d6');
-	oval(c, 0, -15, 9, 8, '#fff');
-	oval(c, 1, -23, 5, 5, '#d8263d');
+	DRAW_FOOD[food.id](c);
 	c.restore();
 }
 
-/** The pie in the hand of whoever's turn it is, and, while they pull, the dots, the power and the pull itself. */
+/** The size of a food's picture for its button, drawn at twice the size it's shown. */
+export const PICTURE = { width: 160, height: 112 };
+
+export function drawPicture(c: Canvas, food: Food) {
+	c.save();
+	c.clearRect(0, 0, PICTURE.width, PICTURE.height);
+	c.scale(1.7, 1.7);
+	drawFood(c, food, { x: 47, y: 36 }, 0);
+	c.restore();
+}
+
+/** The food in the hand of whoever's turn it is, and, while they pull, the dots, the power and the pull itself. */
 function drawAim(c: Canvas, game: Game, pull: Pull | null, colour: string, dark: boolean) {
 	const fighter = game.fighters[game.turn];
 	const pie = hand(fighter);
@@ -276,7 +348,7 @@ function drawAim(c: Canvas, game: Game, pull: Pull | null, colour: string, dark:
 			oval(c, dot.x, dot.y, r, r, dark ? '#fff' : '#3a1d12');
 		});
 		c.lineCap = 'round';
-		const thrown = throwOf(pull);
+		const thrown = throwOf(pull, foodOf(game));
 		if (thrown) {
 			const [left, y] = [fighter.x - 60, fighter.y + 42];
 			line(c, dark ? '#fff4' : '#0002', 16, [left, y], [left + 120, y]);
@@ -287,10 +359,10 @@ function drawAim(c: Canvas, game: Game, pull: Pull | null, colour: string, dark:
 		c.setLineDash([]);
 		oval(c, to.x, to.y, 22, 22, colour);
 	}
-	drawPie(c, pie, 0);
+	drawFood(c, foodOf(game), pie, 0);
 }
 
-function drawFlying(c: Canvas, pie: Pie, dark: boolean) {
+function drawFlying(c: Canvas, food: Food, pie: Pie, dark: boolean) {
 	const arrow = arrowAt(pie);
 	if (arrow !== null) {
 		c.fillStyle = dark ? '#fff' : '#3a1d12';
@@ -300,7 +372,7 @@ function drawFlying(c: Canvas, pie: Pie, dark: boolean) {
 		c.lineTo(arrow + 18, 150);
 		c.fill();
 	}
-	drawPie(c, pie, pie.spin);
+	drawFood(c, food, pie, pie.spin);
 }
 
 /** Draws the game as it is now, or only the sky behind the choice of players. */
@@ -325,10 +397,10 @@ export function draw(
 		drawFighter(c, fighter, colours[side], game.time, aiming, won, still);
 	}
 	if (game.phase === 'aim') drawAim(c, game, pull, colours[game.turn], dark);
-	if (game.pie) drawFlying(c, game.pie, dark);
+	if (game.pie) drawFlying(c, foodOf(game), game.pie, dark);
 	for (const bit of game.bits) {
 		c.globalAlpha = clamp(bit.left * 2, 0, 1);
-		oval(c, bit.x, bit.y, bit.r, bit.r * 0.8, bit.filling ? '#f2c14e' : '#fff6d6');
+		oval(c, bit.x, bit.y, bit.r, bit.r * 0.8, bit.colour);
 	}
 	c.globalAlpha = 1;
 }
