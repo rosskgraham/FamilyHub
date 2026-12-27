@@ -9,7 +9,12 @@ cd "$(dirname "$0")/.."
 image=familyhub-ansible-test
 name="familyhub-ansible-test-$$"
 
-docker build --quiet --tag "$image" --file tests/Dockerfile . >/dev/null
+echo "Building the test image"
+if ! build_log=$(docker build --tag "$image" --file tests/Dockerfile . 2>&1); then
+  echo "$build_log" >&2
+  echo "The test image couldn't be built. The output above says why." >&2
+  exit 1
+fi
 docker run --detach --name "$name" --privileged --cgroupns=host \
   --volume /sys/fs/cgroup:/sys/fs/cgroup:rw "$image" >/dev/null
 trap 'docker rm --force "$name" >/dev/null' EXIT
