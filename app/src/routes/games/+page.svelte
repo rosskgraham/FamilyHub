@@ -18,7 +18,7 @@
 	</span>
 {/snippet}
 
-<!-- The Games front page: each game with who's played it today, and this week's leaderboard (boards I and P). -->
+<!-- The Games front page: each game with who's played it today, and this week's leaderboard (boards I and Q). -->
 <div class="front">
 	<section class="games" aria-labelledby="games-title">
 		<h2 id="games-title">Games</h2>
@@ -49,7 +49,7 @@
 	<section class="week" aria-labelledby="week-title">
 		<div class="head">
 			<h2 id="week-title">This week</h2>
-			<p>{weekLabel(data.board.from)} · today’s Clock win is added at midnight</p>
+			<p>{weekLabel(data.board.from)} · today’s Clock and Snake wins are added at midnight</p>
 		</div>
 		<ol aria-label="Leaderboard">
 			{#each data.board.rows as row (row.member)}
@@ -102,13 +102,13 @@
 		width: 620px;
 		flex: none;
 		padding: 28px;
-		gap: 16px;
+		gap: 12px;
 	}
 	.game {
 		flex: 1;
 		min-height: 0;
 		box-sizing: border-box;
-		padding: 12px 24px;
+		padding: 6px 24px;
 		border-radius: 22px;
 		background: var(--bg);
 		color: var(--ink);

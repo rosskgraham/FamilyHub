@@ -252,6 +252,10 @@ _Avoid_: Target (that's Number of the day), goal
 One run of the clock in Stop the clock, measured to the hundredth of a second. One never stopped ends 5 seconds after the Target time and is used up. One interrupted by a timer or alarm ringing, or by leaving the page, isn't used up.
 _Avoid_: Go (that's Word of the day), attempt, turn
 
+**Snake**:
+The Games Section's game of skill for one: a snake steered by swiping, which eats fruit to grow, and goes off one side of the board and back on the other. Only running into itself ends the game. A Member can play as often as they like, and their score, the fruit eaten in one game, counts however the game ends. Only their best each day is kept.
+_Avoid_: Go, Try (those are other games')
+
 **Family Wars**:
 The Games Section's game for two people together: a food fight, taking turns to choose a food (custard pie, sprout, jelly, watermelon or pizza frisbee) and throw it across a cake landscape, with wind. Two Members play, or a Member and a Guest, with three Hearts each, and the last one standing wins. It's just for fun: nothing is saved, so it's never a Win, a streak or "played today".
 _Avoid_: Worms (another game's name)
@@ -261,14 +265,14 @@ One of a player's three lives in Family Wars, lost to a food that hits them or, 
 _Avoid_: Life, health, Star (that's Chores)
 
 **Win**:
-Solving Word of the day, finishing Number of the day exactly on its Target, or being the day's closest at Stop the clock. A tie at Stop the clock gives each of them a Win, and it counts only once the day is over. A game finished any other way keeps a streak going but isn't a Win.
+Solving Word of the day, finishing Number of the day exactly on its Target, being the day's closest at Stop the clock, or having the day's best score at Snake. A tie at Stop the clock or Snake gives each of them a Win, and those two count only once the day is over. A game finished any other way keeps a streak going but isn't a Win.
 _Avoid_: Point, score, Star (that's Chores)
 
 **Leaderboard**:
-The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Today's Win at Stop the clock joins it at midnight. Every Member is listed, and Members with the same Wins share a place.
+The Games front page's table of each Member's Wins this week, Monday to Sunday in the Household's time, with last week's winner underneath. Today's Wins at Stop the clock and Snake join it at midnight. Every Member is listed, and Members with the same Wins share a place.
 
 **Guest**:
-A visitor at the wall who plays a practice game of Word of the day, Number of the day or Stop the clock, from a Guest card on its Who's playing page, or one of the two players in Family Wars. A Guest has no name, and in the daily games gets a puzzle or Target time from a random earlier day, never today's. Nothing a Guest does is kept, so it never touches a streak, the Leaderboard or "played today".
+A visitor at the wall who plays a practice game of Word of the day, Number of the day or Stop the clock, from a Guest card on its Who's playing page, or who plays Snake, or is one of the two players in Family Wars. A Guest has no name, and in the daily games gets a puzzle or Target time from a random earlier day, never today's. Nothing a Guest does is kept, so it never touches a streak, the Leaderboard or "played today".
 _Avoid_: Visitor, anonymous player
 _Avoid_: League table, rankings
 

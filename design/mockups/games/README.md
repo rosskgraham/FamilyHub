@@ -2,7 +2,7 @@
 
 Source files for the FamilyHub Games Mockups design: https://claude.ai/artifact/4GW8Jr17Wm9SyhrWWu6hnB
 
-Games at the wall: Word of the day, a five-letter word to find in six goes (boards A–D), Number of the day, six numbers and a target to reach (boards E–H), Stop the clock, a hidden clock to stop at the right time (boards L–O), and Family Wars, a two-player food fight (board P and a prototype to play). All screens are 1920×1080, in the Day theme, using the sample Household's names. Ross and Sam are drawn in stand-in colours. The Hub uses each Member's real colour (see `notes.md`).
+Games at the wall: Word of the day, a five-letter word to find in six goes (boards A–D), Number of the day, six numbers and a target to reach (boards E–H), Stop the clock, a hidden clock to stop at the right time (boards L–O), Family Wars, a two-player food fight (board P and a prototype to play), and Snake (board Q and a prototype to play). All screens are 1920×1080, in the Day theme, using the sample Household's names. Ross and Sam are drawn in stand-in colours. The Hub uses each Member's real colour (see `notes.md`).
 
 | File | Screen |
 | --- | --- |
@@ -22,7 +22,9 @@ Games at the wall: Word of the day, a five-letter word to find in six goes (boar
 | `ClockFront.dc.html` | O · The Games front page with three games (AB#132) |
 | `WarsFront.dc.html` | P · The Games front page with four games (AB#198) |
 | `family-wars.html` | Family Wars: a prototype to play in a browser, with five foods to throw (AB#198, AB#202) |
+| `SnakeFront.dc.html` | Q · The Games front page with five games (AB#203) |
+| `snake.html` | Snake: a prototype to play in a browser (AB#203) |
 | `canvas.json` | Board layout and titles for the design canvas |
 | `notes.md` | How it works, what was decided, and what is still open |
 
-The live artifact is the source of truth, as with the other mockups, except for boards L–P, which are only here.
+The live artifact is the source of truth, as with the other mockups, except for boards L–Q, which are only here.

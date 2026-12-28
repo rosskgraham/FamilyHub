@@ -4,7 +4,7 @@ import type { DayKey } from '#lib/time.ts';
 import { openHubDatabase } from '../hub-db.ts';
 
 // The Games' record in the Hub's database (ADR 0006): Word of the day's goes, Number of the day's steps and
-// Stop the clock's tries, each saved as it's made, so a game carries on after a restart.
+// Stop the clock's tries, each saved as it's made, so a game carries on after a restart, and Snake's best scores.
 
 export interface WordGo {
 	day: DayKey;
@@ -39,6 +39,14 @@ export interface ClockTry {
 	at: string;
 }
 
+export interface SnakeScore {
+	day: DayKey;
+	member: string;
+	/** Fruit eaten in their best game that day. */
+	score: number;
+	at: string;
+}
+
 export interface GameStore {
 	/** Every go on a day, oldest first. */
 	goes(day: DayKey): WordGo[];
@@ -62,6 +70,12 @@ export interface GameStore {
 	/** Every try a Member has made, on every day, oldest first. */
 	clockTriesBy(member: string): ClockTry[];
 	recordTry(made: ClockTry): void;
+	/** Each Member's best score at Snake on a day, for those who've played. */
+	snakeScores(day: DayKey): SnakeScore[];
+	/** A Member's best score at Snake on every day they've played. */
+	snakeScoresBy(member: string): SnakeScore[];
+	/** Keeps a score if it's the Member's best that day. */
+	recordScore(score: SnakeScore): void;
 	close(): void;
 }
 
@@ -88,6 +102,13 @@ export function openGameStore(at: string | DatabaseSync): GameStore {
 	const tries = db.prepare('SELECT day, member, time, at FROM clock_tries WHERE day = ? ORDER BY id');
 	const triesBy = db.prepare('SELECT day, member, time, at FROM clock_tries WHERE member = ? ORDER BY id');
 	const insertTry = db.prepare('INSERT INTO clock_tries (day, member, time, at) VALUES (?, ?, ?, ?)');
+	const scores = db.prepare('SELECT day, member, score, at FROM snake_scores WHERE day = ?');
+	const scoresBy = db.prepare('SELECT day, member, score, at FROM snake_scores WHERE member = ? ORDER BY day');
+	const insertScore = db.prepare(
+		`INSERT INTO snake_scores (day, member, score, at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (day, member) DO UPDATE SET score = excluded.score, at = excluded.at
+		WHERE excluded.score > snake_scores.score`
+	);
 	return {
 		goes(day) {
 			return select.all(day) as unknown as WordGo[];
@@ -127,6 +148,15 @@ export function openGameStore(at: string | DatabaseSync): GameStore {
 		},
 		recordTry(made) {
 			insertTry.run(made.day, made.member, made.time, made.at);
+		},
+		snakeScores(day) {
+			return scores.all(day) as unknown as SnakeScore[];
+		},
+		snakeScoresBy(member) {
+			return scoresBy.all(member) as unknown as SnakeScore[];
+		},
+		recordScore({ day, member, score, at }) {
+			insertScore.run(day, member, score, at);
 		},
 		close() {
 			if (owned) db.close();

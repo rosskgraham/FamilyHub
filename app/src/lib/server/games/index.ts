@@ -17,6 +17,7 @@ import { hubDatabase } from '../hub-db.ts';
 import { now } from '../now.ts';
 import { seedClockSample } from './sample-clock.ts';
 import { seedNumberSample } from './sample-numbers.ts';
+import { seedSnakeSample } from './sample-snake.ts';
 import { openGameStore, type GameStore } from './store.ts';
 import { wordFor } from './today.ts';
 import { answers, isAllowedGuess } from './words.ts';
@@ -48,6 +49,7 @@ export async function gamesSetup(): Promise<GamesSetup> {
 		for (const go of sampleGoes(day)) sample.record(go);
 		seedNumberSample(sample, day);
 		seedClockSample(sample, day);
+		seedSnakeSample(sample, day);
 	}
 	return { household: sampleHousehold, store: sample, sample: true };
 }

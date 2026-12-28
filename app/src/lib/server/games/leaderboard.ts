@@ -5,6 +5,7 @@ import { now } from '../now.ts';
 import { closestOn } from './clock-play.ts';
 import { players, wordEndings, type GamesSetup } from './index.ts';
 import { targetFor } from './numbers.ts';
+import { bestOn } from './snake.ts';
 
 // The Games front page (AB#113): who's played each game today, and this week's leaderboard. It's all worked out from
 // the goes and results the Games already keep (ADR 0006), so nothing new is stored.
@@ -17,11 +18,13 @@ export function gamesToday({ household, store }: GamesSetup, day: DayKey = dayKe
 		...store.numberResults(day).map((r) => r.member)
 	]);
 	const clock = new Set(store.clockTries(day).map((t) => t.member));
+	const snake = new Set(store.snakeScores(day).map((s) => s.member));
 	const members = players(household);
 	return [
 		{ game: 'word', played: members.filter((m) => word.has(m)) },
 		{ game: 'numbers', played: members.filter((m) => numbers.has(m)) },
-		{ game: 'clock', played: members.filter((m) => clock.has(m)) }
+		{ game: 'clock', played: members.filter((m) => clock.has(m)) },
+		{ game: 'snake', played: members.filter((m) => snake.has(m)) }
 	];
 }
 
@@ -41,7 +44,8 @@ function recordOf({ store }: GamesSetup, member: string): History {
 		finished: new Set([
 			...endings.keys(),
 			...results.map((r) => r.day),
-			...store.clockTriesBy(member).map((t) => t.day)
+			...store.clockTriesBy(member).map((t) => t.day),
+			...store.snakeScoresBy(member).map((s) => s.day)
 		])
 	};
 }
@@ -50,9 +54,9 @@ const within = (days: Set<DayKey>, from: DayKey, to: DayKey) => [...days].filter
 
 /**
  * This week's leaderboard, Monday to Sunday in the Household's time, and last week's winner. A win is solving Word of
- * the day, finishing Number of the day exactly on its target, or being the closest at Stop the clock, a tie included,
- * which counts only once its day is over. Every Member is listed. Members with the same wins
- * share a place, the longest current streak first, then by name.
+ * the day, finishing Number of the day exactly on its target, being the closest at Stop the clock, or having the best
+ * score at Snake. The last two include a tie, and count only once their day is over. Every Member is listed. Members
+ * with the same wins share a place, the longest current streak first, then by name.
  */
 export function leaderboard(setup: GamesSetup, day: DayKey = dayKey(now())): Leaderboard {
 	const from = startOfWeek(day);
@@ -60,24 +64,31 @@ export function leaderboard(setup: GamesSetup, day: DayKey = dayKey(now())): Lea
 	const lastTo = addDays(from, -1);
 	const name = (member: string) => setup.household[member]?.name ?? member;
 
-	// Who won Stop the clock on each day that's over, last week's and this week's.
-	const clockWinners = new Map<DayKey, Set<string>>();
-	for (let d = lastFrom; d < day; d = addDays(d, 1)) clockWinners.set(d, closestOn(setup.store, d));
+	// The days that are over, last week's and this week's, and who won Stop the clock and Snake on each.
+	const over: DayKey[] = [];
+	for (let d = lastFrom; d < day; d = addDays(d, 1)) over.push(d);
+	const clockWinners = over.map((d) => [d, closestOn(setup.store, d)] as const);
+	const snakeWinners = over.map((d) => [d, bestOn(setup.store, d)] as const);
+	const daysWon = (winners: (readonly [DayKey, Set<string>])[], member: string) =>
+		new Set(winners.filter(([, won]) => won.has(member)).map(([d]) => d));
 
 	const members = players(setup.household).map((member) => {
 		const record = recordOf(setup, member);
 		const word = within(record.wordWins, from, day);
 		const number = within(record.numberWins, from, day);
-		const clockWins = new Set([...clockWinners].filter(([, won]) => won.has(member)).map(([d]) => d));
+		const clockWins = daysWon(clockWinners, member);
 		const clock = within(clockWins, from, day);
-		const lastWeek = [record.wordWins, record.numberWins, clockWins]
+		const snakeWins = daysWon(snakeWinners, member);
+		const snake = within(snakeWins, from, day);
+		const lastWeek = [record.wordWins, record.numberWins, clockWins, snakeWins]
 			.map((wins) => within(wins, lastFrom, lastTo))
 			.reduce((sum, n) => sum + n);
-		return { member, word, number, clock, wins: word + number + clock, streak: streak(record.finished, day), lastWeek };
+		const wins = word + number + clock + snake;
+		return { member, word, number, clock, snake, wins, streak: streak(record.finished, day), lastWeek };
 	});
 
 	members.sort((a, b) => b.wins - a.wins || b.streak - a.streak || name(a.member).localeCompare(name(b.member)));
-	const rows: LeaderRow[] = members.map(({ member, word, number, clock, wins, streak }) => ({
+	const rows: LeaderRow[] = members.map(({ member, word, number, clock, snake, wins, streak }) => ({
 		member,
 		place: 1 + members.filter((m) => m.wins > wins).length,
 		joint: members.filter((m) => m.wins === wins).length > 1,
@@ -85,6 +96,7 @@ export function leaderboard(setup: GamesSetup, day: DayKey = dayKey(now())): Lea
 		word,
 		number,
 		clock,
+		snake,
 		streak
 	}));
 

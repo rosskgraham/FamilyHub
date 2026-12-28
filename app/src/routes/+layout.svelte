@@ -65,6 +65,10 @@
 	function touched() {
 		if (!asleep) lastTouch = new Date();
 	}
+	// A finger still sliding, as in a long game of Snake (AB#203), is someone there. Noted once a second at most.
+	function slid(event: PointerEvent) {
+		if (event.buttons && Date.now() - (lastTouch?.getTime() ?? 0) >= 1000) touched();
+	}
 
 	// In Lights out the screen is dark, and Chromium can't see a touch then, so the Pi's screen service lights the screen
 	// and tells the Hub. Asleep, the page asks every second, and wakes for a touch it hasn't seen yet.
@@ -214,6 +218,7 @@
 	bind:innerWidth
 	bind:innerHeight
 	onpointerdowncapture={touched}
+	onpointermovecapture={slid}
 	oncontextmenu={(e) => e.preventDefault()}
 />
 

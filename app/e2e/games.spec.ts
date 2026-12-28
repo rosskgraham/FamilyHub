@@ -5,6 +5,7 @@ import { targetTimeFor } from '../src/lib/server/games/clock.ts';
 import { drawFor, solutionFor } from '../src/lib/server/games/numbers.ts';
 import { wordFor } from '../src/lib/server/games/today.ts';
 import { dayKey } from '../src/lib/time.ts';
+import * as snake from './snake.ts';
 import {
 	choice,
 	countDrawings,
@@ -74,7 +75,7 @@ async function strayTaps(page: Page, end: Locator) {
 
 // The front page (AB#113). On the sample's day, Wednesday 28 October, this week has Maya with three Words and a
 // Number, Leo and Sam with two Words each, and Ross with today's Word. Leo was the closest at Stop the clock on Monday
-// and Maya on Tuesday. Last week Maya solved three Words and was Sunday's closest.
+// and Maya on Tuesday, when Maya had the best score at Snake too. Last week Maya solved three Words and was Sunday's closest.
 const gameCard = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) });
 const leaderboard = (page: Page) => page.getByRole('list', { name: 'Leaderboard' }).getByRole('listitem');
 
@@ -87,12 +88,19 @@ test('the Games tab opens the front page: the games, who’s played today, and t
 	await expect(page.getByRole('link', { name: 'Games', exact: true })).toHaveAttribute('aria-current', 'page');
 
 	// Ross, Maya and Leo have started or finished each game today; Sam hasn't played any.
-	for (const game of ['Word of the day', 'Number of the day', 'Stop the clock']) {
+	for (const game of ['Word of the day', 'Number of the day', 'Stop the clock', 'Snake']) {
 		const card = gameCard(page, game);
 		await expect(card).toContainText('3 of 4 played today');
 		for (const name of ['Ross', 'Maya', 'Leo']) await expect(card.getByTitle(name, { exact: true })).toBeVisible();
 		await expect(card.getByTitle('Sam: not yet')).toBeVisible();
 	}
+	await expect(page.locator('.front .game .name')).toHaveText([
+		'Word of the day',
+		'Number of the day',
+		'Stop the clock',
+		'Snake',
+		'Family Wars'
+	]);
 	// Family Wars is just for fun, so it doesn't say who's played (AB#198).
 	await expect(gameCard(page, 'Family Wars')).toHaveText(
 		/^\s*Family Wars\s*Two players · play any time, just for fun\s*$/
@@ -103,13 +111,26 @@ test('the Games tab opens the front page: the games, who’s played today, and t
 
 	await expect(page.getByText('Mon 26 Oct – Sun 1 Nov')).toBeVisible();
 	await expect(leaderboard(page)).toHaveText([
-		/^\s*1st\s*M\s*Maya\s*Word 3 · Number 1 · Clock 1 · 6 days in a row\s*5 wins\s*$/,
-		/^\s*2nd\s*L\s*Leo\s*Word 2 · Number 0 · Clock 1 · 6 days in a row\s*3 wins\s*$/,
-		/^\s*3rd\s*S\s*Sam\s*Word 2 · Number 0 · Clock 0 · 3 days in a row\s*2 wins\s*$/,
-		/^\s*4th\s*R\s*Ross\s*Word 1 · Number 0 · Clock 0\s*1 win\s*$/
+		/^\s*1st\s*M\s*Maya\s*Word 3 · Number 1 · Clock 1 · Snake 1 · 6 days in a row\s*6 wins\s*$/,
+		/^\s*2nd\s*L\s*Leo\s*Word 2 · Number 0 · Clock 1 · Snake 0 · 6 days in a row\s*3 wins\s*$/,
+		/^\s*3rd\s*S\s*Sam\s*Word 2 · Number 0 · Clock 0 · Snake 0 · 3 days in a row\s*2 wins\s*$/,
+		/^\s*4th\s*R\s*Ross\s*Word 1 · Number 0 · Clock 0 · Snake 0\s*1 win\s*$/
 	]);
 	await expect(page.getByText('Last week: Maya won, with 4 wins')).toBeVisible();
-	await expect(page.getByText('today’s Clock win is added at midnight')).toBeVisible();
+	await expect(page.getByText('today’s Clock and Snake wins are added at midnight')).toBeVisible();
+	// Each Member's wins are on one line, with room for the most there could be.
+	const detail = page.locator('.front .detail').first();
+	expect((await detail.boundingBox())!.height).toBeLessThan(35);
+	const longest = 'Word 7 · Number 7 · Clock 7 · Snake 7 · 365 days in a row';
+	expect(
+		await detail.evaluate((el, longest) => {
+			const now = el.textContent;
+			el.textContent = longest;
+			const { height } = el.getBoundingClientRect();
+			el.textContent = now;
+			return height;
+		}, longest)
+	).toBeLessThan(35);
 	// Everything fits: each game's card holds what's in it, and none runs off the panel.
 	for (const box of await page.locator('.front .games, .front .game, .front .week, .front .week li').all()) {
 		expect(await box.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(
@@ -639,7 +660,7 @@ async function guestStep(page: Page, a: number, op: string, b: number) {
 /** What the four pages say about who has played, as text, without the header's clock. */
 async function playedSnapshot(page: Page) {
 	const seen: string[] = [];
-	for (const path of ['/games', '/games/word', '/games/numbers', '/games/clock']) {
+	for (const path of ['/games', '/games/word', '/games/numbers', '/games/clock', '/games/snake']) {
 		await page.goto(path);
 		seen.push(await page.locator('main').innerText());
 	}
@@ -1565,3 +1586,294 @@ for (const [theme, suffix] of [
 		await expect(page).toHaveScreenshot(`games-wars-ending${suffix}.png`);
 	});
 }
+
+// Snake (AB#203). Its rules are unit tested in src/lib/snake.test.ts. In the browser, the time stands still but for when
+// a test moves it, and the fruit goes where a test says (./snake.ts). The sample starts with Leo on 14, Maya on 9, Ross
+// on 6 and Sam not played. The tests that change a score use Sam's, and come after the screenshots.
+const snakeEnding = (page: Page) => page.getByRole('alertdialog');
+
+for (const [theme, suffix] of [
+	['day', ''],
+	['evening', '-evening']
+] as const) {
+	test(`Snake matches the prototype: choosing, playing, an edge and the ending, in the ${theme} theme`, async ({
+		page
+	}) => {
+		await snake.open(page, `/games/snake?theme=${theme}`);
+		await page.evaluate(() => document.fonts.ready);
+		await snake.choice(page, 'Maya').click();
+		await page.clock.runFor(100);
+		await expect(page).toHaveScreenshot(`games-snake-choosing${suffix}.png`);
+
+		// Five fruit in its way, then one that isn't.
+		const fruit: snake.Square[] = [
+			[8, 5],
+			[10, 5],
+			[12, 5],
+			[14, 5],
+			[16, 5],
+			[22, 3]
+		];
+		await snake.start(page, 'Maya', fruit);
+		await expect(snake.region(page).getByRole('status')).toHaveText('3');
+		await page.clock.runFor(snake.msUntil(fruit, (game) => game.score === 5 && game.body[0]![0] === 18));
+		await expect(snake.score(page, 5)).toBeVisible();
+		await snake.swipe(page, 'down');
+		await page.clock.runFor(500);
+		await snake.swipe(page, 'right');
+		await page.clock.runFor(400);
+		await expect(page).toHaveScreenshot(`games-snake-playing${suffix}.png`);
+
+		// The board's squares are square, and nothing's squashed.
+		const box = (await page.locator('canvas').boundingBox())!;
+		expect(box.width / box.height).toBeCloseTo(1856 / 764, 2);
+		const { width, height } = await page
+			.locator('canvas')
+			.evaluate((c: HTMLCanvasElement) => ({ width: c.width, height: c.height }));
+		expect([box.width, box.height]).toEqual([width, height]);
+		await page.getByRole('button', { name: 'End game' }).click();
+
+		// Partway through the edge on the right.
+		await snake.start(page, 'Maya', fruit);
+		await page.clock.runFor(snake.msUntil(fruit, (game) => game.body[0]![0] === 0 && game.along > 0.4));
+		await expect(page).toHaveScreenshot(`games-snake-edge${suffix}.png`);
+
+		await snake.crash(page);
+		await page.clock.runFor(1000);
+		await expect(snakeEnding(page)).toContainText('Maya scored 5');
+		await expect(snakeEnding(page)).toContainText('Your best today is 9.');
+		await expect(page).toHaveScreenshot(`games-snake-ending${suffix}.png`);
+	});
+}
+
+test('Snake opens on choosing a player, with each Member’s best today, and Start needs one', async ({ page }) => {
+	await page.goto('/games');
+	await gameCard(page, 'Snake').click();
+	await expect(page).toHaveURL(/\/games\/snake$/);
+	await expect(page.getByRole('group', { name: 'Player' }).getByRole('button')).toHaveText([
+		/Ross\s*Best today 6/,
+		/Sam\s*Not played yet/,
+		/Maya\s*Best today 9/,
+		/Leo\s*Best today 14/,
+		/Guest\s*Just for fun/
+	]);
+	const start = page.getByRole('button', { name: 'Start', exact: true });
+	await expect(start).toBeDisabled();
+	await snake.choice(page, 'Leo').click();
+	await expect(start).toBeEnabled();
+});
+
+test('Snake: a Guest’s game keeps nothing', async ({ page }) => {
+	const before = await playedSnapshot(page);
+	const sent: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() !== 'GET') sent.push(request.url());
+	});
+	await snake.open(page);
+	await snake.start(page, 'Guest', [
+		[8, 5],
+		[0, 0]
+	]);
+	await page.clock.runFor(4000);
+	await expect(snake.score(page, 1)).toBeVisible();
+	await snake.crash(page);
+	await page.clock.runFor(1000);
+	await expect(snakeEnding(page)).toContainText('Guest scored 1');
+	await expect(snakeEnding(page).getByRole('listitem')).toHaveText([/Leo\s*14/, /Maya\s*9/, /Ross\s*6/]);
+	await snakeEnding(page).getByRole('button', { name: 'Play again' }).click();
+	await page.clock.runFor(4000);
+	await expect(snake.score(page, 1)).toBeVisible();
+	await page.clock.resume();
+	await page.getByRole('link', { name: 'Games', exact: true }).click();
+	await expect(page).toHaveURL(/\/games$/);
+	expect(sent).toEqual([]);
+	expect(await playedSnapshot(page)).toEqual(before);
+});
+
+test('Snake: nothing is redrawn while choosing a player, paused, or once a game has ended, but for the theme', async ({
+	page
+}) => {
+	test.slow();
+	await countDrawings(page);
+	await snake.open(page, '/games/snake?theme=day');
+	await page.clock.runFor(100);
+	await expectStill(page, snake.canvas(page));
+
+	await snake.start(page, 'Guest', [
+		[8, 5],
+		[0, 0]
+	]);
+	await page.clock.runFor(2500);
+	expect((await drawnIn(page, 1000)).drawn).toBeGreaterThan(50);
+	await page.getByRole('button', { name: 'Pause' }).click();
+	await page.clock.runFor(100);
+	await expectStill(page, snake.canvas(page));
+
+	await page.getByRole('button', { name: 'Carry on' }).click();
+	await page.clock.runFor(4000);
+	await snake.crash(page);
+	await page.clock.runFor(1000);
+	await expect(snakeEnding(page)).toBeVisible();
+	await expectStill(page, snake.canvas(page));
+});
+
+test('Snake: Pause holds it still, and Carry on counts down 3, 2, 1 from the same place', async ({ page }) => {
+	await snake.open(page);
+	await snake.start(page, 'Guest', [[0, 0]]);
+	await page.clock.runFor(3000);
+	await page.getByRole('button', { name: 'Pause' }).click();
+	await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+	await page.clock.runFor(100);
+	const held = await snake.bodyPixels(page);
+	await page.clock.runFor(5000);
+	expect((await snake.bodyPixels(page)) === held).toBe(true);
+	await page.getByRole('button', { name: 'Carry on' }).click();
+	await snake.countsDown(page, held);
+});
+
+test.describe('Snake on a touch screen', () => {
+	test.use({ hasTouch: true });
+
+	test('a swipe turns it before the finger lifts, one slide makes several turns, and never straight back', async ({
+		page
+	}) => {
+		await snake.open(page);
+		await snake.start(page, 'Guest', [
+			[8, 5],
+			[0, 0]
+		]);
+		await page.clock.runFor(4000);
+		await expect(snake.score(page, 1)).toBeVisible();
+
+		const cdp = await page.context().newCDPSession(page);
+		let [x, y] = [1200, 500];
+		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd') =>
+			cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+		const slide = async (across: number, down: number) => {
+			// In small steps, as a finger moves. The first few pixels may be held back, in case it's a tap.
+			for (let i = 0; i < 6; i++) {
+				[x, y] = [x + across / 6, y + down / 6];
+				await touch('touchMove');
+			}
+			await page.clock.runFor(230);
+		};
+		await touch('touchStart');
+		// Straight back, which would run it into itself.
+		await slide(-60, 0);
+		await page.clock.runFor(1000);
+		// Round in a ring, five squares long, without lifting.
+		await slide(0, 60);
+		await slide(-60, 0);
+		await expect(snakeEnding(page)).toBeHidden();
+		await slide(0, -60);
+		await page.clock.runFor(1500);
+		// The finger's still down.
+		await expect(snakeEnding(page)).toContainText('Guest scored 1');
+		await touch('touchEnd');
+	});
+
+	test('a finger still sliding after two minutes keeps the game', async ({ page }) => {
+		await page.goto('/games/snake');
+		await snake.start(page, 'Guest', [[0, 0]]);
+		const cdp = await page.context().newCDPSession(page);
+		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0) =>
+			cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: 500 }] });
+		await touch('touchStart', 800);
+		for (let i = 1; i <= 5; i++) {
+			await page.clock.fastForward('00:40');
+			await touch('touchMove', 800 + i * 30);
+		}
+		await page.waitForTimeout(500);
+		await expect(page).toHaveURL(/\/games\/snake$/);
+		await touch('touchEnd');
+	});
+});
+
+test('Snake: a score is kept after running into itself, End game, and leaving partway, and a lower one never replaces it', async ({
+	page
+}) => {
+	test.slow();
+	const best = async (score: number) => {
+		await page.goto('/games/snake');
+		await expect(snake.choice(page, 'Sam')).toContainText(`Best today ${score}`);
+	};
+	/** Eats so many fruit, in a line. */
+	const eat = async (count: number) => {
+		const fruit: snake.Square[] = [...Array.from({ length: count }, (_, i): snake.Square => [8 + 2 * i, 5]), [0, 0]];
+		await snake.start(page, 'Sam', fruit);
+		await page.clock.runFor(snake.msUntil(fruit, (game) => game.score === count) + 100);
+		await expect(snake.score(page, count)).toBeVisible();
+	};
+
+	await snake.open(page);
+	await eat(1);
+	await snake.crash(page);
+	await page.clock.runFor(1000);
+	const ending = snakeEnding(page);
+	await expect(ending.getByRole('heading')).toHaveText('Sam scored 1');
+	await expect(ending).toContainText('Your best today.');
+	await expect(ending.getByRole('listitem')).toHaveText([/Leo\s*14/, /Maya\s*9/, /Ross\s*6/, /Sam\s*1/]);
+	await ending.getByRole('button', { name: 'Play again' }).click();
+	await expect(ending).toBeHidden();
+	await expect(snake.score(page, 0)).toBeVisible();
+	await page.getByRole('button', { name: 'End game' }).click();
+	await expect(snake.choice(page, 'Sam')).toContainText('Best today 1');
+	await best(1);
+
+	await snake.open(page);
+	await eat(2);
+	await page.getByRole('button', { name: 'End game' }).click();
+	await expect(snake.choice(page, 'Sam')).toContainText('Best today 2');
+	await best(2);
+
+	// By the menu, and by the page closing.
+	await snake.open(page);
+	await eat(3);
+	await page.clock.resume();
+	await page.getByRole('link', { name: 'Games', exact: true }).click();
+	await expect(page).toHaveURL(/\/games$/);
+	await best(3);
+	await snake.open(page);
+	await eat(4);
+	await best(4);
+
+	// A lower score, which ends by Done.
+	await snake.open(page);
+	await eat(1);
+	await snake.crash(page);
+	await page.clock.runFor(1000);
+	await expect(ending).toContainText('Your best today is 4.');
+	await ending.getByRole('button', { name: 'Done' }).click();
+	await expect(snake.choice(page, 'Sam')).toHaveAttribute('aria-pressed', 'false');
+	await best(4);
+});
+
+test('Snake: two minutes untouched goes back to Today with the snake still moving, and the score is kept', async ({
+	page
+}) => {
+	await page.goto('/games/snake');
+	const fruit: snake.Square[] = [
+		[8, 5],
+		[10, 5],
+		[12, 5],
+		[14, 5],
+		[16, 5],
+		[0, 0]
+	];
+	await snake.start(page, 'Sam', fruit);
+	await page.clock.runFor(snake.msUntil(fruit, (game) => game.score === 5) + 500);
+	await expect(snake.score(page, 5)).toBeVisible();
+	// The Hub checks for changes each minute, which mustn't end the game.
+	await page.clock.fastForward('01:40');
+	await expect(snake.score(page, 5)).toBeVisible();
+	const before = await snake.bodyPixels(page);
+	await page.clock.runFor(1000);
+	expect((await snake.bodyPixels(page)) === before, 'still moving').toBe(false);
+	await page.clock.fastForward('00:20');
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto('/games/snake');
+	await expect(snake.choice(page, 'Sam')).toContainText('Best today 5');
+	// And it's played today.
+	await page.goto('/games');
+	await expect(gameCard(page, 'Snake')).toContainText('4 of 4 played today');
+});

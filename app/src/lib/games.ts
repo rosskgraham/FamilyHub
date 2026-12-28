@@ -4,7 +4,7 @@ import { addDays, type DayKey } from './time.ts';
 import { STREAK_SHOWN_FROM } from './word-game.ts';
 
 /** The games in the Games Section. */
-export type GameName = 'word' | 'numbers' | 'clock' | 'wars';
+export type GameName = 'word' | 'numbers' | 'clock' | 'snake' | 'wars';
 
 /** Each game's name, what it is in a line, and the page it opens on. */
 export const GAMES: Record<GameName, { name: string; about: string; href: string }> = {
@@ -22,6 +22,11 @@ export const GAMES: Record<GameName, { name: string; about: string; href: string
 		name: 'Stop the clock',
 		about: 'Stop the hidden clock as close to the time as you can. Three tries.',
 		href: '/games/clock'
+	},
+	snake: {
+		name: 'Snake',
+		about: 'Swipe to turn. Eat the fruit, and don’t run into yourself.',
+		href: '/games/snake'
 	},
 	wars: {
 		name: 'Family Wars',
@@ -50,7 +55,9 @@ export interface LeaderRow {
 	number: number;
 	/** Days this week, before today, on which they were the closest at Stop the clock. */
 	clock: number;
-	/** Days in a row with a finished game of any kind, or a try at Stop the clock. */
+	/** Days this week, before today, on which they had the best score at Snake. */
+	snake: number;
+	/** Days in a row with a finished game of any kind, a try at Stop the clock, or a fruit eaten at Snake. */
 	streak: number;
 }
 
@@ -79,14 +86,15 @@ export function placeLabel(place: number, joint: boolean): string {
 	return joint ? `Joint ${ordinal(place)}` : ordinal(place);
 }
 
-/** For example "Word 3 · Number 2 · Clock 1 · 8 days in a row". The streak shows from two days, as on the game cards. */
+/** For example "Word 3 · Number 2 · Clock 1 · Snake 1 · 8 days in a row". The streak shows from two days, as on the game cards. */
 export function winsDetail({
 	word,
 	number,
 	clock,
+	snake,
 	streak
-}: Pick<LeaderRow, 'word' | 'number' | 'clock' | 'streak'>): string {
-	const wins = `Word ${word} · Number ${number} · Clock ${clock}`;
+}: Pick<LeaderRow, 'word' | 'number' | 'clock' | 'snake' | 'streak'>): string {
+	const wins = `Word ${word} · Number ${number} · Clock ${clock} · Snake ${snake}`;
 	return streak >= STREAK_SHOWN_FROM ? `${wins} · ${streak} days in a row` : wins;
 }
 
