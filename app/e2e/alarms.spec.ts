@@ -112,6 +112,9 @@ test('editing starts at the alarm’s time, and a minute that is not a multiple 
 	await expect(hourOf(panel)).toHaveText('07');
 	await expect(minuteOf(panel)).toHaveText('42');
 	await panel.getByRole('button', { name: 'Save changes' }).click();
+	// The form is new again only once the save is done: 07:42 was listed before it, so a slow save could close the edit
+	// opened next (AB#210).
+	await expect(panel.getByRole('button', { name: 'Save alarm' })).toBeVisible();
 	await expect(panel.getByTestId('alarm')).toContainText('07:42');
 	await panel
 		.getByTestId('alarm')
