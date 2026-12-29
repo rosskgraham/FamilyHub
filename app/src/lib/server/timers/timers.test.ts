@@ -89,6 +89,21 @@ describe('a restart', () => {
 		]);
 		second.close();
 	});
+
+	it('keeps a 5 hour timer, 300 whole minutes, in the database file (AB#211)', () => {
+		const folder = mkdtempSync(join(tmpdir(), 'familyhub-timers-'));
+		folders.push(folder);
+		const path = join(folder, 'hub.db');
+		const first = openHubDatabase(path);
+		createTimers({ db: first, clock }).start(300, 'Stew');
+		first.close();
+
+		const second = openHubDatabase(path);
+		expect(createTimers({ db: second, clock }).list()).toMatchObject([
+			{ minutes: 300, name: 'Stew', endsAt: '2026-10-28T13:15:00.000Z' }
+		]);
+		second.close();
+	});
 });
 
 describe('finished timers (AB#152)', () => {

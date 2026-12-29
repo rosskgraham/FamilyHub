@@ -5,7 +5,16 @@
 	import { ring } from '#lib/ring.ts';
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { ukTime, dayKey } from '#lib/time.ts';
-	import { finishedAgo, formatLeft, soundDue, soonestFirst, timeLeft, timerLabel, type Timer } from '#lib/timers.ts';
+	import {
+		finishedAgo,
+		formatLeft,
+		soundDue,
+		soonestFirst,
+		timeLeft,
+		timerLabel,
+		formatLength,
+		type Timer
+	} from '#lib/timers.ts';
 	import BellIcon from './BellIcon.svelte';
 	import TimerIcon from './TimerIcon.svelte';
 
@@ -42,7 +51,7 @@
 		!first
 			? ''
 			: first.kind === 'timer'
-				? `${first.timer.name ? `${first.timer.minutes} min timer · ` : ''}finished ${finishedAgo(first.timer, clock.now)} ago`
+				? `${first.timer.name ? `${formatLength(first.timer.minutes)} timer · ` : ''}finished ${finishedAgo(first.timer, clock.now)} ago`
 				: `${first.alarm.name ? `${alarmLabel(first.alarm)} · ` : ''}rang ${finishedAgo({ endsAt: first.at }, clock.now)} ago`
 	);
 	// The others still counting down, along the bottom.

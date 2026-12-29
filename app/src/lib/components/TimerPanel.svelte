@@ -6,11 +6,15 @@
 	import { MAX_NAME as MAX_ALARM_NAME, type Alarm } from '#lib/alarms.ts';
 	import { timerPanel } from '#lib/timer-panel.svelte.ts';
 	import {
+		MAX_HOURS,
 		MAX_NAME,
 		MAX_TIMERS,
 		NAME_CHIPS,
 		PRESETS,
 		formatLeft,
+		formatLength,
+		lengthMinutes,
+		stepHours,
 		soonestFirst,
 		stepMinutes,
 		timeLeft,
@@ -18,7 +22,7 @@
 		type Timer
 	} from '#lib/timers.ts';
 
-	// The Timers panel (mockup C in design/mockups/timers/), opened by the Timer button in the header. It looks and
+	// The Timers panel (mockups C and H in design/mockups/timers/), opened by the Timer button in the header. It looks and
 	// closes like the Heating panel. The timers are the Hub's server's (AB#151); each change asks it, then loads again.
 
 	let { timers, alarms = [] }: { timers: Timer[]; alarms?: Alarm[] } = $props();
@@ -31,7 +35,10 @@
 	const running = $derived(soonestFirst(timers));
 	const full = $derived(timers.length >= MAX_TIMERS);
 
-	let minutes = $state(10);
+	// The custom length (AB#211): hours and minutes, each with its own − and +. It opens at 0 h 10 min.
+	let length = $state({ hours: 0, minutes: 10 });
+	const total = $derived(lengthMinutes(length));
+	const atMax = $derived(length.hours >= MAX_HOURS);
 	// The name for the next timer: none, a chip's, or one typed.
 	let name = $state<string | null>(null);
 	let naming = $state(false);
@@ -57,9 +64,9 @@
 		}
 	}
 
-	async function start(length: number) {
+	async function start(minutes: number) {
 		if (full) return;
-		if (await ask('/api/timers', 'POST', { minutes: length, name })) name = null;
+		if (await ask('/api/timers', 'POST', { minutes, name })) name = null;
 	}
 
 	let close: HTMLButtonElement | undefined = $state();
@@ -152,20 +159,40 @@
 						</div>
 						<div class="own-label">Or set your own</div>
 						<div class="own">
-							<button
-								class="step"
-								aria-label="Fewer minutes"
-								disabled={minutes <= 1}
-								onclick={() => (minutes = stepMinutes(minutes, -1))}>−</button
-							>
-							<div class="length tabular" aria-live="polite">{minutes}<small>min</small></div>
-							<button
-								class="step"
-								aria-label="More minutes"
-								disabled={minutes >= 180}
-								onclick={() => (minutes = stepMinutes(minutes, 1))}>+</button
-							>
-							<button class="start-button" disabled={full} onclick={() => start(minutes)}>Start</button>
+							<div class="part">
+								<button
+									class="step"
+									aria-label="Fewer hours"
+									disabled={length.hours <= 0}
+									onclick={() => (length = stepHours(length, -1))}>−</button
+								>
+								<div class="length tabular" data-testid="timer-hours" aria-live="polite">
+									{length.hours}<small>h</small>
+								</div>
+								<button
+									class="step"
+									aria-label="More hours"
+									disabled={atMax}
+									onclick={() => (length = stepHours(length, 1))}>+</button
+								>
+							</div>
+							<div class="part">
+								<button
+									class="step"
+									aria-label="Fewer minutes"
+									disabled={length.minutes <= 0}
+									onclick={() => (length = stepMinutes(length, -1))}>−</button
+								>
+								<div class="length tabular" data-testid="timer-minutes" aria-live="polite">
+									{length.minutes}<small>min</small>
+								</div>
+								<button
+									class="step"
+									aria-label="More minutes"
+									disabled={atMax || length.minutes >= 55}
+									onclick={() => (length = stepMinutes(length, 1))}>+</button
+								>
+							</div>
 						</div>
 						<div class="chips" role="group" aria-label="Name">
 							<button class="chip" class:on={name === null} aria-pressed={name === null} onclick={() => (name = null)}
@@ -180,6 +207,9 @@
 								{typed ? name : 'Type…'}
 							</button>
 						</div>
+						<div class="start-row">
+							<button class="start-button" disabled={full || total < 1} onclick={() => start(total)}>Start</button>
+						</div>
 					</div>
 
 					<div class="running">
@@ -187,10 +217,12 @@
 						{#each running as timer (timer.id)}
 							{@const left = timeLeft(timer, clock.now)}
 							<div class="row" data-testid="running-timer">
-								<div class="time tabular" class:done={left === 0}>{left === 0 ? 'Done' : formatLeft(left)}</div>
+								<div class="time tabular" class:done={left === 0} class:hours={left >= 3600}>
+									{left === 0 ? 'Done' : formatLeft(left)}
+								</div>
 								<div class="what">
 									<div class="name">{timerLabel(timer)}</div>
-									<div class="sub">{timer.minutes} min · done at {showTime(new Date(timer.endsAt))}</div>
+									<div class="sub">{formatLength(timer.minutes)} · done at {showTime(new Date(timer.endsAt))}</div>
 								</div>
 								<button
 									class="small-button"
@@ -352,14 +384,24 @@
 	.own {
 		display: flex;
 		align-items: center;
-		gap: 20px;
+		justify-content: space-between;
 		background: var(--soft);
 		border-radius: 28px;
-		padding: 16px 24px;
+		padding: 16px 20px;
+	}
+	.part {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.start-row {
+		display: flex;
+		justify-content: flex-end;
+		margin-top: 20px;
 	}
 	.step {
-		width: 96px;
-		height: 96px;
+		width: 84px;
+		height: 84px;
 		border-radius: 26px;
 		border: 3px solid var(--ink);
 		background: var(--card);
@@ -369,9 +411,9 @@
 		line-height: 1;
 	}
 	.length {
-		flex: 1;
+		min-width: 110px;
 		text-align: center;
-		font-size: 72px;
+		font-size: 60px;
 		font-weight: 700;
 	}
 	.length small {
@@ -439,6 +481,10 @@
 		font-weight: 700;
 		line-height: 1;
 		min-width: 190px;
+	}
+	/* A countdown with hours is wider, so it's drawn smaller to leave the name room beside +1 min and Stop. */
+	.time.hours {
+		font-size: 50px;
 	}
 	.time.done {
 		color: var(--problem);

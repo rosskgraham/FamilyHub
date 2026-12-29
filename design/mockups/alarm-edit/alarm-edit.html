@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alarm edit mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  Finding how to change or delete an alarm (AB#189). Each frame is 1920×1080, drawn over the Alarms panel's screenshot
+  test image (app/e2e/__screenshots__/alarm-panel.png). Day colours from app/src/lib/theme.ts. Sample alarms.
+  Open this file in a browser from the repo. A draft for refinement: nothing here is decided until the card says so.
+-->
+<style>
+	.day { --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --soft: #EDF0F5; --line: #D5DAE1; --shot: url('../../../app/e2e/__screenshots__/alarm-panel.png'); }
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1 { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--shot) no-repeat; background-size: 1920px 1080px;
+	}
+	.abs { position: absolute; }
+	.pencil {
+		width: 72px; height: 72px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 22px;
+		background: var(--card); display: flex; align-items: center; justify-content: center;
+	}
+	.hint { font-size: 24px; color: var(--dim); font-weight: 600; }
+	.namecover { background: var(--soft); }
+	/* B: the left column redrawn in its editing state. */
+	.left { left: 250px; top: 246px; width: 700px; height: 640px; background: var(--card); }
+	.left h3 { margin: 6px 12px 16px; font-size: 30px; font-weight: 700; }
+	.own { margin: 0 12px; height: 130px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: var(--soft); border-radius: 28px; }
+	.part { display: flex; align-items: center; gap: 10px; }
+	.step { width: 88px; height: 88px; box-sizing: border-box; border-radius: 24px; border: 3px solid var(--ink); background: var(--card); font: 700 48px Figtree, sans-serif; display: flex; align-items: center; justify-content: center; }
+	.num { width: 104px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+	.num b { font-size: 72px; font-weight: 700; line-height: 1; }
+	.num small { font-size: 20px; color: var(--dim); font-weight: 600; margin-top: 4px; }
+	.colon { font-size: 72px; font-weight: 700; line-height: 1; margin-top: -24px; }
+	.label { margin: 20px 12px 10px; font-size: 24px; color: var(--dim); }
+	.label span { margin-left: 12px; font-weight: 600; }
+	.days, .chips, .acts { margin: 0 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+	.d { width: 78px; height: 68px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; }
+	.d.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+	.chip { height: 64px; box-sizing: border-box; padding: 0 24px; border: 2px solid var(--line); border-radius: 20px; display: flex; align-items: center; font-size: 26px; font-weight: 600; }
+	.chip.on { border-color: var(--ink); background: var(--soft); }
+	.acts { margin-top: 24px; gap: 14px; align-items: center; }
+	.save { height: 96px; padding: 0 40px; border-radius: 26px; background: var(--ink); color: var(--card); display: flex; align-items: center; font-size: 36px; font-weight: 700; }
+	.small { height: 72px; box-sizing: border-box; padding: 0 26px; border: 2px solid var(--ink); border-radius: 22px; display: flex; align-items: center; gap: 10px; font-size: 28px; font-weight: 700; }
+	.ring { box-sizing: border-box; border: 3px solid var(--ink); border-radius: 28px; }
+</style>
+</head>
+<body>
+<h1>A · Each alarm shows a pencil, and the list says what tapping does</h1>
+<p class="note">Today an alarm row edits when tapped, but nothing on it says so, and Delete only appears once one is being changed. Each row gets a pencil button (the To-dos' Edit pencil) before its switch, and a line under the list says "Tap an alarm to change or delete it". Tapping anywhere on the row still edits it. A long name shortens with "…" to make room.</p>
+<div class="frame day" id="a"></div>
+
+<h1>B · Changing an alarm: Delete sits beside Save changes</h1>
+<p class="note">As now, with the row being changed outlined and the left side reading "Change alarm". Delete gets a bin icon so it is easy to spot; Cancel goes back to a new alarm. Delete removes the alarm straight away, as it does today.</p>
+<div class="frame day" id="b"></div>
+
+<script>
+	const pencil = `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>`;
+	const bin = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`;
+	const rows = `
+		<div class="abs namecover" style="left:1219px; top:318px; width:300px; height:66px"></div>
+		<div class="abs namecover" style="left:1219px; top:430px; width:300px; height:66px"></div>
+		<div class="abs" style="left:1219px; top:318px; width:210px; font-size:30px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Leave for school</div>
+		<div class="abs" style="left:1219px; top:356px; width:210px; font-size:22px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Mon–Fri · next tomorrow</div>
+		<div class="abs" style="left:1219px; top:430px; width:210px; font-size:30px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Bins out</div>
+		<div class="abs" style="left:1219px; top:468px; width:210px; font-size:22px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Wednesdays · next today</div>
+		<div class="abs pencil" style="left:1446px; top:313px">${pencil}</div>
+		<div class="abs pencil" style="left:1446px; top:425px">${pencil}</div>
+		<div class="abs hint" style="left:984px; top:530px">Tap an alarm to change or delete it</div>`;
+	document.getElementById('a').innerHTML = rows;
+	document.getElementById('b').innerHTML = rows + `
+		<div class="abs ring" style="left:982px; top:412px; width:676px; height:98px"></div>
+		<div class="abs left">
+			<h3>Change alarm</h3>
+			<div class="own">
+				<div class="part"><div class="step">−</div><div class="num"><b>19</b><small>hour</small></div><div class="step">+</div></div>
+				<div class="colon">:</div>
+				<div class="part"><div class="step">−</div><div class="num"><b>00</b><small>min</small></div><div class="step">+</div></div>
+			</div>
+			<div class="label">Days <span>Wednesdays</span></div>
+			<div class="days"><div class="d">M</div><div class="d">T</div><div class="d on">W</div><div class="d">T</div><div class="d">F</div><div class="d">S</div><div class="d">S</div></div>
+			<div class="label">Name</div>
+			<div class="chips"><div class="chip">No name</div><div class="chip">Leave for school</div><div class="chip on">Bins out</div><div class="chip">Type…</div></div>
+			<div class="acts"><div class="save">Save changes</div><div class="small">Cancel</div><div class="small">${bin}Delete</div></div>
+		</div>`;
+</script>
+</body>
+</html>

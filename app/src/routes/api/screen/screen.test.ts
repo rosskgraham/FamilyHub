@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alarm } from '#lib/alarms.ts';
 import type { Timer } from '#lib/timers.ts';
 
-// GET /api/screen tells the Pi's screen service whether to darken the screen. A timer that runs or rings keeps it lit
-// (AB#152), since the sound stops when the screen is dark. Everything it reads is mocked: no real data is touched.
+// GET /api/screen tells the Pi's screen service whether to darken the screen. A timer lights it from a minute before it
+// finishes, and keeps it lit while it rings (AB#152, AB#211), since the sound stops when the screen is dark. Everything it reads is mocked: no real data is touched.
 
 let at = new Date('2026-10-28T01:00:00Z'); // inside Lights out, 00:00 to 06:00
 let timers: Timer[] = [];
@@ -51,8 +51,12 @@ describe('GET /api/screen', () => {
 		expect(await answer()).toMatchObject({ lightsOut: true, touches: 3 });
 	});
 
-	it('says not while a timer is running', async () => {
-		timers = [timer('2026-10-28T01:10:00Z')];
+	it('stays dark while a long timer runs, and lights a minute before it finishes (AB#211)', async () => {
+		timers = [timer('2026-10-28T05:00:00Z')]; // a 5 h timer, finishing at 05:00
+		expect(await answer()).toMatchObject({ lightsOut: true });
+		at = new Date('2026-10-28T04:58:59Z');
+		expect(await answer()).toMatchObject({ lightsOut: true });
+		at = new Date('2026-10-28T04:59:00Z');
 		expect(await answer()).toMatchObject({ lightsOut: false });
 	});
 
@@ -64,7 +68,7 @@ describe('GET /api/screen', () => {
 	});
 
 	it('says lights out again once the timer is stopped', async () => {
-		timers = [timer('2026-10-28T01:10:00Z')];
+		timers = [timer('2026-10-28T01:00:30Z')];
 		expect((await answer()).lightsOut).toBe(false);
 		timers = [];
 		expect((await answer()).lightsOut).toBe(true);

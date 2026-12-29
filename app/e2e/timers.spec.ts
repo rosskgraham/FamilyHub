@@ -58,15 +58,65 @@ test('− and + set the length in steps, Start starts it with a chosen name', as
 	await page.goto('/');
 	const panel = await openPanel(page);
 	await panel.getByRole('button', { name: 'More minutes' }).click();
-	await expect(panel.locator('.length')).toContainText('15');
+	await expect(panel.getByTestId('timer-minutes')).toContainText('15');
 	await panel.getByRole('button', { name: 'Fewer minutes' }).click();
 	await panel.getByRole('button', { name: 'Fewer minutes' }).click();
-	await expect(panel.locator('.length')).toContainText('9');
+	await expect(panel.getByTestId('timer-minutes')).toContainText('9');
 	await panel.getByRole('button', { name: 'Pasta' }).click();
 	await panel.getByRole('button', { name: 'Start' }).click();
 	await expect(panel.getByTestId('running-timer')).toContainText('Pasta');
 	await expect(panel.getByTestId('running-timer')).toContainText('9:00');
 	await expect(page.locator('header .timer')).toContainText('Pasta');
+});
+
+test('hours and minutes steppers set 5 h, Start starts a 300 minute timer ending 5 hours on, read in hours (AB#211)', async ({
+	page,
+	request
+}) => {
+	await page.goto('/');
+	const panel = await openPanel(page);
+	await expect(panel.getByTestId('timer-hours')).toHaveText('0h');
+	await expect(panel.getByTestId('timer-minutes')).toHaveText('10min');
+	for (let i = 0; i < 5; i++) await panel.getByRole('button', { name: 'More hours' }).click();
+	await panel.getByRole('button', { name: 'Fewer minutes' }).click();
+	await panel.getByRole('button', { name: 'Fewer minutes' }).click();
+	await expect(panel.getByTestId('timer-hours')).toHaveText('5h');
+	await expect(panel.getByTestId('timer-minutes')).toHaveText('0min');
+	await panel.getByRole('button', { name: 'Start' }).click();
+	const row = panel.getByTestId('running-timer');
+	await expect(row).toContainText('5 h timer');
+	await expect(row).toContainText('5 h · done at 13:15');
+	await expect(row).toContainText('5:00:00');
+	await expect(page.locator('header .timer')).toContainText('5 h timer');
+	const { timers } = (await (await request.get('/api/timers')).json()) as {
+		timers: { minutes: number; endsAt: string }[];
+	};
+	expect(timers).toMatchObject([{ minutes: 300, endsAt: at(300).toISOString() }]);
+});
+
+test('a length of an hour or more reads in hours in the running row', async ({ page, request }) => {
+	await request.post('/api/timers', { data: { minutes: 90 }, headers: { origin: TIMERS_URL } });
+	await request.post('/api/timers', { data: { minutes: 45, name: 'Bread' }, headers: { origin: TIMERS_URL } });
+	await page.goto('/');
+	const panel = await openPanel(page);
+	await expect(panel.getByTestId('running-timer').nth(0)).toContainText('45 min · done at');
+	await expect(panel.getByTestId('running-timer').nth(1)).toContainText('1 h 30 min timer');
+	await expect(panel.getByTestId('running-timer').nth(1)).toContainText('1 h 30 min · done at 09:45');
+});
+
+test('Start is disabled at 0 h 0 min, and both + are disabled at 12 h', async ({ page }) => {
+	await page.goto('/');
+	const panel = await openPanel(page);
+	const start = panel.getByRole('button', { name: 'Start', exact: true });
+	await expect(start).toBeEnabled();
+	for (let i = 0; i < 10; i++) await panel.getByRole('button', { name: 'Fewer minutes' }).click();
+	await expect(panel.getByTestId('timer-minutes')).toHaveText('0min');
+	await expect(start).toBeDisabled();
+	for (let i = 0; i < 12; i++) await panel.getByRole('button', { name: 'More hours' }).click();
+	await expect(panel.getByTestId('timer-hours')).toHaveText('12h');
+	await expect(panel.getByRole('button', { name: 'More hours' })).toBeDisabled();
+	await expect(panel.getByRole('button', { name: 'More minutes' })).toBeDisabled();
+	await expect(start).toBeEnabled();
 });
 
 test('a typed name, with the Hub’s keyboard, shows on the timer', async ({ page }) => {
@@ -193,9 +243,10 @@ test('the header keeps the heating and weather whole beside a long name', async 
 	await expect(page).toHaveScreenshot('timer-header-long-name.png');
 });
 
-test('the Timers panel, in the Day and Evening themes, as in mockup C', async ({ page, request }) => {
+test('the Timers panel, in the Day and Evening themes, as in mockups C and H', async ({ page, request }) => {
 	await request.post('/api/timers', { data: { minutes: 10, name: 'Pasta' } });
 	await request.post('/api/timers', { data: { minutes: 30, name: 'Oven' } });
+	await request.post('/api/timers', { data: { minutes: 300, name: 'Stew' } });
 	await page.goto('/');
 	await openPanel(page);
 	await page.evaluate(() => document.fonts.ready);
@@ -206,10 +257,14 @@ test('the Timers panel, in the Day and Evening themes, as in mockup C', async ({
 	await expect(page).toHaveScreenshot('timer-panel-evening.png');
 });
 
-test('a timer is 1 to 180 whole minutes, and a name 20 characters at most', async ({ request }) => {
-	for (const data of [{ minutes: 0 }, { minutes: 181 }, { minutes: 2.5 }, { minutes: '5' }, {}]) {
+test('a timer is 1 to 720 whole minutes (12 hours), and a name 20 characters at most', async ({ request }) => {
+	for (const data of [{ minutes: 0 }, { minutes: 721 }, { minutes: 2.5 }, { minutes: '5' }, {}]) {
 		expect((await request.post('/api/timers', { data })).status()).toBe(400);
 	}
+	const refused = await request.post('/api/timers', { data: { minutes: 721 } });
+	expect((await refused.json()).message).toBe('A timer is 1 minute to 12 hours');
+	for (const minutes of [1, 300, 720])
+		expect((await request.post('/api/timers', { data: { minutes } })).status()).toBe(201);
 	expect((await request.post('/api/timers', { data: { minutes: 5, name: 'x'.repeat(21) } })).status()).toBe(400);
 	expect((await request.delete('/api/timers/99999', { headers: { origin: TIMERS_URL } })).status()).toBe(404);
 });

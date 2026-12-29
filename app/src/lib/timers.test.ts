@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+	MAX_HOURS,
 	MAX_MINUTES,
 	MAX_NAME,
 	MAX_TIMERS,
 	PRESETS,
 	cleanName,
+	formatLength,
+	lengthMinutes,
+	stepHours,
 	formatLeft,
 	headerTimer,
 	isMinutes,
@@ -32,34 +36,78 @@ const timer = (over: Partial<Timer> = {}): Timer => ({
 });
 
 describe('the length steps', () => {
-	it('goes up a minute to 10, then by 5, to 180', () => {
-		expect(stepMinutes(1, 1)).toBe(2);
-		expect(stepMinutes(9, 1)).toBe(10);
-		expect(stepMinutes(10, 1)).toBe(15);
-		expect(stepMinutes(12, 1)).toBe(15);
-		expect(stepMinutes(175, 1)).toBe(180);
-		expect(stepMinutes(180, 1)).toBe(180);
+	const len = (hours: number, minutes: number) => ({ hours, minutes });
+
+	it('goes up a minute to 10, then by 5, to 55, with no hours', () => {
+		expect(stepMinutes(len(0, 0), 1)).toEqual(len(0, 1));
+		expect(stepMinutes(len(0, 9), 1)).toEqual(len(0, 10));
+		expect(stepMinutes(len(0, 10), 1)).toEqual(len(0, 15));
+		expect(stepMinutes(len(0, 13), 1)).toEqual(len(0, 15));
+		expect(stepMinutes(len(0, 55), 1)).toEqual(len(0, 55));
 	});
 
-	it('goes down the same way, to 1', () => {
-		expect(stepMinutes(15, -1)).toBe(10);
-		expect(stepMinutes(13, -1)).toBe(10);
-		expect(stepMinutes(10, -1)).toBe(9);
-		expect(stepMinutes(2, -1)).toBe(1);
-		expect(stepMinutes(1, -1)).toBe(1);
+	it('goes down the same way, to 0', () => {
+		expect(stepMinutes(len(0, 15), -1)).toEqual(len(0, 10));
+		expect(stepMinutes(len(0, 13), -1)).toEqual(len(0, 10));
+		expect(stepMinutes(len(0, 10), -1)).toEqual(len(0, 9));
+		expect(stepMinutes(len(0, 1), -1)).toEqual(len(0, 0));
+		expect(stepMinutes(len(0, 0), -1)).toEqual(len(0, 0));
+	});
+
+	it('steps minutes by 5 from 0 once there are hours: 7 goes up to 10 and down to 5', () => {
+		expect(stepMinutes(len(2, 0), 1)).toEqual(len(2, 5));
+		expect(stepMinutes(len(2, 7), 1)).toEqual(len(2, 10));
+		expect(stepMinutes(len(2, 7), -1)).toEqual(len(2, 5));
+		expect(stepMinutes(len(2, 5), -1)).toEqual(len(2, 0));
+		expect(stepMinutes(len(2, 0), -1)).toEqual(len(2, 0));
+		expect(stepMinutes(len(2, 55), 1)).toEqual(len(2, 55));
+	});
+
+	it('never carries minutes into the hours', () => {
+		expect(stepMinutes(len(1, 55), 1)).toEqual(len(1, 55));
+	});
+
+	it('steps hours 0 to 12, and nothing passes 12 h', () => {
+		expect(stepHours(len(0, 10), 1)).toEqual(len(1, 10));
+		expect(stepHours(len(0, 10), -1)).toEqual(len(0, 10));
+		expect(stepHours(len(5, 0), -1)).toEqual(len(4, 0));
+		expect(stepHours(len(11, 30), 1)).toEqual(len(12, 0));
+		expect(stepHours(len(12, 0), 1)).toEqual(len(12, 0));
+		expect(stepMinutes(len(12, 0), 1)).toEqual(len(12, 0));
+		expect(stepHours(len(12, 0), -1)).toEqual(len(11, 0));
+	});
+
+	it('reaches 5 h 0 min from 0 h 10 min with five hours up and two minutes down', () => {
+		let l = len(0, 10);
+		for (let i = 0; i < 5; i++) l = stepHours(l, 1);
+		l = stepMinutes(stepMinutes(l, -1), -1);
+		expect(l).toEqual(len(5, 0));
+		expect(lengthMinutes(l)).toBe(300);
 	});
 
 	it('has the presets the card lists, all valid', () => {
 		expect(PRESETS).toEqual([1, 2, 3, 5, 10, 15, 20, 30]);
 		expect(PRESETS.every(isMinutes)).toBe(true);
 		expect(MAX_TIMERS).toBe(4);
-		expect(MAX_MINUTES).toBe(180);
+		expect(MAX_MINUTES).toBe(720);
+		expect(lengthMinutes({ hours: MAX_HOURS, minutes: 0 })).toBe(MAX_MINUTES);
 	});
 
-	it('accepts whole minutes from 1 to 180 only', () => {
-		for (const bad of [0, 181, 2.5, -1, '10', null, undefined, NaN]) expect(isMinutes(bad)).toBe(false);
+	it('accepts whole minutes from 1 to 720 only', () => {
+		for (const bad of [0, 721, 2.5, -1, '10', null, undefined, NaN]) expect(isMinutes(bad)).toBe(false);
 		expect(isMinutes(1)).toBe(true);
-		expect(isMinutes(180)).toBe(true);
+		expect(isMinutes(300)).toBe(true);
+		expect(isMinutes(720)).toBe(true);
+	});
+
+	it('reads a length in minutes under an hour, then in hours', () => {
+		expect(formatLength(45)).toBe('45 min');
+		expect(formatLength(1)).toBe('1 min');
+		expect(formatLength(60)).toBe('1 h');
+		expect(formatLength(90)).toBe('1 h 30 min');
+		expect(formatLength(300)).toBe('5 h');
+		expect(formatLength(305)).toBe('5 h 5 min');
+		expect(formatLength(720)).toBe('12 h');
 	});
 });
 
@@ -79,6 +127,9 @@ describe('names and labels', () => {
 	it('shows no name as "N min timer"', () => {
 		expect(timerLabel(timer({ minutes: 10 }))).toBe('10 min timer');
 		expect(timerLabel(timer({ minutes: 1 }))).toBe('1 min timer');
+		expect(timerLabel(timer({ minutes: 60 }))).toBe('1 h timer');
+		expect(timerLabel(timer({ minutes: 90 }))).toBe('1 h 30 min timer');
+		expect(timerLabel(timer({ minutes: 300 }))).toBe('5 h timer');
 		expect(timerLabel(timer({ name: 'Pasta' }))).toBe('Pasta');
 	});
 });
@@ -177,10 +228,13 @@ describe('ringing (AB#152)', () => {
 		expect(finishedAgo(timer(), after(-5000))).toBe('0:00');
 	});
 
-	it('keeps the screen lit for a running timer or a ringing one, until it clears', () => {
+	it('keeps the screen lit from a minute before a timer finishes, while it rings, until it clears', () => {
 		expect(keepsScreenLit([], after(0))).toBe(false);
+		expect(keepsScreenLit([timer()], after(-60 * 60_000))).toBe(false);
+		expect(keepsScreenLit([timer()], after(-61_000))).toBe(false);
 		expect(keepsScreenLit([timer()], after(-60_000))).toBe(true);
 		expect(keepsScreenLit([timer()], after(10 * 60_000))).toBe(true);
 		expect(keepsScreenLit([timer()], after(RING_CLEAR_MS))).toBe(false);
+		expect(keepsScreenLit([timer({ minutes: 300 }), timer({ id: 2 })], after(-30_000))).toBe(true);
 	});
 });

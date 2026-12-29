@@ -17,7 +17,7 @@
 	import { dayKey, formatTime, ukTime } from '#lib/time.ts';
 
 	// The Alarms tab of the Timers panel (mockup F in design/mockups/timers/): a time set by hour and by minute (mockup in design/mockups/alarm-time/), the days it
-	// repeats on (none means once), a name, and the alarms already set, each with a switch. Tapping one edits it. The
+	// repeats on (none means once), a name, and the alarms already set, each with a switch. Tapping one, or its pencil, edits it. The
 	// alarms are the Hub's server's (AB#153); each change asks it, then loads again.
 
 	let { alarms, name = $bindable(), ontype }: { alarms: Alarm[]; name: string | null; ontype: () => void } = $props();
@@ -163,7 +163,20 @@
 			<button class="save" disabled={full && !editing} onclick={save}>{editing ? 'Save changes' : 'Save alarm'}</button>
 			{#if editing}
 				<button class="small-button" onclick={reset}>Cancel</button>
-				<button class="small-button" onclick={remove}>Delete</button>
+				<button class="small-button" onclick={remove}>
+					<svg
+						width="28"
+						height="28"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg
+					>
+					Delete
+				</button>
 			{/if}
 		</div>
 	</div>
@@ -172,7 +185,9 @@
 		<h3>Alarms</h3>
 		{#each alarms as alarm (alarm.id)}
 			<div class="row" class:off={!alarm.enabled} class:editing={editing?.id === alarm.id} data-testid="alarm">
-				<button class="info" aria-label="Change {alarmLabel(alarm)} at {shown(alarm.time)}" onclick={() => edit(alarm)}>
+				<!-- The whole row opens the alarm too; the pencil is its button for the keyboard and screen readers. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div class="info" onclick={() => edit(alarm)}>
 					<span class="time tabular">{shown(alarm.time)}</span>
 					<span class="what">
 						<span class="name">{alarmLabel(alarm)}</span>
@@ -180,6 +195,23 @@
 							>{describeDays(alarm.days)}{alarm.enabled ? ` · next ${describeNext(alarm, clock.now)}` : ' · off'}</span
 						>
 					</span>
+				</div>
+				<button
+					class="pencil"
+					aria-label="Change {alarmLabel(alarm)} at {shown(alarm.time)}"
+					onclick={() => edit(alarm)}
+				>
+					<svg
+						width="34"
+						height="34"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg
+					>
 				</button>
 				<button
 					class="switch"
@@ -195,6 +227,9 @@
 		{:else}
 			<div class="none">No alarms set</div>
 		{/each}
+		{#if alarms.length > 0}
+			<div class="hint">Tap an alarm to change or delete it</div>
+		{/if}
 	</div>
 </div>
 
@@ -211,7 +246,7 @@
 <style>
 	.columns {
 		display: grid;
-		grid-template-columns: 680px 1fr;
+		grid-template-columns: 680px minmax(0, 1fr);
 		gap: 40px;
 		align-items: start;
 	}
@@ -351,6 +386,9 @@
 		background: none;
 	}
 	.small-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
 		height: 72px;
 		padding: 0 26px;
 		border: 2px solid var(--ink);
@@ -380,6 +418,25 @@
 	.row.editing {
 		border-color: var(--ink);
 	}
+	.pencil {
+		flex: none;
+		width: 72px;
+		height: 72px;
+		box-sizing: border-box;
+		padding: 0;
+		border: 3px solid var(--ink);
+		border-radius: 22px;
+		background: var(--card);
+		color: var(--ink);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.hint {
+		font-size: 24px;
+		font-weight: 600;
+		color: var(--dim);
+	}
 	.row.off .info {
 		opacity: 0.55;
 	}
@@ -389,11 +446,6 @@
 		display: flex;
 		align-items: center;
 		gap: 20px;
-		border: 0;
-		background: none;
-		color: inherit;
-		text-align: left;
-		padding: 0;
 	}
 	.time {
 		font-size: 56px;
@@ -416,6 +468,9 @@
 	.sub {
 		font-size: 22px;
 		color: var(--dim);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.switch {
 		width: 96px;

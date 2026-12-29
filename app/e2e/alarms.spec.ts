@@ -155,6 +155,50 @@ test('the switch turns an alarm off without losing it, and on again; tapping it 
 	await expect(panel).toContainText('No alarms set');
 });
 
+test('each alarm has a pencil that opens it, the row does too, and the hint shows only with alarms (AB#189)', async ({
+	page,
+	request
+}) => {
+	await page.goto('/');
+	let panel = await openAlarms(page);
+	await expect(panel).toContainText('No alarms set');
+	await expect(panel.getByText('Tap an alarm to change or delete it')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+
+	await add(request, { time: '19:00', days: [2], name: 'Bins out' });
+	await add(request, { time: '07:30', days: [], name: 'Swimming' });
+	await page.goto('/');
+	panel = await openAlarms(page);
+	await expect(panel.getByText('Tap an alarm to change or delete it')).toBeVisible();
+	await expect(panel.getByText('No alarms set')).toHaveCount(0);
+
+	// The pencil, named for its alarm, opens it as Change alarm with its time, days and name.
+	await panel.getByRole('button', { name: 'Change Bins out at 19:00' }).click();
+	await expect(panel.getByRole('heading', { name: 'Change alarm' })).toBeVisible();
+	await expect(hourOf(panel)).toHaveText('19');
+	await expect(minuteOf(panel)).toHaveText('00');
+	await expect(panel.getByRole('button', { name: /^Wednesday/ })).toHaveAttribute('aria-pressed', 'true');
+	await expect(panel.getByRole('button', { name: 'Bins out', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+	// Cancel leaves it as it was.
+	await panel.getByRole('button', { name: 'Cancel' }).click();
+	await expect(panel.getByRole('heading', { name: 'New alarm' })).toBeVisible();
+	await expect(panel.getByTestId('alarm')).toHaveCount(2);
+
+	// Tapping the rest of the row does the same.
+	await panel.getByTestId('alarm').filter({ hasText: 'Swimming' }).locator('.info').click();
+	await expect(panel.getByRole('heading', { name: 'Change alarm' })).toBeVisible();
+	await expect(hourOf(panel)).toHaveText('07');
+	await expect(minuteOf(panel)).toHaveText('30');
+
+	// Delete, with its bin, removes it and the left side goes back to New alarm.
+	await expect(panel.getByRole('button', { name: 'Delete' }).locator('svg')).toBeVisible();
+	await panel.getByRole('button', { name: 'Delete' }).click();
+	await expect(panel.getByRole('heading', { name: 'New alarm' })).toBeVisible();
+	await expect(panel.getByTestId('alarm')).toHaveCount(1);
+	await expect(panel.getByTestId('alarm')).toContainText('Bins out');
+});
+
 test('the Alarms tab, in the Day and Evening themes, as in mockup F', async ({ page, request }) => {
 	await add(request, { time: '08:15', days: [0, 1, 2, 3, 4], name: 'Leave for school' });
 	await add(request, { time: '19:00', days: [2], name: 'Bins out' });
@@ -166,6 +210,28 @@ test('the Alarms tab, in the Day and Evening themes, as in mockup F', async ({ p
 	await openAlarms(page);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page).toHaveScreenshot('alarm-panel-evening.png');
+});
+
+test('a long alarm name shortens beside the pencil and switch, and an alarm being changed is outlined (AB#189)', async ({
+	page,
+	request
+}) => {
+	await add(request, { time: '08:15', days: [0, 1, 2, 3, 4], name: 'Leave for school now' });
+	await add(request, { time: '19:00', days: [2], name: 'Bins out' });
+	await page.goto('/');
+	const panel = await openAlarms(page);
+	await panel.getByRole('button', { name: 'Change Leave for school now at 08:15' }).click();
+	for (const row of await panel.getByTestId('alarm').all()) {
+		const [box, pencil, toggle] = await Promise.all([
+			row.boundingBox(),
+			row.locator('.pencil').boundingBox(),
+			row.getByRole('switch').boundingBox()
+		]);
+		expect(pencil!.x + pencil!.width).toBeLessThanOrEqual(toggle!.x);
+		expect(toggle!.x + toggle!.width).toBeLessThanOrEqual(box!.x + box!.width);
+	}
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page).toHaveScreenshot('alarm-panel-changing.png');
 });
 
 test('an alarm is a time, days 0 to 6 and a name of 20 characters at most', async ({ request }) => {

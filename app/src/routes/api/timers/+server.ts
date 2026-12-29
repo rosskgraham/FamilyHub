@@ -9,7 +9,7 @@ export const GET: RequestHandler = () => json({ timers: hubTimers().list() });
 
 export const POST: RequestHandler = async ({ request }) => {
 	const body = (await request.json().catch(() => null)) as { minutes?: unknown; name?: unknown } | null;
-	if (!isMinutes(body?.minutes)) error(400, 'A timer is 1 to 180 whole minutes');
+	if (!isMinutes(body?.minutes)) error(400, 'A timer is 1 minute to 12 hours');
 	const name = cleanName(body.name);
 	if (typeof body.name === 'string' && body.name.trim() && !name) error(400, 'A name is 20 characters at most');
 	const started = hubTimers().start(body.minutes, name);
