@@ -45,7 +45,7 @@ function drawBoard(c: Canvas, dark: boolean) {
 	c.setLineDash([]);
 }
 
-/** The board, drawn once on a canvas of its own and kept, and drawn again only when the theme changes. */
+/** The board, drawn once on a canvas of its own and kept at the size it's shown, and drawn again only when the theme changes. */
 export function newBoard(blank: () => Canvas) {
 	const board = blank();
 	let shown: boolean | null = null;
@@ -200,7 +200,11 @@ function drawWhole(c: Canvas, game: SnakeGame, points: Point[], colour: string, 
 /** Draws the game as it is now, or only the board while choosing a player. */
 export function draw(c: Canvas, board: Board, game: SnakeGame | null, look: { dark: boolean; colour: string }) {
 	c.clearRect(0, 0, WIDTH, HEIGHT);
-	c.drawImage(board(look.dark), 0, 0, WIDTH, HEIGHT);
+	// Copied as it is, as shrinking it for every frame is slow.
+	c.save();
+	c.resetTransform();
+	c.drawImage(board(look.dark), 0, 0);
+	c.restore();
 	if (!game) return;
 	if (game.fruit) drawFruit(c, game.kind, game.fruit, game.time);
 	drawSnake(c, game, look.colour, look.dark);

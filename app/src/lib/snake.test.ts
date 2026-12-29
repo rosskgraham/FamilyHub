@@ -40,7 +40,7 @@ function lying(head: Square, direction: Direction, length: number): Partial<Snak
 
 describe('turning', () => {
 	it('happens at the next square, with up to two turns waiting', () => {
-		const game = running();
+		const game = running({ along: 0.5 });
 		turn(game, 'down');
 		turn(game, 'left');
 		turn(game, 'up');
@@ -68,6 +68,107 @@ describe('turning', () => {
 		turn(game, 'down');
 		turn(game, 'up');
 		expect(game.turns).toEqual(['down']);
+	});
+
+	describe('soon after a square', () => {
+		/** So little time that the snake has hardly moved. */
+		const NOW = 1e-6;
+		const straight = (along: number, over: Partial<SnakeGame> = {}) => running({ along, ...over });
+
+		it('is made from the square just left, with the rest of the snake where it was', () => {
+			const game = straight(0.34);
+			turn(game, 'down');
+			advance(game, NOW, HALF);
+			expect(game.body).toEqual([
+				[5, 6],
+				[5, 5],
+				[4, 5],
+				[3, 5]
+			]);
+			expect(game).toMatchObject({ direction: 'down', turns: [], leaving: [2, 5], phase: 'run' });
+			expect(game.along).toBeCloseTo(0.34);
+		});
+
+		it('waits for the next square any later than that', () => {
+			const game = straight(0.36);
+			turn(game, 'down');
+			advance(game, NOW, HALF);
+			expect(game.body[0]).toEqual([6, 5]);
+			go(game);
+			expect(game.body[0]).toEqual([6, 6]);
+		});
+
+		it('waits if it turned there already, so a turn is never undone nor doubled straight back', () => {
+			for (const [second, to] of [
+				['right', [6, 6]],
+				['left', [4, 6]]
+			] as [Direction, Square][]) {
+				const game = straight(0.1);
+				turn(game, 'down');
+				advance(game, NOW, HALF);
+				turn(game, second);
+				advance(game, NOW, HALF);
+				expect(game.body[0]).toEqual([5, 6]);
+				go(game);
+				expect(game.body[0]).toEqual(to);
+			}
+			// The same when the first turn was made at the square, not after it.
+			const game = straight(0.5);
+			turn(game, 'down');
+			go(game);
+			game.along = 0.1;
+			turn(game, 'left');
+			advance(game, NOW, HALF);
+			expect(game.body[0]).toEqual([6, 6]);
+		});
+
+		it('waits if it has just eaten, so the fruit still counts once', () => {
+			const game = straight(0, { fruit: [7, 5] });
+			go(game);
+			expect(game.score).toBe(1);
+			turn(game, 'down');
+			advance(game, NOW, HALF);
+			expect(game.body[0]).toEqual([7, 5]);
+			go(game);
+			expect(game.body[0]).toEqual([7, 6]);
+			expect(game.score).toBe(1);
+		});
+
+		it('waits if it would run into itself there', () => {
+			const body: Square[] = [
+				[6, 5],
+				[5, 5],
+				[4, 5],
+				[4, 6],
+				[5, 6],
+				[5, 7]
+			];
+			const game = straight(0.1, { body, leaving: [5, 8] });
+			turn(game, 'down');
+			advance(game, NOW, HALF);
+			expect(game.phase).toBe('run');
+			expect(game.body).toEqual(body);
+			go(game);
+			expect(game.body[0]).toEqual([6, 6]);
+		});
+
+		it('eats fruit beside that square, and goes round an edge', () => {
+			const fed = straight(0.1, { fruit: [5, 6] });
+			turn(fed, 'down');
+			advance(fed, NOW, HALF);
+			expect(fed.score).toBe(1);
+			expect(fed.body).toEqual([
+				[5, 6],
+				[5, 5],
+				[4, 5],
+				[3, 5],
+				[2, 5]
+			]);
+			const edge = straight(0.1, { ...lying([6, 10], 'right', 4), leaving: [2, 10] });
+			turn(edge, 'down');
+			advance(edge, NOW, HALF);
+			expect(edge.body[0]).toEqual([5, 0]);
+		});
 	});
 
 	it('takes a swipe of 34 or more, the way it goes the most', () => {

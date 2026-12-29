@@ -164,6 +164,7 @@ The fifth game (AB#203), designed on 26 December 2026. `snake.html` is a prototy
 ## Decided (26 December 2026)
 
 - **Swipe anywhere to turn**, and keep sliding for the next turn without lifting. Arrow buttons were tried and dropped.
+- **A swipe just after a square turns from that square**, rather than waiting for the next: within about a third of a square. The prototype always waits. Added on 29 December 2026, as swipes felt slow on the wall.
 - **It wraps round:** off one side and back on the other. Only running into itself ends the game.
 - **It starts at 4.5 squares a second**, and each fruit makes it a little faster, to 11 at most.
 - **As many goes as you like.** The day's best score gets the Win, once the day is over. A tie gives each of them one, as with Stop the clock.

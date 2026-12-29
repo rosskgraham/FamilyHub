@@ -91,10 +91,12 @@ export async function swipe(page: Page, way: Direction) {
 
 /** Turns it round into itself, when it's going right and at least five squares long. */
 export async function crash(page: Page) {
-	for (const way of ['down', 'left', 'up'] as const) {
-		await swipe(page, way);
-		await page.clock.runFor(230);
-	}
+	await swipe(page, 'down');
+	await swipe(page, 'left');
+	await page.clock.runFor(230);
+	// While the turn left is waiting or just made, so this one is made at the very next square.
+	await swipe(page, 'up');
+	await page.clock.runFor(460);
 }
 
 /** The middle row of the board, which the snake starts on, as it's drawn. */
