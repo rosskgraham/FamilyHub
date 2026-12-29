@@ -246,7 +246,7 @@
 <style>
 	.columns {
 		display: grid;
-		grid-template-columns: 680px 1fr;
+		grid-template-columns: 680px minmax(0, 1fr);
 		gap: 40px;
 		align-items: start;
 	}
