@@ -79,6 +79,7 @@ class FakeStore:
     def __init__(self) -> None:
         self.shopping = FakePartition()
         self.meals = FakePartition()
+        self.running = FakePartition()
         self.todos = FakePartition()
         self.photos = FakePartition()
         self.hub = FakePartition()
@@ -87,6 +88,7 @@ class FakeStore:
         return {
             "shopping": self.shopping,
             "meals": self.meals,
+            "running": self.running,
             "todos": self.todos,
             "photos": self.photos,
             "hub": self.hub,
