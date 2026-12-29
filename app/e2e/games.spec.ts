@@ -1717,6 +1717,27 @@ test('Snake: nothing is redrawn while choosing a player, paused, or once a game 
 	await expectStill(page, snake.canvas(page));
 });
 
+test('Snake: the board is copied at the size it’s shown, not shrunk for every frame', async ({ page }) => {
+	await page.addInitScript(() => {
+		const copies: number[][] = [];
+		Object.assign(window, { copies });
+		const { drawImage } = CanvasRenderingContext2D.prototype;
+		CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+			const { width, height } = args[0] as HTMLCanvasElement;
+			const { a, d } = this.getTransform();
+			copies.push([width, height, args.length > 3 ? NaN : a, d]);
+			return drawImage.apply(this, args as Parameters<typeof drawImage>);
+		} as typeof drawImage;
+	});
+	await snake.open(page);
+	await snake.start(page, 'Guest', [[0, 0]]);
+	await page.clock.runFor(3000);
+	const { width, height } = (await snake.canvas(page).boundingBox())!;
+	const copies = await page.evaluate(() => (window as unknown as { copies: number[][] }).copies);
+	expect(copies.length).toBeGreaterThan(50);
+	expect(new Set(copies.map(String))).toEqual(new Set([String([width, height, 1, 1])]));
+});
+
 test('Snake: Pause holds it still, and Carry on counts down 3, 2, 1 from the same place', async ({ page }) => {
 	await snake.open(page);
 	await snake.start(page, 'Guest', [[0, 0]]);
@@ -1749,20 +1770,20 @@ test.describe('Snake on a touch screen', () => {
 		let [x, y] = [1200, 500];
 		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd') =>
 			cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-		const slide = async (across: number, down: number) => {
+		const slide = async (across: number, down: number, ms = 230) => {
 			// In small steps, as a finger moves. The first few pixels may be held back, in case it's a tap.
 			for (let i = 0; i < 6; i++) {
 				[x, y] = [x + across / 6, y + down / 6];
 				await touch('touchMove');
 			}
-			await page.clock.runFor(230);
+			await page.clock.runFor(ms);
 		};
 		await touch('touchStart');
 		// Straight back, which would run it into itself.
 		await slide(-60, 0);
 		await page.clock.runFor(1000);
 		// Round in a ring, five squares long, without lifting.
-		await slide(0, 60);
+		await slide(0, 60, 0);
 		await slide(-60, 0);
 		await expect(snakeEnding(page)).toBeHidden();
 		await slide(0, -60);

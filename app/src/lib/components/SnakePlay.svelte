@@ -197,11 +197,14 @@
 	onMount(() => {
 		const context = canvas.getContext('2d')!;
 		context.scale(SCALE, SCALE);
+		// The same size as the canvas it's copied to.
 		const board = newBoard(() => {
 			const blank = document.createElement('canvas');
-			blank.width = WIDTH;
-			blank.height = HEIGHT;
-			return blank.getContext('2d')!;
+			blank.width = ACROSS;
+			blank.height = AREA;
+			const drawing = blank.getContext('2d')!;
+			drawing.scale(SCALE, SCALE);
+			return drawing;
 		});
 		// Kept up to date by the browser, so a change of theme shows at once.
 		const style = getComputedStyle(stage);

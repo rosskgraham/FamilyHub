@@ -18,6 +18,9 @@ const START_LENGTH = 4;
 /** The most turns that wait for the snake to reach the next square. */
 const MOST_TURNS = 2;
 
+/** A turn this soon after leaving a square is made from that square, rather than waiting for the next. */
+const LATE = 0.35;
+
 /** The most fruit there's room to eat. */
 export const MOST_FRUIT = COLS * ROWS - START_LENGTH;
 
@@ -38,6 +41,8 @@ export interface SnakeGame {
 	/** The square the tail is leaving, unless it's just grown. */
 	leaving: Square | null;
 	direction: Direction;
+	/** Whether it turned at the square it last left. */
+	turned: boolean;
 	/** Turns still to make, one at each square. */
 	turns: Direction[];
 	/** Where the fruit is, or nowhere once the snake fills the board. */
@@ -73,6 +78,7 @@ export function newGame(next: () => number): SnakeGame {
 		body: Array.from({ length: START_LENGTH }, (_, i): Square => [START_LENGTH + 2 - i, y]),
 		leaving: [2, y],
 		direction: 'right',
+		turned: false,
 		turns: [],
 		fruit: null,
 		kind: 'strawberry',
@@ -100,7 +106,7 @@ export function carryOn(game: SnakeGame) {
 /** Squares a second. */
 export const speedOf = (score: number) => Math.min(FASTEST, START_SPEED + score * FASTER);
 
-/** Turns at the next square, or the one after if a turn is waiting. Never the way it's going, nor straight back. */
+/** Turns at the next square, or the one just left if `turnLate` can, or after a turn that's waiting. Never the way it's going, nor straight back. */
 export function turn(game: SnakeGame, to: Direction) {
 	if ((game.phase !== 'run' && game.phase !== 'count') || game.turns.length >= MOST_TURNS) return;
 	const from = STEPS[game.turns.at(-1) ?? game.direction];
@@ -116,14 +122,23 @@ export function swiped(across: number, down: number): Direction | null {
 	return down > 0 ? 'down' : 'up';
 }
 
-/** On to the next square, round to the other side at an edge. */
+/** The next square that way, round to the other side at an edge. */
+function beside([x, y]: Square, way: Direction): Square {
+	const [across, down] = STEPS[way];
+	return [(x + across + COLS) % COLS, (y + down + ROWS) % ROWS];
+}
+
+/** Whether a head there runs into the snake. The last square is free by the time the head gets there. Fruit is never on
+ * the snake, so it isn't growing. */
+const hits = (body: Square[], head: Square) => body.slice(0, -1).some((part) => same(part, head));
+
+/** On to the next square. */
 function move(game: SnakeGame, next: () => number) {
-	game.direction = game.turns.shift() ?? game.direction;
-	const [x, y] = game.body[0]!;
-	const [across, down] = STEPS[game.direction];
-	const head: Square = [(x + across + COLS) % COLS, (y + down + ROWS) % ROWS];
-	// The last square is free by the time the head gets there. Fruit is never on the snake, so it isn't growing.
-	if (game.body.slice(0, -1).some((part) => same(part, head))) {
+	const way = game.turns.shift();
+	game.turned = way !== undefined;
+	game.direction = way ?? game.direction;
+	const head = beside(game.body[0]!, game.direction);
+	if (hits(game.body, head)) {
 		game.phase = 'over';
 		game.bite = 0;
 		return;
@@ -139,6 +154,19 @@ function move(game: SnakeGame, next: () => number) {
 	}
 }
 
+/**
+ * Makes a turn that came just after a square from that square, by taking the last move again. Not if it turned there
+ * already, has just eaten, or would run into itself: then the turn waits for the next square.
+ */
+function turnLate(game: SnakeGame, next: () => number) {
+	const [to] = game.turns;
+	if (!to || game.turned || !game.leaving || game.along >= LATE) return;
+	const body = [...game.body.slice(1), game.leaving];
+	if (hits(body, beside(body[0]!, to))) return;
+	game.body = body;
+	move(game, next);
+}
+
 /** Moves the game on by so many seconds. */
 export function advance(game: SnakeGame, seconds: number, next: () => number) {
 	if (game.phase !== 'count' && game.phase !== 'run') return;
@@ -149,6 +177,7 @@ export function advance(game: SnakeGame, seconds: number, next: () => number) {
 		if (game.count <= 0) game.phase = 'run';
 		return;
 	}
+	turnLate(game, next);
 	game.along += seconds * speedOf(game.score);
 	while (game.along >= 1 && game.phase === 'run') {
 		game.along -= 1;
