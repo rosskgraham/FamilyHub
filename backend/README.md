@@ -65,6 +65,24 @@ Saved Meals and the dinner Plan (#97, [ADR 0017](../docs/adr/0017-meals-and-the-
 
 `scripts/meals.py` signs in as `whoami.py` does and lists the meals and the plan, or runs through a test meal (`check`) planned on 31 December 2099, removing it again after.
 
+## Running
+
+Athletes, events and results for the Running section (#215, [ADR 0021](../docs/adr/0021-running-in-the-backend.md)), kept like the Meals in the same container, in their own partition (`listId` `running`). The Hub and Members can both use them. Personal bests aren't kept: the family app works them out from the results.
+
+- `POST /running/operations` takes `{"operations": [...]}`, at most 100, each one of:
+  - `{"id": "<uuid>", "type": "add_athlete", "athlete_id": "<uuid>", "name": "Alex", "member_id": "<Member id>"}`: `member_id` is optional, for an athlete with an account. An athlete id already used isn't added again.
+  - `{"id": "<uuid>", "type": "rename_athlete", "athlete_id": "<uuid>", "name": "Alexis"}`
+  - `{"id": "<uuid>", "type": "add_event", "event_id": "<uuid>", "name": "High jump", "kind": "distance", "spec": "84cm", "place": "indoor"}`: `kind` is `time` (seconds, lower wins) or `distance` (metres, higher wins). `place` is `outdoor`, `indoor` or `road`. `spec` is optional free text. Events are only added, and an event id already used isn't added again.
+  - `{"id": "<uuid>", "type": "add_result", "result_id": "<uuid>", "athlete_id": "<uuid>", "event_id": "<uuid>", "mark": 12.34, "date": "2026-06-14", "meeting": "Club night", "age_group": "U16"}`: the mark is a number above zero, the date a real date as YYYY-MM-DD, and `meeting` and `age_group` are optional. A result for an athlete or event that was never added, here or earlier in the batch, is a 422, and then nothing in the batch is applied.
+  - `{"id": "<uuid>", "type": "change_result", "result_id": "<uuid>", "mark": 12.1, "date": "...", "meeting": "...", "age_group": "..."}`: replaces what it names, at least one of them. The athlete and event stay.
+  - `{"id": "<uuid>", "type": "remove_result", "result_id": "<uuid>"}`: a removed result never comes back.
+
+  Each answers as Shopping operations do, with its `seq` and whether it `changed` anything, and sending it again gets the same answer. Any invalid field is a 422, and nothing in the batch is applied.
+- `GET /running?after=N` answers `{"athletes": [...], "events": [...], "results": [...], "seq": 14}`: everything changed after N, each with the fields above, its `seq`, and for results `removed`. With `after=0` it's everything except removed results.
+- After a batch that changed something, live updates send `{"list": "running", "seq": 12}`.
+
+`scripts/running.py` signs in as `whoami.py` does and lists what's kept, or `add` an athlete, an event and a result from the names and mark given as arguments, then `remove` that result. See its docstring.
+
 ## To-dos
 
 The family's To-dos (#118, slice 6), one shared list kept like the Shopping list in the same container, in their own partition (`listId` `todos`). The Hub and Members can both use them. A To-do with a due date can repeat (#119). The family app (AB#120) and the Hub (AB#121) use them.
@@ -175,7 +193,7 @@ Web PubSub's keys are off, so the API makes each token through Web PubSub's own 
 
 ## What's here
 
-- `familyhub_api/`: the FastAPI app, with no Azure Functions in sight, so it runs and is tested as a plain FastAPI service. `main.py` has the routes, `auth.py` checks tokens, `sessions.py` signs Members in and keeps their sessions, `accounts.py` reads the Household's accounts from Cosmos DB, `lists.py` has the lists' operations and rules, `meals.py`, `todos.py` and `photos.py` the Meals', the To-dos' and the photos', `cosmos_lists.py` keeps them in Cosmos DB, `photo_blobs.py` signs the photos' SAS URLs and checks their blobs, and `live.py` sends live updates through Web PubSub. `alexa.py` checks and answers the Alexa skill's requests.
+- `familyhub_api/`: the FastAPI app, with no Azure Functions in sight, so it runs and is tested as a plain FastAPI service. `main.py` has the routes, `auth.py` checks tokens, `sessions.py` signs Members in and keeps their sessions, `accounts.py` reads the Household's accounts from Cosmos DB, `lists.py` has the lists' operations and rules, `meals.py`, `running.py`, `todos.py` and `photos.py` the Meals', Running's, the To-dos' and the photos', `cosmos_lists.py` keeps them in Cosmos DB, `photo_blobs.py` signs the photos' SAS URLs and checks their blobs, and `live.py` sends live updates through Web PubSub. `alexa.py` checks and answers the Alexa skill's requests.
 - `function_app.py`: the Azure Functions entry point. `AsgiFunctionApp` hands every HTTP request to the FastAPI app, and a timer purges the photos deleted more than 30 days ago, every day.
 - `host.json`: the Functions host's settings. Routes have no `/api` prefix, so it's `/health`, not `/api/health`.
 - `tests/`: pytest tests, run with FastAPI's test client. Sign-in's tests sign their own tokens with a key made for the test. The tests use stand-ins for Cosmos DB, the lists' one refusing clashing writes as a transactional batch would.

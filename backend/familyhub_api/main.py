@@ -59,6 +59,7 @@ from familyhub_api.photos import (
     Upload,
     UploadRequest,
 )
+from familyhub_api.running import RUNNING, Athlete, Event, Result, Running, RunningOperations, Unknown
 from familyhub_api.sessions import Sessions, SignInRefused, sessions_from_environment
 from familyhub_api.todos import TODOS, Todo, TodoOperations, Todos
 
@@ -118,6 +119,16 @@ class ChangedMeals(BaseModel):
 
     meals: list[Meal]
     plan: list[PlanDay]
+    # Ask for everything after this next time.
+    seq: int
+
+
+class ChangedRunning(BaseModel):
+    """The athletes, events and results changed after the number asked for (#215)."""
+
+    athletes: list[Athlete]
+    events: list[Event]
+    results: list[Result]
     # Ask for everything after this next time.
     seq: int
 
@@ -209,6 +220,7 @@ def create_app(
     signed_in = SignIn(checker, accounts, sessions)
     lists = Lists(store, clock) if store is not None else None
     meals = Meals(store, clock) if store is not None else None
+    running = Running(store, clock) if store is not None else None
     todos = Todos(store, clock) if store is not None else None
     hub_versions = HubVersions(store, clock) if store is not None else None
     ideas = Ideas(board) if board is not None else None
@@ -228,6 +240,11 @@ def create_app(
         if meals is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The lists aren't set up yet.")
         return meals
+
+    def shared_running() -> Running:
+        if running is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The lists aren't set up yet.")
+        return running
 
     def shared_todos() -> Todos:
         if todos is None:
@@ -516,6 +533,40 @@ def create_app(
         with _unavailable_if_cosmos_fails():
             caught_up = meals.changed_since(after)
         return ChangedMeals(meals=caught_up.meals, plan=caught_up.plan, seq=caught_up.seq)
+
+    @app.post("/running/operations")
+    def change_running(
+        body: RunningOperations,
+        caller: Annotated[Caller, Depends(signed_in)],
+        running: Annotated[Running, Depends(shared_running)],
+    ) -> AppliedOperations:
+        """Applies a batch of operations to the athletes, events and results, in order. Sending one again
+        does no harm. A result naming an athlete or event that was never added is refused, and then nothing
+        in the batch is applied."""
+        by = caller.member_id if caller.kind == "member" and caller.member_id else "hub"
+        changes: list[int] = []
+        try:
+            with _unavailable_if_cosmos_fails():
+                return AppliedOperations(results=running.apply(body.operations, by, changes))
+        except Unknown as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+        finally:
+            if changes:
+                _tell(live, RUNNING, max(changes))
+
+    @app.get("/running")
+    def running_changed(
+        caller: Annotated[Caller, Depends(signed_in)],
+        running: Annotated[Running, Depends(shared_running)],
+        after: Annotated[int, Query(ge=0)] = 0,
+    ) -> ChangedRunning:
+        """The athletes, events and results changed after sequence number after, removed results as
+        markers. From 0, everything except removed results."""
+        with _unavailable_if_cosmos_fails():
+            caught_up = running.changed_since(after)
+        return ChangedRunning(
+            athletes=caught_up.athletes, events=caught_up.events, results=caught_up.results, seq=caught_up.seq
+        )
 
     @app.post("/photos/uploads")
     def upload_photo(
