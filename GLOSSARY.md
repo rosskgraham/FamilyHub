@@ -89,7 +89,7 @@ The temperature the Heating is set to heat to. Changed at the Nest's dial, in it
 _Avoid_: Setpoint (the API's word), boost
 
 **Timer**:
-A kitchen countdown started at the Hub from the Timer button in the header: a preset or 1 to 180 minutes, with an optional name, up to 4 at once. Kept by the Hub's server in its database, so a reload doesn't lose it; the page works out what's left from its end time. The soonest shows in the header, and a finished one rings until it's stopped (see Ringing). The Kitchen Echo's own timers aren't shown.
+A kitchen countdown started at the Hub from the Timer button in the header: a preset or 1 minute to 12 hours (set in hours and minutes), with an optional name, up to 4 at once. Kept by the Hub's server in its database, so a reload doesn't lose it; the page works out what's left from its end time. The soonest shows in the header, and a finished one rings until it's stopped (see Ringing). The Kitchen Echo's own timers aren't shown.
 _Avoid_: Alarm (a time of day, see Alarm), stopwatch
 
 **Alarm**:
@@ -311,4 +311,4 @@ Electricity the house drew from the grid, less Car charging.
 _Avoid_: Home usage, consumption, base load
 
 **Ringing**:
-A finished Timer, or an Alarm whose time has come, taking over the whole screen, above every view, panel, the keyboard and Sleep (in Sleep's dim colours), with Stop and +1 min (+5 min for an Alarm). The ring sound repeats every few seconds for 2 minutes, then it stays on screen silently until Stop, clearing itself after 30 minutes. While a Timer runs or rings, Lights out keeps the screen lit; for an Alarm it lights from a minute before.
+A finished Timer, or an Alarm whose time has come, taking over the whole screen, above every view, panel, the keyboard and Sleep (in Sleep's dim colours), with Stop and +1 min (+5 min for an Alarm). The ring sound repeats every few seconds for 2 minutes, then it stays on screen silently until Stop, clearing itself after 30 minutes. In Lights out the screen lights from a minute before a Timer or an Alarm rings, and stays lit while it rings.

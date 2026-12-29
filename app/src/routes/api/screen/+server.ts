@@ -12,8 +12,8 @@ import type { RequestHandler } from './$types';
 // The Pi's screen service asks this every half a minute, and darkens the screen in Lights out hours once it's been
 // left alone for two minutes. The touches are the service's to count, as it sees them while the screen is dark, and the
 // page asks for them while it's asleep.
-// While a timer runs or rings the screen stays lit, as sound stops when the HDMI is dark (AB#152); an alarm lights it a
-// minute before it rings (AB#153).
+// A timer or an alarm lights the screen a minute before it rings, and a timer keeps it lit while it rings, as sound stops
+// when the HDMI is dark (AB#152, AB#153, AB#211).
 export const GET: RequestHandler = async () => {
 	const at = now();
 	const lightsOut =
