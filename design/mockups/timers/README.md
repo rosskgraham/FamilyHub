@@ -16,3 +16,10 @@ timers and alarms are sample data. A draft for refinement: nothing here is decid
 | `timers-g.png` | G · The header while a timer rings (Evening theme) |
 
 Render the PNGs again after changing `timers.html`: open it in Chromium and screenshot each `.frame`.
+
+`timers-hours.html` is the draft for AB#211, timers set in hours and minutes. Render it the same way.
+
+| File | Screen |
+| --- | --- |
+| `timers-h.png` | H · The Timers panel with an hours and a minutes stepper, Start under the name, and timers of 10 min, 1 h 30 min and 5 h running |
+| `timers-i.png` | I · The header while a 5 hour timer is the soonest |
