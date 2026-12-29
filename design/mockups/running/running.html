@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Running mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The PB board in the family app (AB#215, Feature AB#212). Drawn like design/mockups/family-app/phone.html: 390×844, the
+  Hub's Day theme (light) and Evening theme (dark), Figtree. Running is a fourth tab. Made-up athletes and marks only.
+  Open this file in a browser.
+-->
+<style>
+	.light {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --on-ink: #FFFFFF; --dim: #4A5565; --line: #C3CBD7;
+		--soft: #EDF0F5; --box: #5B6676; --warn-bg: #FFDDB8; --warn-fg: #6B2E00; --danger: #B42318; --bar: #161B22;
+		--ok: #1F7A3A; --ok-bg: #DDF3E3;
+	}
+	.dark {
+		--bg: #0E1116; --card: #171C24; --ink: #F2F4F8; --on-ink: #0E1116; --dim: #A6B0BF; --line: #3A4553;
+		--soft: #212A36; --box: #8A94A3; --warn-bg: #4A2A0E; --warn-fg: #FFD8B0; --danger: #FF9C94; --bar: #0E1116;
+		--ok: #7FD69A; --ok-bg: #173523;
+	}
+	body { margin: 0; background: #6B7586; font-family: 'Figtree', system-ui, sans-serif; }
+	header.page { color: #fff; padding: 32px 40px 8px; max-width: 1400px; }
+	header.page h1 { font-size: 30px; margin: 0 0 8px; }
+	header.page p { font-size: 17px; margin: 0 0 8px; line-height: 1.45; }
+	section.screen { padding: 24px 40px 40px; }
+	section.screen h2 { color: #fff; font-size: 22px; margin: 0 0 4px; }
+	section.screen p.note { color: #E8ECF2; font-size: 16px; margin: 0 0 16px; max-width: 900px; line-height: 1.45; }
+	.pair { display: flex; gap: 40px; flex-wrap: wrap; }
+
+	.frame {
+		width: 390px; height: 844px; position: relative; overflow: hidden; border-radius: 28px;
+		background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+		box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+	}
+	.status, .nav { background: var(--bar); color: #F2F4F8; flex: none; }
+	.status { height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+		font-size: 14px; font-weight: 600; }
+	.nav { height: 48px; display: flex; align-items: center; justify-content: space-around; font-size: 20px; opacity: 0.9; }
+	.body { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+
+	.top { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 20px 6px; }
+	.top h1 { margin: 0; font-size: 30px; }
+	.top .count { font-size: 16px; color: var(--dim); font-weight: 600; margin-top: 2px; }
+	.me { width: 40px; height: 40px; border-radius: 50%; background: #2456C9; color: #fff; display: grid; place-items: center;
+		font-weight: 700; font-size: 18px; }
+	.who { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; height: 36px; padding: 0 14px; border-radius: 18px;
+		font-size: 16px; font-weight: 700; background: var(--ink); color: var(--on-ink); }
+	.small { font-size: 14px; color: var(--dim); }
+
+	/* The board */
+	.pbs { flex: 1; min-height: 0; overflow: hidden; padding: 4px 12px 0; display: flex; flex-direction: column; gap: 8px; }
+	.pb { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--card);
+		border: 1px solid var(--line); }
+	.pb.fresh { border: 2px solid var(--ok); background: var(--ok-bg); }
+	.pb .ev { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.pb .ev b { font-size: 18px; }
+	.pb .ev span { font-size: 14px; color: var(--dim); }
+	.pb .mark { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+	.pb .mark b { font-size: 22px; font-variant-numeric: tabular-nums; }
+	.pb .mark span { font-size: 13px; color: var(--dim); font-weight: 600; }
+	.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; font-weight: 700;
+		background: var(--soft); color: var(--dim); }
+	.tag.new, .pb .mark .tag.new { background: var(--ok); color: var(--card); }
+	.chev { color: var(--box); font-size: 22px; }
+
+	.add { flex: none; display: flex; gap: 10px; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+	.btn { height: 54px; border-radius: 16px; border: 2px solid var(--ink); background: none; color: var(--ink);
+		font: 700 18px Figtree, sans-serif; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; }
+	.btn.primary { background: var(--ink); color: var(--on-ink); }
+	.btn.wide { width: 100%; }
+	.btn.danger { border-color: var(--danger); color: var(--danger); }
+
+	.tabs { flex: none; height: 64px; display: flex; border-top: 1px solid var(--line); background: var(--card); }
+	.tabs span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--dim); }
+	.tabs span.on { color: var(--ink); font-weight: 700; }
+	.tabs i { width: 56px; height: 28px; border-radius: 14px; display: grid; place-items: center; }
+	.tabs span.on i { background: var(--soft); }
+	.tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+	.empty { flex: 1; display: grid; place-items: center; text-align: center; color: var(--dim); font-size: 18px; padding: 32px; line-height: 1.45; }
+	.empty b { display: block; color: var(--ink); font-size: 22px; margin-bottom: 6px; }
+
+	/* Sheets and pickers */
+	.shade { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); }
+	.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 26px 26px 0 0;
+		padding: 12px 20px 20px; display: flex; flex-direction: column; gap: 10px; }
+	.grip { width: 44px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; }
+	.sheet .head { display: flex; justify-content: space-between; align-items: center; }
+	.sheet h3 { margin: 0; font-size: 21px; }
+	.quiet { font-size: 16px; font-weight: 600; color: var(--dim); }
+	.row { min-height: 52px; padding: 6px 14px; border-radius: 14px; background: var(--soft); display: flex; align-items: center; gap: 12px;
+		font-size: 16px; box-sizing: border-box; }
+	.row .name { flex: 1; color: var(--dim); }
+	.row .value { font-weight: 700; text-align: right; }
+	.row.typing { background: var(--card); border: 2px solid var(--ink); }
+	.caret { display: inline-block; width: 2px; height: 20px; background: var(--ink); margin-left: 1px; vertical-align: middle; }
+	.seg { display: flex; border-radius: 19px; background: var(--soft); padding: 3px; }
+	.seg span { flex: 1; height: 38px; border-radius: 16px; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: var(--dim); }
+	.seg span.on { background: var(--ink); color: var(--on-ink); }
+	.hint { font-size: 14px; color: var(--dim); margin: -2px 4px 0; line-height: 1.4; }
+	.hint.ok { color: var(--ok); font-weight: 700; }
+	.choice { min-height: 50px; padding: 6px 12px; border-radius: 14px; display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 600; box-sizing: border-box; }
+	.choice.on { background: var(--soft); font-weight: 700; }
+	.choice small { display: block; font-size: 13px; color: var(--dim); font-weight: 600; }
+	.choice.add-one { color: var(--dim); border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px; }
+	.dot { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--box); flex: none; }
+	.choice.on .dot { border: 7px solid var(--ink); }
+	.picker { position: absolute; top: 124px; left: 16px; width: 260px; padding: 8px; border-radius: 18px; background: var(--card);
+		border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; box-sizing: border-box; }
+	.picker .opt { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-radius: 12px;
+		font-size: 18px; font-weight: 600; }
+	.picker .opt small { font-size: 13px; color: var(--dim); font-weight: 600; }
+	.picker .opt.on { background: var(--soft); }
+
+	/* One event's results */
+	.ev-head { display: flex; align-items: center; gap: 8px; padding: 18px 16px 8px 8px; }
+	.ev-head .back { width: 48px; height: 48px; display: grid; place-items: center; font-size: 30px; }
+	.ev-head h1 { margin: 0; font-size: 28px; line-height: 1.1; }
+	.ev-head p { margin: 0; font-size: 15px; font-weight: 600; color: var(--dim); }
+	.results { flex: 1; min-height: 0; overflow: hidden; padding: 0 8px; }
+	.res { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 0 12px; border-radius: 14px; }
+	.res.best { background: var(--ok-bg); }
+	.res .when { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+	.res .when b { font-size: 17px; }
+	.res .when span { font-size: 14px; color: var(--dim); }
+	.res .m { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+	.res.swipe { position: relative; padding: 0; overflow: hidden; background: var(--danger); }
+	.res.swipe .band { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 22px; color: var(--card); font-weight: 700; font-size: 17px; }
+	.res.swipe .slide { position: relative; display: flex; align-items: center; gap: 12px; height: 62px; width: 100%; padding: 0 12px;
+		box-sizing: border-box; background: var(--bg); transform: translateX(130px); box-shadow: -6px 0 12px rgb(0 0 0 / 0.12); }
+	.toast { position: absolute; left: 16px; right: 16px; bottom: 92px; background: var(--ink); color: var(--on-ink);
+		border-radius: 14px; padding: 14px 16px; font-size: 16px; display: flex; justify-content: space-between; }
+	.toast b { text-decoration: underline; }
+	.sec { margin: 10px 12px 2px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+</style>
+</head>
+<body>
+<header class="page">
+	<h1>Running: the PB board</h1>
+	<p>AB#215, in the family app on a phone. Each screen in the light theme, then the dark one. Made-up athletes (Alex and
+	Sam) and marks only. Approved as drawn on 29 Dec 2026; README.md says what was decided.</p>
+</header>
+
+<div id="screens"></div>
+
+<script>
+	const status = (offline) => `<div class="status"><span>15:58</span><span>${offline ? '✈ ' : '▂▄▆ '}44%</span></div>`;
+	const nav = '<div class="nav"><span>|||</span><span>◯</span><span>‹</span></div>';
+	const icon = {
+		shopping: '<svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h11.2L21 7H6.2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>',
+		todos: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>',
+		photos: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>',
+		running: '<svg viewBox="0 0 24 24"><path d="M6 20h12"/><path d="M8 20V9h8v11"/><path d="M12 4v5"/><path d="M9 4h6"/></svg>'
+	};
+	const tabs = '<div class="tabs">' +
+		[['shopping', 'Shopping'], ['todos', 'To-dos'], ['photos', 'Photos'], ['running', 'Running']]
+			.map(([k, l]) => `<span class="${k === 'running' ? 'on' : ''}"><i>${icon[k]}</i>${l}</span>`).join('') +
+		'</div>';
+	const heading = (athlete, count) =>
+		`<div class="top"><div><h1>PBs</h1><div class="count">${count}</div><span class="who">${athlete} ▾</span></div><div class="me" title="Signed in">R</div></div>`;
+
+	// [event, spec, mark, when, meeting, flags]
+	const alex = [
+		['1500m', 'Outdoor · U16', '4:41.27', '14 Sep 2026', 'County Open', 'new'],
+		['800m', 'Outdoor · U16', '2:14.90', '23 Aug 2026', 'Club Open'],
+		['80m hurdles', '84cm · U16', '12.64', '9 Aug 2026', 'League match 4'],
+		['High jump', 'Outdoor · U16', '1.58m', '19 Jul 2026', 'League match 3'],
+		['parkrun 5k', 'Road', '18:52', '5 Dec 2026', 'Riverside parkrun'],
+		['75m hurdles', '76cm · U15', '12.10', '28 Jun 2025', 'Schools final', 'old'],
+	];
+	const pbRow = ([ev, spec, mark, when, meeting, flag]) =>
+		`<div class="pb ${flag === 'new' ? 'fresh' : ''}"><div class="ev"><b>${ev}</b><span>${spec}</span></div>` +
+		`<div class="mark">${flag === 'new' ? '<span class="tag new">New PB</span>' : ''}<b>${mark}</b><span>${when} · ${meeting}</span></div><span class="chev">›</span></div>`;
+	const board = (rows) => '<div class="pbs">' + rows.map(pbRow).join('') + '</div>';
+	const addBar = '<div class="add"><button class="btn primary wide">＋ Add a result</button></div>';
+	const boardScreen = () => heading('Alex', '6 events · last result 5 Dec') + board(alex) + addBar + tabs;
+
+	const sheetRows = (rows) => rows.map(([n, v, cls = '']) => `<div class="row ${cls}"><span class="name">${n}</span><span class="value">${v}</span></div>`).join('');
+
+	const screens = [
+		{
+			id: 'A',
+			title: 'A · The PB board',
+			note: 'Running is a fourth tab. One athlete at a time: the pill under the heading says whose PBs these are and switches athlete. It starts on the signed-in Member if they\'re an athlete, otherwise the last one picked on this phone. One card per event as run: an event with a spec (hurdle height, implement weight) or indoor and outdoor is its own row, so a PB from lower hurdles never mixes with later ones. Each shows the PB, when and where. A PB set in the last 14 days is green with New PB. Events most recently competed in come first, so an old age group\'s events sink to the bottom. Add a result sits where a thumb reaches.',
+			body: boardScreen
+		},
+		{
+			id: 'B',
+			title: 'B · Switching athlete',
+			note: 'Tapping the pill lists the athletes, with how many events each has. Anyone in the Household can look at any athlete and add, change or remove their results. Athletes are Running\'s own: a name, and the Member\'s account if they have one, so the board opens on them. Add an athlete asks for a name.',
+			body: () => boardScreen() +
+				'<div class="picker"><div class="opt on">Alex <small>6 events</small></div><div class="opt">Sam <small>No results yet</small></div><div class="opt" style="color:var(--dim);border-top:1px solid var(--line);border-radius:0;margin-top:4px">＋ Add an athlete</div></div>'
+		},
+		{
+			id: 'C',
+			title: 'C · An athlete with no results yet',
+			note: 'Sam has none yet. Add a result works the same; the first one makes the board.',
+			body: () => heading('Sam', 'No results yet') +
+				'<div class="empty"><div><b>No results yet</b>Add Sam\'s first result after a race or a meet, and their PBs build up here.</div></div>' + addBar + tabs
+		},
+		{
+			id: 'D',
+			title: 'D · Adding a result',
+			note: 'A sheet over the board, for the athlete showing. Event first, then the mark, typed as it\'s shown on the results (4:39.80, 12.51, 1.61). The date starts as today and the age group as the athlete\'s last one. Meeting is optional free text. Under the mark it says straight away whether it\'s a PB and by how much. Save adds it and closes; the board updates at once and the new PB goes green.',
+			body: () => boardScreen() +
+				'<div class="shade"></div><div class="sheet"><div class="grip"></div><div class="head"><h3>Add a result for Alex</h3><span class="quiet">Cancel</span></div>' +
+				sheetRows([['Event', '1500m · Outdoor ›'], ['Mark', '4:39.80<span class="caret"></span>', 'typing']]) +
+				'<p class="hint ok">A PB, by 1.47s</p>' +
+				sheetRows([['Date', 'Tue 29 Dec 2026 ›'], ['Meeting', 'Winter Open'], ['Age group', 'U16 ›']]) +
+				'<button class="btn primary wide">Save</button></div>'
+		},
+		{
+			id: 'E',
+			title: 'E · Picking an event, or adding one',
+			note: 'Events this athlete has results in come first, then events others in the Household use. There\'s no built-in list of every event: Add an event makes a new one when it\'s first needed.',
+			body: () => boardScreen() +
+				'<div class="shade"></div><div class="sheet"><div class="grip"></div><div class="head"><h3>Event</h3><span class="quiet">Back</span></div>' +
+				'<div class="sec">Alex</div>' +
+				[['1500m', 'Outdoor', true], ['800m', 'Outdoor'], ['80m hurdles', '84cm'], ['High jump', 'Outdoor'], ['parkrun 5k', 'Road']]
+					.map(([n, s, on]) => `<div class="choice ${on ? 'on' : ''}"><span class="dot"></span><span>${n}<small>${s}</small></span></div>`).join('') +
+				'<div class="sec">Others in the Household</div>' +
+				'<div class="choice"><span class="dot"></span><span>Long jump<small>Outdoor</small></span></div>' +
+				'<div class="choice add-one">＋ Add an event</div></div>'
+		},
+		{
+			id: 'F',
+			title: 'F · Adding an event',
+			note: 'A name, whether a lower or a higher mark is better (a time, or a distance or height), and where it was: Outdoor, Indoor or Road. Spec is optional, for hurdle heights and implement weights, and makes it a separate event: 80m hurdles at 84cm is not 80m hurdles at 76cm. Once added, it\'s there for everyone in the Household.',
+			body: () => boardScreen() +
+				'<div class="shade"></div><div class="sheet"><div class="grip"></div><div class="head"><h3>Add an event</h3><span class="quiet">Back</span></div>' +
+				sheetRows([['Name', 'Shot put', ''], ['Spec', '4kg<span class="caret"></span>', 'typing']]) +
+				'<p class="hint">Optional: a hurdle height or an implement weight.</p>' +
+				'<div class="seg"><span>Time · lower wins</span><span class="on">Distance · higher wins</span></div>' +
+				'<div class="seg"><span class="on">Outdoor</span><span>Indoor</span><span>Road</span></div>' +
+				'<button class="btn primary wide">Add the event</button></div>'
+		},
+		{
+			id: 'G',
+			title: 'G · One event\'s results',
+			note: 'Tapping a card opens that event\'s results, newest first, with the PB in green and how much each PB beat the one before (charts come in a later story). Tapping a result changes it in the same sheet as D.',
+			body: () =>
+				'<div class="ev-head"><span class="back">‹</span><div><h1>1500m</h1><p>Alex · Outdoor · 4 results</p></div></div>' +
+				'<div class="results">' +
+				[['4:41.27', '14 Sep 2026', 'County Open · U16', 'PB by 3.10s', true], ['4:47.02', '30 Aug 2026', 'League match 5 · U16'], ['4:44.37', '12 Jul 2026', 'Club Open · U16', 'PB by 6.81s'], ['4:51.18', '17 May 2026', 'League match 1 · U16', 'First']]
+					.map(([m, d, w, pb, best]) => `<div class="res ${best ? 'best' : ''}"><div class="when"><b>${d}</b><span>${w}</span></div>${pb ? `<span class="tag ${best ? 'new' : ''}">${pb}</span>` : ''}<span class="m">${m}</span></div>`).join('') +
+				'</div>' + addBar + tabs
+		},
+		{
+			id: 'H',
+			title: 'H · Removing a result, with Undo',
+			note: 'Swipe a result either way to remove it, with Undo for a few seconds, as on the Shopping list. If it was the PB, the board falls back to the next best.',
+			body: () =>
+				'<div class="ev-head"><span class="back">‹</span><div><h1>1500m</h1><p>Alex · Outdoor · 4 results</p></div></div>' +
+				'<div class="results">' +
+				'<div class="res best"><div class="when"><b>14 Sep 2026</b><span>County Open · U16</span></div><span class="tag new">PB by 3.10s</span><span class="m">4:41.27</span></div>' +
+				'<div class="res swipe"><span class="band">Remove</span><div class="slide"><div class="when"><b>30 Aug 2026</b><span>League match 5 · U16</span></div><span class="m">4:47.02</span></div></div>' +
+				'<div class="res"><div class="when"><b>12 Jul 2026</b><span>Club Open · U16</span></div><span class="tag">PB by 6.81s</span><span class="m">4:44.37</span></div>' +
+				'<div class="res"><div class="when"><b>17 May 2026</b><span>League match 1 · U16</span></div><span class="tag">First</span><span class="m">4:51.18</span></div>' +
+				'</div><div class="toast"><span>Removed 4:47.02</span><b>Undo</b></div>' + addBar + tabs
+		}
+	];
+
+	document.getElementById('screens').innerHTML = screens
+		.map(
+			(s) => `<section class="screen" id="${s.id}"><h2>${s.title}</h2><p class="note">${s.note}</p><div class="pair">` +
+				['light', 'dark'].map((theme) => `<div class="frame ${theme}" data-shot="${s.id}-${theme}">${status()}<div class="body">${s.body()}</div>${nav}</div>`).join('') +
+				'</div></section>'
+		)
+		.join('');
+</script>
+</body>
+</html>
