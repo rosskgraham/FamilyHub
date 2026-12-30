@@ -8,6 +8,7 @@ import {
 	ZAPPI_GLO_SN
 } from '$app/env/private';
 import { runningBill, type Bill, type BillingPeriod } from '#lib/bill.ts';
+import { unknownCar, type CarPage } from '#lib/car.ts';
 import {
 	carKeyAt,
 	type CarKey,
@@ -26,10 +27,11 @@ import { now } from '../now.ts';
 import { dataPath } from '../paths.ts';
 import { readJson, writeJson } from '../store.ts';
 import { createSync, type Kept, type Snapshot, type Sync } from '../sync.ts';
+import { createCarPicture, type CarPicture } from './car-picture.ts';
 import { Myenergi, toHalfHours, utcDays } from './myenergi.ts';
 import { merge, Octopus, UnsupportedTariff, type Tariff } from './octopus.ts';
-import { sampleBill, sampleCharge, sampleRange, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
-import { Skoda } from './skoda.ts';
+import { sampleBill, sampleCar, sampleCharge, sampleRange, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
+import { Skoda, toRange, type SkodaAnswer } from './skoda.ts';
 import { openUsageStore, type UsageStore } from './usage-store.ts';
 
 export interface EnergyResult {
@@ -50,6 +52,8 @@ export interface EnergyResult {
 	range: CarRange | null;
 	/** Set when Škoda's key runs out soon, or has. */
 	carKey: CarKey | null;
+	/** The Car page, from the same reading as `range` (AB#219). */
+	car: CarPage;
 	/** Today's charge readings, kept while the car was plugged in, for the line over the usage chart. */
 	chargeToday: ChargeReading[];
 	/** This bill so far, or null before Octopus has given the billing period. */
@@ -69,7 +73,9 @@ export interface EnergySources {
 	/** The Zappi, through myenergi, or null for sample usage. */
 	zappi: Pick<Myenergi, 'live' | 'minutes'> | null;
 	/** The car, through Škoda, or null for no range. */
-	skoda: Pick<Skoda, 'range' | 'key'> | null;
+	skoda: Pick<Skoda, 'read' | 'key'> | null;
+	/** Škoda's picture of the car, kept on disk. */
+	picture: CarPicture;
 	/** Where the usage is added up, opened the first time it's needed. */
 	openStore: () => UsageStore;
 	/** Files in the data folder. */
@@ -81,7 +87,10 @@ export interface EnergySources {
 type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'chargeToday' | 'bill' | 'billStatus'> & {
 	needsRoss: string | null;
 };
-type Car = Pick<EnergyResult, 'range' | 'carKey'>;
+type Car = Pick<EnergyResult, 'range' | 'carKey'> & {
+	/** What the Car page shows that comes from Škoda, or null without its key. */
+	page: Pick<Extract<CarPage, { kind: 'car' }>, 'reading' | 'silentSince' | 'picture'> | null;
+};
 type Usage = Pick<EnergyResult, 'today' | 'yesterday' | 'live' | 'usageStatus'> & { needsRoss: string | null };
 
 let energy: (() => Promise<EnergyResult>) | undefined;
@@ -90,6 +99,22 @@ let energy: (() => Promise<EnergyResult>) | undefined;
 export function loadEnergy(): Promise<EnergyResult> {
 	energy ??= createEnergy(fromSettings());
 	return energy();
+}
+
+/** The Car page. `?car=charging`, `open` or `unknown` shows that state of the sample car, with sample data only. */
+export async function loadCarPage(preview: string | null): Promise<CarPage> {
+	if (CALENDAR_SOURCE === 'sample' && preview) return sampleCar(now(), preview);
+	return (await loadEnergy()).car;
+}
+
+const files = { read: readJson, write: writeJson };
+const clock = () => now().getTime();
+const carPicture = createCarPicture({ files, clock });
+const skodaIsSetUp = () => CALENDAR_SOURCE !== 'sample' && !!SKODA_API_KEY && !!SKODA_VIN;
+
+/** Škoda's picture of the car, or null when there isn't one kept. */
+export async function loadCarPicture(): ReturnType<CarPicture['current']> {
+	return skodaIsSetUp() ? carPicture.current() : null;
 }
 
 /**
@@ -101,10 +126,11 @@ function fromSettings(): EnergySources {
 	return {
 		octopus: !sample && OCTOPUS_ACCOUNT && OCTOPUS_API_KEY ? new Octopus(OCTOPUS_ACCOUNT, OCTOPUS_API_KEY) : null,
 		zappi: !sample && ZAPPI_GLO_SN && ZAPPI_GLO_API_KEY ? new Myenergi(ZAPPI_GLO_SN, ZAPPI_GLO_API_KEY) : null,
-		skoda: !sample && SKODA_API_KEY && SKODA_VIN ? new Skoda(SKODA_VIN, SKODA_API_KEY) : null,
+		skoda: skodaIsSetUp() ? new Skoda(SKODA_VIN!, SKODA_API_KEY!) : null,
+		picture: carPicture,
 		openStore: () => openUsageStore(dataPath(DATABASE)),
-		files: { read: readJson, write: writeJson },
-		clock: () => now().getTime()
+		files,
+		clock
 	};
 }
 
@@ -118,7 +144,11 @@ const noRates: Rates = {
 	billStatus: { kind: 'stale', updatedAt: null },
 	needsRoss: null
 };
-const noCar: Car = { range: null, carKey: null };
+const noCar: Car = {
+	range: null,
+	carKey: null,
+	page: { reading: unknownCar, silentSince: null, picture: null }
+};
 const noUsage: Usage = {
 	today: [],
 	yesterday: [],
@@ -163,6 +193,7 @@ export function createEnergy({
 	octopus,
 	zappi,
 	skoda,
+	picture,
 	openStore,
 	files,
 	clock
@@ -396,21 +427,44 @@ export function createEnergy({
 		};
 	}
 
-	let rangeSync: Sync<CarRange> | undefined;
+	let carSync: Sync<SkodaAnswer> | undefined;
 
 	async function loadCar(when: Date): Promise<Car> {
 		// The sample range goes only with a sample car: beside a real one it would look real.
-		if (!skoda) return { range: octopus || zappi ? null : sampleRange(when), carKey: null };
-		rangeSync ??= createSync({
+		if (!skoda) return { range: octopus || zappi ? null : sampleRange(when), carKey: null, page: null };
+		carSync ??= createSync({
 			name: 'Škoda',
-			fetch: () => skoda.range(),
+			fetch: () => skoda.read(),
 			everyMs: RANGE_MS,
 			clock,
 			logOnce: true
 		});
-		const { value, error } = await rangeSync.read();
-		// The range is extra: when it can't be read, it's left out, and the battery is Octopus's.
-		return { range: error === null ? value : null, carKey: carKeyAt(when, skoda.key.expiresAt, skoda.key.refused) };
+		const { value, error, needsRoss } = await carSync.read();
+		// Never waited for: the page shows its drawing until there's a picture.
+		void picture.fetch(value?.pictureUrl ?? null);
+		const kept = await picture.current();
+		return {
+			// The range is extra: when it can't be read, it's left out, and the battery is Octopus's.
+			range: error === null && value ? toRange(value.reading) : null,
+			carKey: carKeyAt(when, skoda.key.expiresAt, skoda.key.refused),
+			// The Car page keeps the last reading, and says when each part is from.
+			page: {
+				reading: value?.reading ?? unknownCar,
+				silentSince: needsRoss,
+				picture: kept && `/api/car/picture?at=${encodeURIComponent(kept.at)}`
+			}
+		};
+	}
+
+	/** The Car page, with what Octopus and the Zappi add to it. Their samples never go with a real car. */
+	function carPage(when: Date, { page }: Car, rates: Rates, usage: Usage): CarPage {
+		if (!page) return octopus || zappi ? { kind: 'not-set-up' } : sampleCar(when);
+		return {
+			kind: 'car',
+			...page,
+			atHome: zappi !== null && usage.live !== null && usage.live.car !== 'unplugged',
+			slots: octopus ? rates.slots : []
+		};
 	}
 
 	return async () => {
@@ -427,6 +481,7 @@ export function createEnergy({
 			charge: rates.charge,
 			range: car.range,
 			carKey: car.carKey,
+			car: carPage(when, car, rates, usage),
 			chargeToday: rates.chargeToday,
 			bill: rates.bill,
 			billStatus: rates.billStatus,

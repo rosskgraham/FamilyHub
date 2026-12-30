@@ -66,7 +66,13 @@ Built differently from board C, which showed the price now and the next cheap ti
 - **Limits:** 50 requests an hour (the documentation says 20 and may change), and the key expires after about six months.
 - **What it can't do:** lock or unlock, or heat the seats or steering wheel. It can start the air conditioning, which [AB#220](https://rossgraham.visualstudio.com/FamilyHub/_workitems/edit/220) is for.
 
-Decided (30 December 2026): the range shows beside the battery on the Today view's Energy card and in Using now, plugged in or not; that battery and range both come from Škoda's reading, with Octopus keeping the charge line and limit on the chart; the key on the Pi is acceptable though it can also control charging and climate; and the Hub warns on the Energy card from 14 days before the key expires. Built in AB#221. Mockup: [`car-range.html`](car-range.html). A Car page is still to be decided (AB#219).
+Decided (30 December 2026): the range shows beside the battery on the Today view's Energy card and in Using now, plugged in or not; that battery and range both come from Škoda's reading, with Octopus keeping the charge line and limit on the chart; the key on the Pi is acceptable though it can also control charging and climate; and the Hub warns on the Energy card from 14 days before the key expires. Built in AB#221. Mockup: [`car-range.html`](car-range.html).
+
+The Car page, decided the same day, is [`car-page.html`](car-page.html), in three stories:
+
+- **The page (AB#219), board A:** the car's picture, range, battery, charging, climate and mileage, and what's locked or open. It has its own tab, after Energy, and tapping the car on the Today view's Energy card opens it too. Eleven tabs fit beside the longest message at 116 px each, down from 128.
+- **The map and address, board B:** built after the page. Until then the Hub doesn't ask Škoda where the car is.
+- **Pre-heating (AB#220), board D:** on the Climate tile, always to 21°. Anyone at the wall can start it by holding the button for a second, and stop it with a tap. Not plugged in, it runs off the car's battery from 20% up; under that there's no button.
 
 ## Settings
 

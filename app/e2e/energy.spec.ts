@@ -58,7 +58,7 @@ test.describe('when the latest statement has no electricity charge', () => {
 test('the car’s battery and range show beside it, and in Using now, while plugged in', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByRole('img', { name: 'Car plugged in, battery 80%, range 194 miles' })).toBeVisible();
-	await expect(page.locator('a.card .car')).toHaveText('80% · 194 mi');
+	await expect(page.locator('.card .to-car')).toHaveText('80% · 194 mi');
 	await page.goto('/energy');
 	await expect(page.locator('section.using')).toContainText('Plugged in · 80% · 194 mi');
 });
@@ -72,7 +72,7 @@ test.describe('when the car isn’t plugged in, and Škoda’s key runs out soon
 
 		test(`the Energy card has the range and the warning, in the ${theme} theme`, async ({ page }) => {
 			await page.goto(`/?theme=${theme}`);
-			const card = page.locator('a.card[href="/energy"]');
+			const card = page.locator('.card').filter({ has: page.locator('a[href="/energy"]') });
 			await expect(card.getByRole('img', { name: 'Car not plugged in, battery 53%, range 128 miles' })).toBeVisible();
 			await expect(card).toContainText('Car key runs out 5 Nov · ask Ross');
 			await page.evaluate(() => document.fonts.ready);

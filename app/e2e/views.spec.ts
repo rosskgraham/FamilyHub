@@ -16,6 +16,11 @@ const views = [
 	{ name: 'meals', path: '/meals' },
 	{ name: 'todos', path: '/todos' },
 	{ name: 'energy', path: '/energy' },
+	{ name: 'car', path: '/car' },
+	// Its other cases (AB#219): charging in a Smart-charging slot, unlocked with things open, and nothing known.
+	{ name: 'car-charging', path: '/car?car=charging' },
+	{ name: 'car-open', path: '/car?car=open' },
+	{ name: 'car-unknown', path: '/car?car=unknown' },
 	{ name: 'ideas', path: '/ideas' },
 	// More ideas than fit, some too long for one line (AB#116).
 	{ name: 'ideas-many', path: '/ideas?ideas=many' },

@@ -1,5 +1,6 @@
 // Made-up rates, slots, usage and bill, as in the Energy mockups: the car charged overnight, and a slot this afternoon.
 import { runningBill, type Bill, type ReportedDay } from '#lib/bill.ts';
+import { unknownCar, type CarPage, type CarReading } from '#lib/car.ts';
 import {
 	halfHoursOf,
 	type CarRange,
@@ -93,6 +94,40 @@ export function sampleCharge(now: Date): { charge: Charge; chargeToday: ChargeRe
 /** The sample car's battery and range as Škoda would give them, read 5 minutes ago. */
 export function sampleRange(now: Date): CarRange {
 	return { percent: LIMIT, miles: 194, at: new Date(now.getTime() - 5 * 60_000).toISOString() };
+}
+
+const ago = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+
+/**
+ * The sample Car page, with the mockup's figures (AB#219): read 23 minutes ago and not plugged in. The previews are its
+ * other cases: `charging` in a Smart-charging slot, `open` with things left open, and `unknown` with nothing read.
+ */
+export function sampleCar(now: Date, preview: string | null = null): CarPage {
+	const at = ago(now, 23);
+	const reading: CarReading = {
+		name: 'Family car',
+		charging: { ...unknownCar.charging, at, percent: 53, miles: 128, limit: 80, state: 'unplugged' },
+		climate: { at, state: 'off', target: 18, windowHeating: false },
+		mileage: { at, miles: 7350 },
+		status: { at, locked: true, doors: 'shut', windows: 'shut', boot: 'shut', bonnet: 'shut', lights: 'off' }
+	};
+	const car: CarPage = { kind: 'car', reading, silentSince: null, atHome: false, slots: [], picture: null };
+	if (preview === 'charging') {
+		const fullAt = ukTime(addDays(dayKey(now), 1), '06:40').toISOString();
+		const charging = { at: ago(now, 5), percent: 62, miles: 150, limit: 80, kw: 7.2, milesAnHour: 18, fullAt };
+		return {
+			...car,
+			reading: { ...reading, charging: { ...charging, state: 'charging' } },
+			atHome: true,
+			slots: [{ from: ago(now, 30), to: ago(now, -60) }]
+		};
+	}
+	if (preview === 'open') {
+		const status = { ...reading.status, locked: false, doors: 'open', windows: 'open', boot: 'open' } as const;
+		return { ...car, reading: { ...reading, status: { ...status, bonnet: 'open', lights: 'on' } } };
+	}
+	if (preview === 'unknown') return { ...car, reading: unknownCar, silentSince: ago(now, 24 * 60) };
+	return car;
 }
 
 /**

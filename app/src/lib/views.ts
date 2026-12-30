@@ -7,6 +7,7 @@ export const VIEWS = [
 	{ href: '/todos', label: 'To-dos' },
 	{ href: '/chores', label: 'Chores' },
 	{ href: '/energy', label: 'Energy' },
+	{ href: '/car', label: 'Car' },
 	{ href: '/games', label: 'Games' },
 	{ href: '/ideas', label: 'Ideas' },
 	{ href: '/photos', label: 'Photos' }

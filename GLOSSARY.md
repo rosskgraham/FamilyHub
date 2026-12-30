@@ -298,6 +298,14 @@ _Avoid_: Dispatch (Octopus's word), boost, bonus slot
 How far the car can go on the battery it has, in whole miles, as Škoda works it out. It shows beside the battery, and both come from the same reading, so they always agree.
 _Avoid_: Mileage (how far the car has been driven), distance
 
+**Car page**:
+The Hub's page about the car, opened from the Car tab after Energy or by tapping the car on the Today view's Energy card: its Range, battery, charging, climate, Mileage, and what's locked or open, from Škoda's last reading. It only reads.
+_Avoid_: Car section, car dashboard
+
+**Mileage**:
+How far the car has been driven in all, in whole miles, from its odometer.
+_Avoid_: Range (how far it can still go), odometer
+
 **Half-hour**:
 One of the periods each day is measured and costed in, starting on the hour or half past: 48 a day, or 46 and 50 when the clocks change.
 _Avoid_: Slot, period, interval

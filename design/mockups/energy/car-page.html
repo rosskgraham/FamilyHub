@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Car page mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  A Car page on the Hub (AB#219), from Škoda's public API. 1920×1080, Day theme colours from app/src/lib/theme.ts,
+  drawn over the Today screenshot test image (app/e2e/__screenshots__/today.png) for its header, at the sample time,
+  08:15 on Wednesday 28 October. Everything about the car is made up: its name, figures, address and map. The car's
+  picture is a drawn stand-in for the one Škoda serves (renderUrl), which isn't ours to put in this public repo; a
+  copy beside this file named car-render.png is used instead when there is one. Open this file in a browser from
+  the repo.
+-->
+<style>
+	:root {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --line: #C3CBD7; --soft: #EDF0F5;
+		--segment: #E3E8F0; --selected: #FFFFFF; --car: #2456C9; --plugged: #B07D00; --cheap-fg: #0F2F78;
+		--off-peak-bg: #D6E4FF; --warn-bg: #FFDDB8; --warn-fg: #6B2E00; --ok: #0B7A64;
+		--today: url('../../../app/e2e/__screenshots__/today.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1500px; line-height: 1.4; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--today) no-repeat; background-size: 1920px 1080px;
+	}
+	.tabular { font-variant-numeric: tabular-nums; }
+	.dim { color: var(--dim); }
+	/* Everything below the header, and the footer, drawn afresh. */
+	.cover { position: absolute; left: 0; top: 168px; width: 1920px; height: 912px; background: var(--bg); }
+	.card { position: absolute; box-sizing: border-box; border-radius: 28px; background: var(--card); padding: 24px 28px; }
+	.eyebrow { font-size: 22px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+
+	/* The car: picture, name, range and battery. */
+	.hero { left: 32px; top: 184px; width: 1272px; height: 376px; }
+	.hero h2 { margin: 0; font-size: 40px; font-weight: 700; }
+	.hero .state { margin-top: 4px; font-size: 24px; font-weight: 600; color: var(--dim); }
+	.range { position: absolute; left: 28px; top: 132px; display: flex; align-items: baseline; gap: 14px; }
+	.range .big { font-size: 112px; font-weight: 600; line-height: 1; }
+	.range .unit { font-size: 36px; font-weight: 600; color: var(--dim); }
+	.battery { position: absolute; left: 28px; top: 270px; width: 420px; }
+	.battery .bar { height: 28px; border-radius: 14px; background: var(--soft); overflow: hidden; position: relative; }
+	.battery .fill { position: absolute; inset: 0 auto 0 0; background: var(--car); border-radius: 14px; }
+	.battery .limit { position: absolute; top: -6px; bottom: -6px; width: 4px; border-radius: 2px; background: var(--ink); }
+	.battery .label { display: flex; justify-content: space-between; margin-top: 10px; font-size: 24px; font-weight: 600; }
+	.picture { position: absolute; right: 24px; top: 40px; width: 780px; height: 300px; }
+	.picture img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 54%; }
+	.picture svg { width: 100%; height: 100%; }
+
+	/* Three tiles under the car. */
+	.tile { top: 584px; width: 408px; height: 344px; display: flex; flex-direction: column; gap: 8px; }
+	.tile .value { font-size: 44px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
+	.tile .line { font-size: 24px; font-weight: 600; color: var(--dim); }
+	.tile .foot { margin-top: auto; font-size: 22px; font-weight: 600; color: var(--dim); }
+	.tile.charging-now { background: var(--off-peak-bg); color: var(--cheap-fg); }
+	.tile.charging-now .eyebrow, .tile.charging-now .line, .tile.charging-now .foot { color: var(--cheap-fg); }
+
+	/* Where it is. */
+	.map { left: 1328px; top: 184px; width: 560px; height: 456px; padding: 0; overflow: hidden; }
+	.map svg { position: absolute; inset: 0; }
+	.map .where {
+		position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 24px; background: var(--card);
+		font-size: 24px; font-weight: 600;
+	}
+	.map .where b { font-weight: 700; }
+	.map .credit { position: absolute; right: 10px; top: 8px; font-size: 14px; color: var(--dim); background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; }
+
+	/* Locked, and anything open. */
+	.status { left: 1328px; top: 664px; width: 560px; height: 264px; }
+	.status .head { display: flex; align-items: center; gap: 14px; font-size: 44px; font-weight: 600; }
+	.status .head[data-lock='lock'] svg { color: var(--ok); }
+	.chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+	.chip { height: 48px; padding: 0 16px; display: flex; align-items: center; border-radius: 16px; background: var(--soft); font-size: 22px; font-weight: 600; }
+	.chip.open { background: var(--warn-bg); color: var(--warn-fg); font-weight: 700; }
+	.status .foot { position: absolute; left: 28px; bottom: 22px; font-size: 22px; font-weight: 600; color: var(--dim); }
+
+	/* The tab bar, with Car after Energy. */
+	footer { position: absolute; left: 32px; top: 952px; width: 1856px; height: 96px; display: flex; align-items: center; justify-content: space-between; }
+	nav { display: flex; padding: 6px; gap: 6px; border-radius: 26px; background: var(--segment); }
+	/* 116px rather than today's 128px, so eleven tabs leave room for the longest message beside them. */
+	nav a { width: 116px; height: 64px; border-radius: 20px; font-size: 24px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+	nav a.on { background: var(--selected); font-weight: 700; }
+	nav a.settings { width: 80px; }
+	/* The page before the map: what's locked and shut, listed in the map's place. */
+	.status.tall { top: 184px; height: 744px; }
+	.status.tall .rows { margin-top: 28px; display: flex; flex-direction: column; }
+	.status.tall .r { display: flex; justify-content: space-between; align-items: center; height: 92px; border-top: 2px solid var(--soft); font-size: 28px; font-weight: 600; }
+	.status.tall .r span:last-child { color: var(--dim); }
+	.status.tall .r.open span:last-child { background: var(--warn-bg); color: var(--warn-fg); font-weight: 700; padding: 8px 18px; border-radius: 16px; }
+	/* Pre-heating, on the Climate tile (AB#220). */
+	.btn { margin-top: auto; height: 88px; border-radius: 24px; border: none; background: var(--soft); color: var(--ink); font: 700 26px Figtree, sans-serif; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+	.btn .hold { position: absolute; inset: 0 40% 0 0; background: var(--line); }
+	.btn b { position: relative; }
+	.tile.heating { background: var(--warn-bg); color: var(--warn-fg); }
+	.tile.heating .eyebrow, .tile.heating .line { color: var(--warn-fg); }
+	.tile.heating .btn { background: #fff; }
+	.updated { height: 56px; padding: 0 22px; display: flex; align-items: center; font-size: 22px; font-weight: 600; color: var(--dim); }
+
+	/* Crops of one card, for the other cases. */
+	.row { display: flex; flex-wrap: wrap; gap: 32px; margin: 0 32px 48px; align-items: flex-start; }
+	.crop { position: relative; overflow: hidden; background: var(--bg); color: var(--ink); }
+	.crop .inner { position: absolute; width: 1920px; height: 1080px; }
+	.cap { color: #fff; font-size: 18px; margin: 8px 0 0; max-width: 460px; }
+</style>
+</head>
+<body>
+
+<template id="stand-in">
+	<!-- A plain side view, standing in for Škoda's picture of the car. -->
+	<svg viewBox="0 0 780 300" aria-label="The car">
+		<path d="M70 210 C70 190 90 172 130 166 L250 150 C300 112 360 92 440 90 L560 92 C620 96 660 120 700 150 C730 158 740 176 738 200 L736 222 L70 222 Z" fill="#5B6676"/>
+		<path d="M300 148 C330 118 380 104 440 104 L520 106 L520 148 Z M536 106 L570 108 C610 114 640 130 668 148 L536 148 Z" fill="#C9D3DF"/>
+		<circle cx="200" cy="222" r="46" fill="#161B22"/><circle cx="200" cy="222" r="24" fill="#AEB8C7"/>
+		<circle cx="610" cy="222" r="46" fill="#161B22"/><circle cx="610" cy="222" r="24" fill="#AEB8C7"/>
+		<text x="390" y="292" text-anchor="middle" font-size="18" font-family="Figtree" fill="#4A5565">Škoda's picture of the car goes here</text>
+	</svg>
+</template>
+
+<template id="map">
+	<!-- A drawn map of a made-up place, standing in for map tiles. -->
+	<svg width="560" height="456" viewBox="0 0 560 456" aria-hidden="true">
+		<rect width="560" height="456" fill="#EEF1EC"/>
+		<path d="M0 300 C120 280 200 330 320 310 C420 294 480 250 560 260 L560 300 C480 292 430 336 320 350 C200 366 120 320 0 342 Z" fill="#CFE1F5"/>
+		<rect x="360" y="40" width="150" height="120" rx="14" fill="#D6EBCF"/>
+		<g stroke="#FFFFFF" stroke-linecap="round" fill="none">
+			<path d="M0 120 L560 90" stroke-width="22"/>
+			<path d="M140 0 L190 456" stroke-width="18"/>
+			<path d="M190 210 L560 190" stroke-width="14"/>
+			<path d="M0 220 L190 210" stroke-width="14"/>
+			<path d="M300 0 L330 300" stroke-width="12"/>
+			<path d="M60 0 L80 300" stroke-width="10"/>
+		</g>
+		<g fill="#E2E6EC"><rect x="210" y="128" width="70" height="56" rx="6"/><rect x="350" y="200" width="90" height="60" rx="6"/><rect x="20" y="140" width="40" height="60" rx="6"/><rect x="210" y="20" width="70" height="60" rx="6"/></g>
+		<!-- The car's pin. -->
+		<g transform="translate(250 196)">
+			<path d="M0 0 C-30 -34 -30 -64 0 -64 C30 -64 30 -34 0 0 Z" fill="#2456C9" transform="translate(0 0)"/>
+			<circle cx="0" cy="-40" r="14" fill="#FFFFFF"/>
+			<circle cx="0" cy="0" r="6" fill="#2456C9" opacity=".35"/>
+		</g>
+	</svg>
+</template>
+
+<template id="lock"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
+<template id="unlock"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></template>
+
+<h1 class="title">A · The Car page (AB#219), without the map</h1>
+<p class="note">Everything comes from one Škoda reading, which the Hub asks for every 15 minutes. The range is in miles, from the battery's reading; the line on the battery bar is where charging stops. Tapping the car on the Today view's Energy card opens this page, as well as the new Car tab. "Updated" is when the car last sent anything.</p>
+<div class="frame" id="main">
+	<div class="cover"></div>
+
+	<div class="card hero">
+		<h2>Family car</h2>
+		<div class="state">Not plugged in · updated 07:52</div>
+		<div class="range"><span class="big tabular">128</span><span class="unit">miles</span></div>
+		<div class="battery">
+			<div class="bar"><div class="fill" style="width: 53%"></div><div class="limit" style="left: 80%"></div></div>
+			<div class="label tabular"><span>Battery 53%</span><span class="dim">charges to 80%</span></div>
+		</div>
+		<div class="picture" data-picture></div>
+	</div>
+
+	<div class="card tile" style="left: 32px">
+		<div class="eyebrow">Charging</div>
+		<div class="value">Not plugged in</div>
+		<div class="foot">Octopus plans the charging</div>
+	</div>
+	<div class="card tile" style="left: 464px">
+		<div class="eyebrow">Climate</div>
+		<div class="value">Off</div>
+		<div class="line">Set to 18°</div>
+		<div class="line">Window heating off</div>
+	</div>
+	<div class="card tile" style="left: 896px">
+		<div class="eyebrow">Mileage</div>
+		<div class="value tabular">7,350 miles</div>
+		<div class="line">on the clock</div>
+	</div>
+
+	<div class="card status tall">
+		<div class="head" data-lock="lock">Locked</div>
+		<div class="rows"><div class="r"><span>Doors</span><span>Shut</span></div><div class="r"><span>Windows</span><span>Shut</span></div><div class="r"><span>Boot</span><span>Shut</span></div><div class="r"><span>Bonnet</span><span>Shut</span></div><div class="r"><span>Lights</span><span>Off</span></div></div>
+		<div class="foot">Updated 07:52</div>
+	</div>
+
+	<footer>
+		<nav>
+			<a>Today</a><a>Week</a><a>Shopping</a><a>Meals</a><a>To-dos</a><a>Chores</a><a>Energy</a><a class="on">Car</a><a>Games</a><a>Ideas</a><a>Photos</a>
+			<a class="settings"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></a>
+		</nav>
+		<span class="updated">Updated 08:15</span>
+	</footer>
+</div>
+
+<h1 class="title">B · With the map and address, a story of its own</h1>
+<div class="frame" id="with-map">
+	<div class="cover"></div>
+
+	<div class="card hero">
+		<h2>Family car</h2>
+		<div class="state">Not plugged in · updated 07:52</div>
+		<div class="range"><span class="big tabular">128</span><span class="unit">miles</span></div>
+		<div class="battery">
+			<div class="bar"><div class="fill" style="width: 53%"></div><div class="limit" style="left: 80%"></div></div>
+			<div class="label tabular"><span>Battery 53%</span><span class="dim">charges to 80%</span></div>
+		</div>
+		<div class="picture" data-picture></div>
+	</div>
+
+	<div class="card tile" style="left: 32px">
+		<div class="eyebrow">Charging</div>
+		<div class="value">Not plugged in</div>
+		<div class="foot">Octopus plans the charging</div>
+	</div>
+	<div class="card tile" style="left: 464px">
+		<div class="eyebrow">Climate</div>
+		<div class="value">Off</div>
+		<div class="line">Set to 18°</div>
+		<div class="line">Window heating off</div>
+	</div>
+	<div class="card tile" style="left: 896px">
+		<div class="eyebrow">Mileage</div>
+		<div class="value tabular">7,350 miles</div>
+		<div class="line">on the clock</div>
+	</div>
+
+	<div class="card map" data-map>
+		<div class="credit">© OpenStreetMap</div>
+		<div class="where"><b>Parked</b> · Orchard Way, Sampleton</div>
+	</div>
+
+	<div class="card status">
+		<div class="head" data-lock="lock">Locked</div>
+		<div class="chips"><span class="chip">Doors shut</span><span class="chip">Windows shut</span><span class="chip">Boot shut</span><span class="chip">Bonnet shut</span><span class="chip">Lights off</span></div>
+	</div>
+
+	<footer>
+		<nav>
+			<a>Today</a><a>Week</a><a>Shopping</a><a>Meals</a><a>To-dos</a><a>Chores</a><a>Energy</a><a class="on">Car</a><a>Games</a><a>Ideas</a><a>Photos</a>
+			<a class="settings"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></a>
+		</nav>
+		<span class="updated">Updated 08:15</span>
+	</footer>
+</div>
+
+<h1 class="title">C · The other cases</h1>
+<div class="row">
+	<div>
+		<div class="crop" style="width: 1304px; height: 400px">
+			<div class="inner" style="left: -16px; top: -176px">
+				<div class="card hero">
+					<h2>Family car</h2>
+					<div class="state">Charging at Home · updated 08:10</div>
+					<div class="range"><span class="big tabular">150</span><span class="unit">miles</span></div>
+					<div class="battery">
+						<div class="bar"><div class="fill" style="width: 62%"></div><div class="limit" style="left: 80%"></div></div>
+						<div class="label tabular"><span>Battery 62%</span><span class="dim">charges to 80%</span></div>
+					</div>
+					<div class="picture" data-picture></div>
+				</div>
+			</div>
+		</div>
+		<p class="cap">Charging at home: the same card, saying so.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 440px; height: 376px">
+			<div class="inner" style="left: -16px; top: -568px">
+				<div class="card tile charging-now" style="left: 16px">
+					<div class="eyebrow">Charging</div>
+					<div class="value">7.2 kW</div>
+					<div class="line">Full to 80% by 06:40</div>
+					<div class="line">About 18 miles an hour</div>
+					<div class="foot">In a Smart-charging slot</div>
+				</div>
+			</div>
+		</div>
+		<p class="cap">The charging tile while it charges, in the cheap colours.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 592px; height: 296px">
+			<div class="inner" style="left: -1312px; top: -648px">
+				<div class="card status">
+					<div class="head" data-lock="unlock" style="color: var(--warn-fg)">Unlocked</div>
+					<div class="chips"><span class="chip">Doors shut</span><span class="chip open">Window open</span><span class="chip">Boot shut</span><span class="chip">Bonnet shut</span><span class="chip">Lights off</span></div>
+				</div>
+			</div>
+		</div>
+		<p class="cap">Left unlocked with a window open: it stands out. The Hub can't lock it; the API has no command for that.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 592px; height: 488px">
+			<div class="inner" style="left: -1312px; top: -168px">
+				<div class="card map" data-map>
+					<div class="credit">© OpenStreetMap</div>
+					<div class="where"><b>On the move</b> · last seen parked here</div>
+				</div>
+			</div>
+		</div>
+		<p class="cap">While it's being driven, Škoda gives no position, only that it's moving. The Hub keeps the last place it saw it parked, and says so.</p>
+	</div>
+</div>
+
+<h1 class="title">D · Pre-heating, on the Climate tile (AB#220)</h1>
+<div class="row" id="preheat">
+	<div>
+		<div class="crop" id="p1" style="width: 440px; height: 376px"><div class="inner" style="left: -16px; top: -568px">
+			<div class="card tile " style="left: 32px"><div class="eyebrow">Climate</div><div class="value">Off</div><div class="line">Window heating off</div><button class="btn"><span class="hold"></span><b>Hold to heat to 21°</b></button></div>
+		</div></div>
+		<p class="cap">Off. The button fills as it is held for a second, as "Hold to change" does in Settings.</p>
+	</div>
+	<div>
+		<div class="crop" id="p2" style="width: 440px; height: 376px"><div class="inner" style="left: -16px; top: -568px">
+			<div class="card tile " style="left: 32px"><div class="eyebrow">Climate</div><div class="value">Asking the car…</div><div class="line">This can take a minute</div></div>
+		</div></div>
+		<p class="cap">Asked, until the car reports it is heating.</p>
+	</div>
+	<div>
+		<div class="crop" id="p3" style="width: 440px; height: 376px"><div class="inner" style="left: -16px; top: -568px">
+			<div class="card tile heating" style="left: 32px"><div class="eyebrow">Climate</div><div class="value">Heating to 21°</div><div class="line">Ready about 08:30</div><button class="btn"><b>Stop</b></button></div>
+		</div></div>
+		<p class="cap">Heating. Stop is one tap.</p>
+	</div>
+	<div>
+		<div class="crop" id="p4" style="width: 440px; height: 376px"><div class="inner" style="left: -16px; top: -568px">
+			<div class="card tile " style="left: 32px"><div class="eyebrow">Climate</div><div class="value">Off</div><div class="line">Battery under 20%, so plug it in to heat</div></div>
+		</div></div>
+		<p class="cap">Not plugged in and under 20%: no button.</p>
+	</div>
+	<div>
+		<div class="crop" id="p5" style="width: 440px; height: 376px"><div class="inner" style="left: -16px; top: -568px">
+			<div class="card tile " style="left: 32px"><div class="eyebrow">Climate</div><div class="value">Didn’t start</div><div class="line">The car didn’t answer</div><button class="btn"><b>Hold to try again</b></button></div>
+		</div></div>
+		<p class="cap">Škoda refused, or the car never reported heating.</p>
+	</div>
+</div>
+
+<h1 class="title">E · The longest messages beside eleven tabs</h1>
+<div class="crop" style="width:1920px;height:128px;margin:0 32px 16px"><div class="inner" style="top:-936px">	<footer>
+		<nav>
+			<a>Today</a><a>Week</a><a>Shopping</a><a>Meals</a><a>To-dos</a><a>Chores</a><a>Energy</a><a class="on">Car</a><a>Games</a><a>Ideas</a><a>Photos</a>
+			<a class="settings"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></a>
+		</nav>
+		<span class="updated">Calendar needs signing in again</span>
+	</footer></div></div>
+<div class="crop" style="width:1920px;height:128px;margin:0 32px 16px"><div class="inner" style="top:-936px">	<footer>
+		<nav>
+			<a>Today</a><a>Week</a><a>Shopping</a><a>Meals</a><a>To-dos</a><a>Chores</a><a>Energy</a><a class="on">Car</a><a>Games</a><a>Ideas</a><a>Photos</a>
+			<a class="settings"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></a>
+		</nav>
+		<span class="updated">Sample data · set up Google</span>
+	</footer></div></div>
+<div class="crop" style="width:1920px;height:128px;margin:0 32px 16px"><div class="inner" style="top:-936px">	<footer>
+		<nav>
+			<a>Today</a><a>Week</a><a>Shopping</a><a>Meals</a><a>To-dos</a><a>Chores</a><a>Energy</a><a class="on">Car</a><a>Games</a><a>Ideas</a><a>Photos</a>
+			<a class="settings"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></a>
+		</nav>
+		<span class="updated">Offline · last updated 08:15 am</span>
+	</footer></div></div>
+
+<script>
+	// The real picture when there's a copy beside this file, otherwise the drawn stand-in.
+	for (const el of document.querySelectorAll('[data-picture]')) {
+		const img = new Image();
+		img.alt = 'The car';
+		img.onload = () => el.replaceChildren(img);
+		img.onerror = () => el.replaceChildren(document.getElementById('stand-in').content.cloneNode(true));
+		img.src = 'car-render.png';
+	}
+	for (const el of document.querySelectorAll('[data-map]')) el.prepend(document.getElementById('map').content.cloneNode(true));
+	for (const el of document.querySelectorAll('[data-lock]')) el.prepend(document.getElementById(el.dataset.lock).content.cloneNode(true));
+</script>
+</body>
+</html>

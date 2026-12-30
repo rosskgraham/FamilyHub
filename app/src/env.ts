@@ -45,7 +45,7 @@ export const variables = defineEnvVars({
 	},
 	SKODA_API_KEY: {
 		description:
-			'An API key for the car, made in the MyŠkoda app, for its range. Without it and SKODA_VIN the Hub shows no range. It can also control the car’s charging and climate: never commit it.',
+			'An API key for the car, made in the MyŠkoda app, for its range and the Car page. Without it and SKODA_VIN the Hub shows neither. It can also control the car’s charging and climate: never commit it.',
 		schema: optional
 	},
 	SKODA_VIN: {
