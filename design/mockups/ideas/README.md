@@ -48,7 +48,7 @@ PNGs are renders of it, with the sample Household.
   most backed first, as now. It's on the Hub! and Not this time leave it as soon as the board says so.
 - **Finished**, a toggle in the list's header, holds It's on the Hub! and Not this time, the most recently finished
   first. Each side shows how many it holds. The tab opens on Still going again when it's left.
-- **How long Finished keeps them** is open (two weeks and one, as now, or longer); the moon idea here is three weeks
-  old to show the longer choice.
+- **Finished keeps It's on the Hub! for good, and Not this time for a week** (Ross, 30 December 2026). The tab is back
+  on Still going whenever it's left, including the idle return to Today after two minutes.
 
 Render the PNGs again after changing `ideas.html`: open it in Chromium and screenshot each `.frame`.
