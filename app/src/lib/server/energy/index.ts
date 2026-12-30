@@ -1,5 +1,9 @@
 import {
 	CALENDAR_SOURCE,
+	CAR_LEASE_MILES_PER_YEAR,
+	CAR_LEASE_START,
+	CAR_LEASE_YEARS,
+	CAR_MILEAGE_READINGS,
 	OCTOPUS_ACCOUNT,
 	OCTOPUS_API_KEY,
 	SKODA_API_KEY,
@@ -8,7 +12,8 @@ import {
 	ZAPPI_GLO_SN
 } from '$app/env/private';
 import { runningBill, type Bill, type BillingPeriod } from '#lib/bill.ts';
-import { unknownCar, type CarPage, type ClimateCommand } from '#lib/car.ts';
+import { unknownCar, type CarMileage, type CarPage, type ClimateCommand } from '#lib/car.ts';
+import { leaseMileage, type LeaseMileage } from '#lib/lease.ts';
 import {
 	carKeyAt,
 	type CarKey,
@@ -28,6 +33,7 @@ import { dataPath } from '../paths.ts';
 import { readJson, writeJson } from '../store.ts';
 import { createSync, type Kept, type Snapshot, type Sync } from '../sync.ts';
 import { createCarPicture, type CarPicture } from './car-picture.ts';
+import { createMileageLog, leaseFromSettings, onceByName, type LeaseConfig } from './car-lease.ts';
 import { createClimateControl, type ClimateAnswer, type ClimateControl } from './climate.ts';
 import { Myenergi, toHalfHours, utcDays } from './myenergi.ts';
 import { merge, Octopus, UnsupportedTariff, type Tariff } from './octopus.ts';
@@ -83,6 +89,8 @@ export interface EnergySources {
 	files: { read: <T>(name: string) => Promise<T | null>; write: (name: string, value: unknown) => Promise<void> };
 	/** Milliseconds since 1970. */
 	clock: () => number;
+	/** The car's lease, from the settings, or null (the default) for the Mileage tile as it was. */
+	lease?: LeaseConfig | null;
 }
 
 type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'chargeToday' | 'bill' | 'billStatus'> & {
@@ -90,7 +98,7 @@ type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'char
 };
 type Car = Pick<EnergyResult, 'range' | 'carKey'> & {
 	/** What the Car page shows that comes from Škoda, or null without its key. */
-	page: Pick<Extract<CarPage, { kind: 'car' }>, 'reading' | 'silentSince' | 'picture' | 'climateAsk'> | null;
+	page: Pick<Extract<CarPage, { kind: 'car' }>, 'reading' | 'silentSince' | 'picture' | 'climateAsk' | 'lease'> | null;
 };
 
 /** The energy, and pre-heating the car (AB#220). */
@@ -144,7 +152,19 @@ function fromSettings(): EnergySources {
 		picture: carPicture,
 		openStore: () => openUsageStore(dataPath(DATABASE)),
 		files,
-		clock
+		clock,
+		lease: sample
+			? null
+			: leaseFromSettings(
+					{
+						CAR_LEASE_START,
+						CAR_LEASE_YEARS,
+						CAR_LEASE_MILES_PER_YEAR,
+						CAR_MILEAGE_READINGS
+					},
+					// By name only: a setting's value isn't logged.
+					onceByName((name) => console.error(`${name} isn’t in the form the Hub reads, so the lease is left out`))
+				)
 	};
 }
 
@@ -161,7 +181,7 @@ const noRates: Rates = {
 const noCar: Car = {
 	range: null,
 	carKey: null,
-	page: { reading: unknownCar, silentSince: null, picture: null, climateAsk: null }
+	page: { reading: unknownCar, silentSince: null, picture: null, climateAsk: null, lease: null }
 };
 const noUsage: Usage = {
 	today: [],
@@ -203,7 +223,17 @@ const DATABASE = 'energy.db';
  * Loads Octopus's rates and slots, the Zappi's usage, and the car's range, each in the background. Each falls back on
  * its own, so one failing leaves the others.
  */
-export function createEnergy({ octopus, zappi, skoda, picture, openStore, files, clock }: EnergySources): Energy {
+export function createEnergy({
+	octopus,
+	zappi,
+	skoda,
+	picture,
+	openStore,
+	files,
+	clock,
+	lease = null
+}: EnergySources): Energy {
+	const mileageLog = createMileageLog({ files, clock });
 	const at = () => new Date(clock());
 	// The Zappi's last status, which also says how often to ask Octopus for slots and the car's charge.
 	let lastLive: Snapshot<Live> | null = null;
@@ -435,6 +465,15 @@ export function createEnergy({ octopus, zappi, skoda, picture, openStore, files,
 
 	let skodaCar: { sync: Sync<SkodaAnswer>; control: ClimateControl } | undefined;
 
+	/** The mileage against the lease (AB#223): null without its settings, a reading, or once the lease has ended. */
+	async function leaseNow(when: Date, mileage: CarMileage | null): Promise<LeaseMileage | null> {
+		if (!lease || mileage?.miles == null) return null;
+		const day = dayKey(mileage.at ? new Date(mileage.at) : when);
+		const kept = await mileageLog.readings();
+		// The ones set by hand first, so the Hub's own reading wins for the same day.
+		return leaseMileage(lease.lease, [...lease.known, ...kept], { day, miles: mileage.miles }, dayKey(when));
+	}
+
 	/** The car's reading every 15 minutes, and its climate, which reads it more often after a command (AB#220). */
 	function startCar(client: NonNullable<EnergySources['skoda']>) {
 		let latest: SkodaAnswer | null = null;
@@ -466,6 +505,8 @@ export function createEnergy({ octopus, zappi, skoda, picture, openStore, files,
 		// Never waited for: the page shows its drawing until there's a picture.
 		void picture.fetch(value?.pictureUrl ?? null);
 		const kept = await picture.current();
+		const mileage = value?.reading.mileage ?? null;
+		await mileageLog.record(mileage?.at ?? null, mileage?.miles ?? null);
 		return {
 			// The range is extra: when it can't be read, it's left out, and the battery is Octopus's.
 			range: error === null && value ? toRange(value.reading) : null,
@@ -475,7 +516,8 @@ export function createEnergy({ octopus, zappi, skoda, picture, openStore, files,
 				reading: value?.reading ?? unknownCar,
 				silentSince: needsRoss,
 				picture: kept && `/api/car/picture?at=${encodeURIComponent(kept.at)}`,
-				climateAsk: skodaCar.control.ask()
+				climateAsk: skodaCar.control.ask(),
+				lease: await leaseNow(when, mileage)
 			}
 		};
 	}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lease mileage mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The lease's mileage on the Car page's Mileage tile (AB#223). 1920×1080, Day theme colours from app/src/lib/theme.ts,
+  drawn over the Car page's screenshot test image (app/e2e/__screenshots__/car.png) at the sample time, 08:15 on
+  Wednesday 28 October 2026. The lease is made up: 4 years from 1 Mar 2026 at 15,000 miles a year, so 60,000 in all.
+  Open this file in a browser from the repo.
+-->
+<style>
+	:root {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --soft: #EDF0F5; --car: #2456C9;
+		--warn-bg: #FFDDB8; --warn-fg: #6B2E00; --ok: #0B7A64;
+		--car-page: url('../../../app/e2e/__screenshots__/car.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1500px; line-height: 1.4; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: var(--car-page) no-repeat; background-size: 1920px 1080px;
+	}
+	.tabular { font-variant-numeric: tabular-nums; }
+	.card { position: absolute; box-sizing: border-box; border-radius: 28px; background: var(--card); padding: 24px 28px; }
+	.eyebrow { font-size: 22px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+
+	/* The Mileage tile, in the same place and size as on the Car page. */
+	.tile { left: 896px; top: 584px; width: 408px; height: 344px; display: flex; flex-direction: column; gap: 8px; }
+	.tile .value { font-size: 44px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
+	.tile .line { font-size: 24px; font-weight: 600; color: var(--dim); }
+	.tile .foot { margin-top: auto; font-size: 22px; font-weight: 600; color: var(--dim); }
+	/* Miles so far out of the lease's allowance; the mark is where an even pace would be today. */
+	.allowance { margin-top: 10px; }
+	.allowance .bar { height: 24px; border-radius: 12px; background: var(--soft); position: relative; overflow: visible; }
+	.allowance .fill { position: absolute; inset: 0 auto 0 0; background: var(--car); border-radius: 12px; }
+	.allowance .pace { position: absolute; top: -6px; bottom: -6px; width: 4px; border-radius: 2px; background: var(--ink); }
+	.pace-line { font-size: 26px; font-weight: 700; color: var(--ok); }
+	.tile.over .fill { background: var(--warn-fg); }
+	.tile.over .pace-line { align-self: flex-start; background: var(--warn-bg); color: var(--warn-fg); padding: 4px 14px; border-radius: 14px; }
+
+	/* Crops of the tile, for the other cases. */
+	.row { display: flex; flex-wrap: wrap; gap: 32px; margin: 0 32px 48px; align-items: flex-start; }
+	.crop { position: relative; width: 440px; height: 376px; overflow: hidden; background: var(--bg); color: var(--ink); }
+	.crop .tile { left: 16px; top: 16px; }
+	.cap { color: #fff; font-size: 18px; margin: 8px 0 0; max-width: 440px; }
+</style>
+</head>
+<body>
+
+<h1 class="title">A · The lease's mileage on the Car page (AB#223)</h1>
+<p class="note">The bar is the miles so far out of the lease's 60,000; the mark is where an even 15,000 a year would be today. "Under pace" or "over pace" compares the two. "Heading for" projects to the lease's end at the rate of the last 60 days. Only the Mileage tile changes.</p>
+<div class="frame">
+	<div class="card tile">
+		<div class="eyebrow">Mileage</div>
+		<div class="value tabular">7,350 miles</div>
+		<div class="allowance"><div class="bar"><div class="fill" style="width: 12.25%"></div><div class="pace" style="left: 16.5%"></div></div></div>
+		<div class="pace-line tabular">2,550 under pace</div>
+		<div class="line tabular">Heading for 46,400 of 60,000</div>
+		<div class="line tabular">by Mar 2030</div>
+		<div class="foot tabular">Updated 07:52</div>
+	</div>
+</div>
+
+<h1 class="title">The other cases</h1>
+<div class="row">
+	<div>
+		<div class="crop"><div class="card tile over">
+			<div class="eyebrow">Mileage</div>
+			<div class="value tabular">10,600 miles</div>
+			<div class="allowance"><div class="bar"><div class="fill" style="width: 17.7%"></div><div class="pace" style="left: 16.5%"></div></div></div>
+			<div class="pace-line tabular">700 over pace</div>
+			<div class="line tabular">Heading for 62,300 of 60,000</div>
+			<div class="line tabular">by Mar 2030</div>
+			<div class="foot tabular">Updated 07:52</div>
+		</div></div>
+		<p class="cap">Over pace: amber. "Over pace" is about today; "heading for" says whether it ends over at the recent rate. Either can be over without the other.</p>
+	</div>
+	<div>
+		<div class="crop"><div class="card tile">
+			<div class="eyebrow">Mileage</div>
+			<div class="value tabular">7,350 miles</div>
+			<div class="allowance"><div class="bar"><div class="fill" style="width: 12.25%"></div><div class="pace" style="left: 16.5%"></div></div></div>
+			<div class="pace-line tabular">2,550 under pace</div>
+			<div class="line">Heading for: from 11 Nov</div>
+			<div class="foot tabular">Updated 07:52</div>
+		</div></div>
+		<p class="cap">Too early to project: less than 14 days of readings, and no starting reading set. The pace needs only today's reading, so it shows from the start.</p>
+	</div>
+	<div>
+		<div class="crop"><div class="card tile">
+			<div class="eyebrow">Mileage</div>
+			<div class="value tabular">7,350 miles</div>
+			<div class="line">on the clock</div>
+			<div class="foot tabular">Updated 07:52</div>
+		</div></div>
+		<p class="cap">No lease set up: as the tile is now.</p>
+	</div>
+</div>
+
+</body>
+</html>

@@ -162,6 +162,10 @@
           - ('NEST_PROJECT_ID=' ~ vault.secrets['nest-project-id']) in hub_environment.stdout_lines
           - ('SKODA_API_KEY=' ~ vault.secrets['skoda-api-key']) in hub_environment.stdout_lines
           - ('SKODA_VIN=' ~ vault.secrets['skoda-vin']) in hub_environment.stdout_lines
+          - ('CAR_LEASE_START=' ~ vault.secrets['car-lease-start']) in hub_environment.stdout_lines
+          - ('CAR_LEASE_YEARS=' ~ vault.secrets['car-lease-years']) in hub_environment.stdout_lines
+          - ('CAR_LEASE_MILES_PER_YEAR=' ~ vault.secrets['car-lease-miles-per-year']) in hub_environment.stdout_lines
+          - ('CAR_MILEAGE_READINGS=' ~ vault.secrets['car-mileage-readings']) in hub_environment.stdout_lines
           - "'HOME_LATITUDE=51.50' in hub_environment.stdout_lines"
           - ('BACKEND_URL=' ~ vault.secrets['backend-url']) in hub_environment.stdout_lines
           - ('ENTRA_TENANT_ID=' ~ vault.secrets['entra-tenant-id']) in hub_environment.stdout_lines

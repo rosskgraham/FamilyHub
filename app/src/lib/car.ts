@@ -1,6 +1,7 @@
 // The Car page (AB#219): what one of Škoda's readings says about the car, and the words the page puts it in. Anything
 // Škoda left out, or gave a value the Hub doesn't know for, is null, and reads as "Not known".
 import { formatKw, type Slot } from './energy.ts';
+import type { LeaseMileage } from './lease.ts';
 import { dayKey, formatShortDate, formatTime, type ClockFormat } from './time.ts';
 
 export type CarChargingState = 'charging' | 'error' | 'plugged' | 'unplugged';
@@ -92,6 +93,8 @@ export type CarPage =
 			climateAsk: ClimateAsk | null;
 			/** Sample data: pre-heating plays out on the screen, and nothing is sent. */
 			sample: boolean;
+			/** The mileage against the lease (AB#223), or null without the lease's settings or after its end. */
+			lease: LeaseMileage | null;
 	  };
 
 /** Before Škoda has ever answered. */
@@ -289,6 +292,38 @@ export function climateTile(
 /** The Mileage tile: "7,350 miles". */
 export function mileageText(mileage: CarMileage): string {
 	return mileage.miles === null ? NOT_KNOWN : `${mileage.miles.toLocaleString('en-GB')} miles`;
+}
+
+export interface LeaseText {
+	/** Miles so far out of the allowance, and where an even pace would be today, as percentages of the bar. */
+	barPercent: number;
+	pacePercent: number;
+	/** "2,550 under pace". */
+	pace: string;
+	over: boolean;
+	/** "Heading for 46,400 of 60,000" and "by Mar 2030", or "Heading for: from 11 Nov". */
+	heading: string[];
+}
+
+const wholeMiles = (n: number) => Math.abs(n).toLocaleString('en-GB');
+
+/** The Mileage tile's lease lines (AB#223). */
+export function leaseText(lease: LeaseMileage, odometer: number): LeaseText {
+	const percent = (n: number) => Math.min(100, Math.max(0, (n / lease.allowance) * 100));
+	const { heading, over } = lease;
+	const endMonth = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'short', year: 'numeric' }).format(
+		new Date(`${lease.end}T12:00:00Z`)
+	);
+	return {
+		barPercent: percent(odometer),
+		pacePercent: percent(lease.pace),
+		pace: over === 0 ? 'On pace' : `${wholeMiles(over)} ${over > 0 ? 'over' : 'under'} pace`,
+		over: over > 0,
+		heading:
+			heading.kind === 'projected'
+				? [`Heading for ${wholeMiles(heading.miles)} of ${wholeMiles(lease.allowance)}`, `by ${endMonth}`]
+				: [`Heading for: from ${formatShortDate(heading.day)}`]
+	};
 }
 
 export interface StatusRow {

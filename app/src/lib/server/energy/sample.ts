@@ -11,6 +11,7 @@ import {
 	type Rates,
 	type Slot
 } from '#lib/energy.ts';
+import type { LeaseMileage } from '#lib/lease.ts';
 import { addDays, dayKey, formatTime, ukTime } from '#lib/time.ts';
 
 export const sampleTariff: { name: string; rates: Rates; standingCharge: number } = {
@@ -101,7 +102,8 @@ const ago = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 6
 /**
  * The sample Car page, with the mockup's figures (AB#219): read 23 minutes ago and not plugged in. The previews are its
  * other cases: `charging` in a Smart-charging slot, `open` with things left open, and `unknown` with nothing read; and
- * pre-heating's (AB#220): `asking` the car, `heating` with its ready time, the battery too `low`, and `failed`.
+ * the Mileage tile's (AB#223) `over` pace and `early`, too soon to say where it's heading; and pre-heating's (AB#220):
+ * `asking` the car, `heating` with its ready time, the battery too `low`, and `failed`.
  */
 export function sampleCar(now: Date, preview: string | null = null): CarPage {
 	const at = ago(now, 23);
@@ -120,7 +122,8 @@ export function sampleCar(now: Date, preview: string | null = null): CarPage {
 		slots: [],
 		picture: null,
 		climateAsk: null,
-		sample: true
+		sample: true,
+		lease: null
 	};
 	// Pre-heating (AB#220), as in board D: asked, heating, the battery too low, and didn't start.
 	if (preview === 'asking') return { ...car, climateAsk: { kind: 'asking', command: 'start', since: ago(now, 0) } };
@@ -153,7 +156,22 @@ export function sampleCar(now: Date, preview: string | null = null): CarPage {
 		return { ...car, reading: { ...reading, status: { ...status, bonnet: 'open', lights: 'on' } } };
 	}
 	if (preview === 'unknown') return { ...car, reading: unknownCar, silentSince: ago(now, 24 * 60) };
-	return car;
+	// The mockup's made-up lease (AB#223): 4 years from 1 Mar 2026, so 60,000 miles by 1 Mar 2030, 9,900 at an even pace today.
+	const lease: LeaseMileage = {
+		allowance: 60_000,
+		pace: 9900,
+		over: -2550,
+		end: '2030-03-01',
+		heading: { kind: 'projected', miles: 46_400 }
+	};
+	if (preview === 'over') {
+		const mileage = { at, miles: 10_600 };
+		const over = { ...lease, over: 700, heading: { kind: 'projected', miles: 62_300 } } as const;
+		return { ...car, reading: { ...reading, mileage }, lease: over };
+	}
+	if (preview === 'early')
+		return { ...car, lease: { ...lease, heading: { kind: 'from', day: addDays(dayKey(now), 14) } } };
+	return { ...car, lease };
 }
 
 /**
