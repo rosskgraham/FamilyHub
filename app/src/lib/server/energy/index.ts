@@ -8,7 +8,7 @@ import {
 	ZAPPI_GLO_SN
 } from '$app/env/private';
 import { runningBill, type Bill, type BillingPeriod } from '#lib/bill.ts';
-import { unknownCar, type CarPage } from '#lib/car.ts';
+import { unknownCar, type CarPage, type ClimateCommand } from '#lib/car.ts';
 import {
 	carKeyAt,
 	type CarKey,
@@ -28,6 +28,7 @@ import { dataPath } from '../paths.ts';
 import { readJson, writeJson } from '../store.ts';
 import { createSync, type Kept, type Snapshot, type Sync } from '../sync.ts';
 import { createCarPicture, type CarPicture } from './car-picture.ts';
+import { createClimateControl, type ClimateAnswer, type ClimateControl } from './climate.ts';
 import { Myenergi, toHalfHours, utcDays } from './myenergi.ts';
 import { merge, Octopus, UnsupportedTariff, type Tariff } from './octopus.ts';
 import { sampleBill, sampleCar, sampleCharge, sampleRange, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
@@ -73,7 +74,7 @@ export interface EnergySources {
 	/** The Zappi, through myenergi, or null for sample usage. */
 	zappi: Pick<Myenergi, 'live' | 'minutes'> | null;
 	/** The car, through Škoda, or null for no range. */
-	skoda: Pick<Skoda, 'read' | 'key'> | null;
+	skoda: Pick<Skoda, 'read' | 'key' | 'startClimate' | 'stopClimate'> | null;
 	/** Škoda's picture of the car, kept on disk. */
 	picture: CarPicture;
 	/** Where the usage is added up, opened the first time it's needed. */
@@ -89,16 +90,29 @@ type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'char
 };
 type Car = Pick<EnergyResult, 'range' | 'carKey'> & {
 	/** What the Car page shows that comes from Škoda, or null without its key. */
-	page: Pick<Extract<CarPage, { kind: 'car' }>, 'reading' | 'silentSince' | 'picture'> | null;
+	page: Pick<Extract<CarPage, { kind: 'car' }>, 'reading' | 'silentSince' | 'picture' | 'climateAsk'> | null;
 };
+
+/** The energy, and pre-heating the car (AB#220). */
+export interface Energy {
+	(): Promise<EnergyResult>;
+	/** Starts or stops the car's climate, or null with no real car to send it to. Sample data never sends anything. */
+	climate(command: ClimateCommand): Promise<ClimateAnswer | null>;
+}
 type Usage = Pick<EnergyResult, 'today' | 'yesterday' | 'live' | 'usageStatus'> & { needsRoss: string | null };
 
-let energy: (() => Promise<EnergyResult>) | undefined;
+let energy: Energy | undefined;
 
 /** Octopus's rates and slots, the Zappi's usage and the car's range, once they're set up. Otherwise samples. */
 export function loadEnergy(): Promise<EnergyResult> {
 	energy ??= createEnergy(fromSettings());
 	return energy();
+}
+
+/** Starts or stops the car's climate, from the Car page (AB#220). Null with sample data, or no Škoda key. */
+export function sendClimate(command: ClimateCommand): Promise<ClimateAnswer | null> {
+	energy ??= createEnergy(fromSettings());
+	return energy.climate(command);
 }
 
 /** The Car page. `?car=charging`, `open` or `unknown` shows that state of the sample car, with sample data only. */
@@ -147,7 +161,7 @@ const noRates: Rates = {
 const noCar: Car = {
 	range: null,
 	carKey: null,
-	page: { reading: unknownCar, silentSince: null, picture: null }
+	page: { reading: unknownCar, silentSince: null, picture: null, climateAsk: null }
 };
 const noUsage: Usage = {
 	today: [],
@@ -189,15 +203,7 @@ const DATABASE = 'energy.db';
  * Loads Octopus's rates and slots, the Zappi's usage, and the car's range, each in the background. Each falls back on
  * its own, so one failing leaves the others.
  */
-export function createEnergy({
-	octopus,
-	zappi,
-	skoda,
-	picture,
-	openStore,
-	files,
-	clock
-}: EnergySources): () => Promise<EnergyResult> {
+export function createEnergy({ octopus, zappi, skoda, picture, openStore, files, clock }: EnergySources): Energy {
 	const at = () => new Date(clock());
 	// The Zappi's last status, which also says how often to ask Octopus for slots and the car's charge.
 	let lastLive: Snapshot<Live> | null = null;
@@ -427,19 +433,36 @@ export function createEnergy({
 		};
 	}
 
-	let carSync: Sync<SkodaAnswer> | undefined;
+	let skodaCar: { sync: Sync<SkodaAnswer>; control: ClimateControl } | undefined;
 
-	async function loadCar(when: Date): Promise<Car> {
-		// The sample range goes only with a sample car: beside a real one it would look real.
-		if (!skoda) return { range: octopus || zappi ? null : sampleRange(when), carKey: null, page: null };
-		carSync ??= createSync({
+	/** The car's reading every 15 minutes, and its climate, which reads it more often after a command (AB#220). */
+	function startCar(client: NonNullable<EnergySources['skoda']>) {
+		let latest: SkodaAnswer | null = null;
+		const sync = createSync({
 			name: 'Škoda',
-			fetch: () => skoda.read(),
+			fetch: async () => {
+				latest = await client.read();
+				control.observe(latest.reading);
+				return latest;
+			},
 			everyMs: RANGE_MS,
 			clock,
 			logOnce: true
 		});
-		const { value, error, needsRoss } = await carSync.read();
+		const control = createClimateControl({
+			send: (command) => (command === 'start' ? client.startClimate() : client.stopClimate()),
+			read: () => sync.refresh({ fresh: true }),
+			latest: () => latest?.reading ?? null,
+			clock
+		});
+		return { sync, control };
+	}
+
+	async function loadCar(when: Date): Promise<Car> {
+		// The sample range goes only with a sample car: beside a real one it would look real.
+		if (!skoda) return { range: octopus || zappi ? null : sampleRange(when), carKey: null, page: null };
+		skodaCar ??= startCar(skoda);
+		const { value, error, needsRoss } = await skodaCar.sync.read();
 		// Never waited for: the page shows its drawing until there's a picture.
 		void picture.fetch(value?.pictureUrl ?? null);
 		const kept = await picture.current();
@@ -451,7 +474,8 @@ export function createEnergy({
 			page: {
 				reading: value?.reading ?? unknownCar,
 				silentSince: needsRoss,
-				picture: kept && `/api/car/picture?at=${encodeURIComponent(kept.at)}`
+				picture: kept && `/api/car/picture?at=${encodeURIComponent(kept.at)}`,
+				climateAsk: skodaCar.control.ask()
 			}
 		};
 	}
@@ -463,11 +487,20 @@ export function createEnergy({
 			kind: 'car',
 			...page,
 			atHome: zappi !== null && usage.live !== null && usage.live.car !== 'unplugged',
-			slots: octopus ? rates.slots : []
+			slots: octopus ? rates.slots : [],
+			sample: false
 		};
 	}
 
-	return async () => {
+	/** A command for the car, checked against its latest reading, which is waited for if there's none yet. */
+	async function climate(command: ClimateCommand): Promise<ClimateAnswer | null> {
+		if (!skoda) return null;
+		skodaCar ??= startCar(skoda);
+		await skodaCar.sync.read();
+		return skodaCar.control.command(command);
+	}
+
+	const load = async (): Promise<EnergyResult> => {
 		const when = at();
 		const [rates, usage, car] = await Promise.all([
 			orElse('Octopus', () => loadRates(when), noRates),
@@ -492,4 +525,5 @@ export function createEnergy({
 			needsRoss: { octopus: rates.needsRoss, zappi: usage.needsRoss }
 		};
 	};
+	return Object.assign(load, { climate });
 }

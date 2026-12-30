@@ -29,6 +29,8 @@ export interface CarClimate {
 	/** Degrees Celsius. */
 	target: number | null;
 	windowHeating: boolean | null;
+	/** When the car expects to reach its target temperature, as an ISO instant, while it heats or cools (AB#220). */
+	readyAt: string | null;
 }
 
 export interface CarMileage {
@@ -56,6 +58,22 @@ export interface CarReading {
 	status: CarStatus;
 }
 
+/** The only two things the Hub can ask the car to do (AB#220, ADR 0022). */
+export type ClimateCommand = 'start' | 'stop';
+
+/** Why a command didn't work: Škoda refused it, said to wait, didn't answer, or the car never reported it. */
+export type ClimateFailure = 'refused' | 'busy' | 'unreachable' | 'silent';
+
+export type ClimateAsk =
+	/** Škoda has been asked, and the Hub is waiting for the car to report it. */
+	| { kind: 'asking'; command: ClimateCommand; since: string }
+	| { kind: 'failed'; command: ClimateCommand; why: ClimateFailure; at: string };
+
+/** Pre-heating is always to 21°. */
+export const PREHEAT_CELSIUS = 21;
+/** Not plugged in, it can run off the car's battery from this level up. */
+export const PREHEAT_MIN_PERCENT = 20;
+
 export type CarPage =
 	/** Real data, but no Škoda key. */
 	| { kind: 'not-set-up' }
@@ -70,6 +88,10 @@ export type CarPage =
 			slots: Slot[];
 			/** Where the Hub serves Škoda's picture of the car, or null for the plain drawing. */
 			picture: string | null;
+			/** What the Hub last asked the car to do with its climate, until the car reports it or a while after it fails. */
+			climateAsk: ClimateAsk | null;
+			/** Sample data: pre-heating plays out on the screen, and nothing is sent. */
+			sample: boolean;
 	  };
 
 /** Before Škoda has ever answered. */
@@ -85,7 +107,7 @@ export const unknownCar: CarReading = {
 		milesAnHour: null,
 		fullAt: null
 	},
-	climate: { at: null, state: null, target: null, windowHeating: null },
+	climate: { at: null, state: null, target: null, windowHeating: null, readyAt: null },
 	mileage: { at: null, miles: null },
 	status: { at: null, locked: null, doors: null, windows: null, boot: null, bonnet: null, lights: null }
 };
@@ -182,6 +204,86 @@ export function climateText(climate: CarClimate): { value: string; lines: string
 				]
 			: []
 	};
+}
+
+/**
+ * Why the car can't be pre-heated, or null when it can: under 20% off the battery is too low, and without knowing both
+ * the plug and the battery it isn't known to be safe. Plugged in, any level will do. The screen and the server both ask.
+ */
+export function heatBlocked({ state, percent }: CarCharging): 'low' | 'unknown' | null {
+	if (state === null) return 'unknown';
+	if (state !== 'unplugged') return null;
+	if (percent === null) return 'unknown';
+	return percent < PREHEAT_MIN_PERCENT ? 'low' : null;
+}
+
+export interface ClimateTile {
+	value: string;
+	lines: string[];
+	/** Held for a second to start, tapped to stop; or none. */
+	button: { label: string; command: ClimateCommand } | null;
+	/** In the warm colours, while it heats. */
+	warm: boolean;
+	/** Whether to say when the reading's from, which only the tiles without pre-heating have room for. */
+	updated: boolean;
+}
+
+const failureWords: Record<ClimateFailure, string> = {
+	refused: 'Škoda said no',
+	busy: 'Škoda is busy, so try later',
+	unreachable: 'Škoda didn’t answer',
+	silent: 'The car didn’t answer'
+};
+
+const degrees = (target: number) => `${Math.round(target * 2) / 2}°`;
+
+/** "Ready about 08:30", from when the car expects to reach its temperature. */
+function readyText(readyAt: string | null, now: Date, format: ClockFormat): string {
+	if (readyAt === null) return 'Ready time not known';
+	return Date.parse(readyAt) <= now.getTime()
+		? 'Should be ready by now'
+		: `Ready about ${formatTime(new Date(readyAt), format)}`;
+}
+
+/** The Climate tile, with pre-heating (AB#220): board D of design/mockups/energy/car-page.html. */
+export function climateTile(
+	climate: CarClimate,
+	charging: CarCharging,
+	ask: ClimateAsk | null,
+	now: Date,
+	format: ClockFormat = '24h'
+): ClimateTile {
+	const tile = { lines: [], button: null, warm: false, updated: false };
+	if (ask?.kind === 'asking') return { ...tile, value: 'Asking the car…', lines: ['This can take a minute'] };
+	const failed = ask?.kind === 'failed' ? ask : null;
+	const { state, target } = climate;
+	if (state === 'heating' || state === 'cooling' || state === 'ventilating') {
+		const stop = { label: 'Stop', command: 'stop' } as const;
+		if (failed?.command === 'stop')
+			return { ...tile, value: 'Didn’t stop', lines: [failureWords[failed.why]], button: stop };
+		if (state === 'ventilating') return { ...tile, value: 'Ventilating', button: stop };
+		const to = target === null ? '' : ` to ${degrees(target)}`;
+		return {
+			...tile,
+			value: `${state === 'heating' ? 'Heating' : 'Cooling'}${to}`,
+			lines: [readyText(climate.readyAt, now, format)],
+			button: stop,
+			warm: state === 'heating'
+		};
+	}
+	if (state === null) return { ...tile, ...climateText(climate), updated: true };
+	const didnt = failed?.command === 'start';
+	const value = didnt ? 'Didn’t start' : 'Off';
+	const why = didnt ? [failureWords[failed.why]] : [];
+	const blocked = heatBlocked(charging);
+	if (blocked === 'low') return { ...tile, value, lines: [...why, 'Battery under 20%, so plug it in to heat'] };
+	const windows = climate.windowHeating;
+	const lines = didnt
+		? why
+		: [windows === null ? 'Window heating not known' : `Window heating ${windows ? 'on' : 'off'}`];
+	if (blocked === 'unknown') return { ...tile, value, lines, updated: true };
+	const label = didnt ? 'Hold to try again' : `Hold to heat to ${PREHEAT_CELSIUS}°`;
+	return { ...tile, value, lines, button: { label, command: 'start' } };
 }
 
 /** The Mileage tile: "7,350 miles". */
