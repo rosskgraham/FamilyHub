@@ -294,6 +294,10 @@ _Avoid_: Billing cycle, month
 A time Octopus schedules the car to charge, through Škoda's connection to the car, sometimes outside the Off-peak window. While it lasts, the whole house pays the Off-peak rate.
 _Avoid_: Dispatch (Octopus's word), boost, bonus slot
 
+**Range**:
+How far the car can go on the battery it has, in whole miles, as Škoda works it out. It shows beside the battery, and both come from the same reading, so they always agree.
+_Avoid_: Mileage (how far the car has been driven), distance
+
 **Half-hour**:
 One of the periods each day is measured and costed in, starting on the hour or half past: 48 a day, or 46 and 50 when the clocks change.
 _Avoid_: Slot, period, interval

@@ -81,6 +81,14 @@ Put the Zappi's serial number and the myenergi account's API key in `app/.env`, 
 
 The Energy section then shows the Zappi's Live demand and the Car's state, asked for about once a minute, and today's and yesterday's House use and Car charging, from its per-minute history every 15 minutes. myenergi's API is unofficial, so everything that talks to it is in `src/lib/server/energy/myenergi.ts`. The Hub adds the minutes up into Half-hours and keeps them in `app/data/energy.db`, a cache that can be fetched again, so it isn't backed up. If the Zappi stops answering for five minutes, the Section says "Car charger not reporting since 14:02" and still shows the prices.
 
+## Show the car's range
+
+Put an API key for the car and its VIN in `app/.env`, as `SKODA_API_KEY=…` and `SKODA_VIN=…`. The key is made in the MyŠkoda app, under Profile, then Smart Home. It can also control the car's charging and climate, though the Hub only reads, so neither goes in chats or commits.
+
+The Today view's Energy card and the Energy section's Using now then show the car's battery and its range in miles, plugged in or not, read from Škoda's official API every 15 minutes ([ADR 0007](../docs/adr/0007-energy-from-octopus-rates-and-the-zappi.md)). The Hub asks only for the charging part, so it never receives where the car is parked. While the car is plugged in, a reading over 30 minutes old says when it's from. The line over the Today chart still comes from Octopus. Without the key, or when Škoda can't be read, the Hub shows Octopus's battery as before, with no range. Everything that talks to Škoda is in `src/lib/server/energy/skoda.ts`.
+
+The key lasts about six months. From 14 days before it runs out, the Energy card says "Car key runs out 28 Jun · ask Ross", and once it has, "Car key has run out · ask Ross".
+
 ## Set up the real Chores
 
 The Chores are imported once from `app/chores.json` on the Hub's first start with ADR 0012, then kept in its database. Until the family app can set them up on a phone, they can't be changed. For a new install before then, copy `app/chores.example.json` to `app/chores.json`, which Git ignores, before the first start, with the Household's Routines and Chores:

@@ -43,6 +43,15 @@ export const variables = defineEnvVars({
 		description: 'The myenergi account’s API key, from myaccount.myenergi.com. Never commit it.',
 		schema: optional
 	},
+	SKODA_API_KEY: {
+		description:
+			'An API key for the car, made in the MyŠkoda app, for its range. Without it and SKODA_VIN the Hub shows no range. It can also control the car’s charging and climate: never commit it.',
+		schema: optional
+	},
+	SKODA_VIN: {
+		description: 'The car’s VIN, which Škoda’s API reads it by. Never commit it.',
+		schema: optional
+	},
 	BACKEND_URL: {
 		description:
 			'The family app’s backend, such as https://func-familyhub-xxxxxx.azurewebsites.net. Without it and the five below, the Hub doesn’t sign in to the backend. See docs/runbooks/sign-in-setup.md, step 9.',

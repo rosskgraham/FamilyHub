@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Car range mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  The car's range on the Hub (AB#221). Drawn over the screenshot test images (app/e2e/__screenshots__/today.png and
+  energy.png), so the change sits on the real screens at the sample time, 08:15 on Wednesday 28 October. Day theme
+  colours from app/src/lib/theme.ts. The sample car is at 80% with 194 miles; unplugged, 53% and 128 miles, the
+  real car's reading on 30 Dec 2026. Open this file in a browser from the repo.
+-->
+<style>
+	:root {
+		--bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --plugged: #B07D00;
+		--warn-bg: #FFDDB8; --warn-fg: #6B2E00;
+		--today: url('../../../app/e2e/__screenshots__/today.png');
+		--energy: url('../../../app/e2e/__screenshots__/energy.png');
+	}
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	p.note { color: #fff; margin: 0 32px 16px; font-size: 18px; max-width: 1400px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background-repeat: no-repeat; background-size: 1920px 1080px;
+	}
+	.frame.today { background-image: var(--today); }
+	.frame.energy { background-image: var(--energy); }
+	.row { display: flex; flex-wrap: wrap; gap: 32px; margin: 0 32px 48px; }
+	/* A crop of one card: the frame's own coordinates, shifted so the card sits at the crop's corner. */
+	.crop { position: relative; overflow: hidden; background-repeat: no-repeat; background-size: 1920px 1080px; color: var(--ink); }
+	.crop .inner { position: absolute; width: 1920px; height: 1080px; }
+	.cap { color: #fff; font-size: 18px; margin: 8px 0 0; }
+	.tabular { font-variant-numeric: tabular-nums; }
+
+	/* Today view: the Energy card's header, from the car to just before the chevron. */
+	.today-cover { position: absolute; left: 1600px; top: 204px; width: 236px; height: 50px; background: var(--card); }
+	.car {
+		position: absolute; right: 86px; top: 208px; height: 40px; display: flex; align-items: center; gap: 2px;
+		color: var(--dim);
+	}
+	.car.plugged { color: var(--plugged); }
+	.car .figures { margin-left: 6px; font-size: 28px; font-weight: 700; white-space: nowrap; }
+	.problem {
+		position: absolute; left: 1356px; top: 330px; width: 504px; height: 64px; box-sizing: border-box;
+		display: flex; align-items: center; padding: 0 18px; border-radius: 18px;
+		background: var(--warn-bg); color: var(--warn-fg); font-size: 24px; font-weight: 700;
+	}
+
+	/* Energy Section: Using now's second line. */
+	.using-cover { position: absolute; left: 486px; top: 310px; width: 380px; height: 38px; background: var(--card); }
+	.using {
+		position: absolute; left: 489px; top: 312px; font-size: 24px; font-weight: 600; color: var(--dim);
+		white-space: nowrap;
+	}
+</style>
+</head>
+<body>
+
+<h1 class="title">A · Today view: range beside the battery, always</h1>
+<p class="note">Plugged in, as in the screenshot tests: the amber car, the battery and the range. The range comes from the same Škoda reading as the battery, so the two always agree.</p>
+<div class="frame today">
+	<div class="today-cover"></div>
+	<span class="car plugged"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8" /><path d="M7 14h.01" /><path d="M17 14h.01" /><rect width="18" height="8" x="3" y="10" rx="2" /><path d="M5 18v2" /><path d="M19 18v2" /></svg><span class="figures tabular">80% · 194 mi</span></span>
+</div>
+
+<h1 class="title">B · Energy Section: range in Using now</h1>
+<div class="frame energy">
+	<div class="using-cover"></div>
+	<div class="using tabular">Plugged in · 80% · 194 mi</div>
+</div>
+
+<h1 class="title">C · The other cases</h1>
+<div class="row">
+	<div>
+		<div class="crop" style="width: 560px; height: 250px; background-image: var(--today); background-position: -1328px -184px;">
+			<div class="inner" style="left: -1328px; top: -184px;">
+				<div class="today-cover"></div>
+				<span class="car"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8" /><path d="M7 14h.01" /><path d="M17 14h.01" /><rect width="18" height="8" x="3" y="10" rx="2" /><path d="M5 18v2" /><path d="M19 18v2" /></svg><span class="figures tabular">53% · 128 mi</span></span>
+			</div>
+		</div>
+		<p class="cap">Today, not plugged in: the grey car, still with the battery and range.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 560px; height: 250px; background-image: var(--today); background-position: -1328px -184px;">
+			<div class="inner" style="left: -1328px; top: -184px;">
+				<div class="today-cover"></div>
+				<span class="car"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8" /><path d="M7 14h.01" /><path d="M17 14h.01" /><rect width="18" height="8" x="3" y="10" rx="2" /><path d="M5 18v2" /><path d="M19 18v2" /></svg><span class="figures tabular">53% · 128 mi</span></span>
+				<div class="problem">Car key runs out 28 Jun · ask Ross</div>
+			</div>
+		</div>
+		<p class="cap">From 14 days before the Škoda key expires, in place of the slot line.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 430px; height: 184px; background-image: var(--energy); background-position: -460px -184px;">
+			<div class="inner" style="left: -460px; top: -184px;">
+				<div class="using-cover"></div>
+				<div class="using tabular">Not plugged in · 53% · 128 mi</div>
+			</div>
+		</div>
+		<p class="cap">Energy, not plugged in.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 430px; height: 184px; background-image: var(--energy); background-position: -460px -184px;">
+			<div class="inner" style="left: -460px; top: -184px;">
+				<div class="using-cover"></div>
+				<div class="using tabular">Charging · 62% · 150 mi</div>
+			</div>
+		</div>
+		<p class="cap">Energy, charging: the range takes the place of "up to 80%", which doesn't fit beside it.</p>
+	</div>
+	<div>
+		<div class="crop" style="width: 430px; height: 184px; background-image: var(--energy); background-position: -460px -184px;">
+			<div class="inner" style="left: -460px; top: -184px;">
+				<div class="using-cover"></div>
+				<div class="using tabular">Plugged in · 80% · 194 mi at 06:40</div>
+			</div>
+		</div>
+		<p class="cap">A reading over 30 minutes old while plugged in says when it's from, as the battery does now.</p>
+	</div>
+</div>
+
+</body>
+</html>

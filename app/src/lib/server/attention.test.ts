@@ -135,6 +135,15 @@ describe('attentionItems', () => {
 		expect(items.map((i) => [i.kind, i.level])).toEqual(expected);
 	});
 
+	it('says the car’s range is left out when Škoda fails, as it doesn’t show an old one (AB#221)', () => {
+		const items = attentionItems(signals({ sources: [fine('Weather'), failing('Škoda', ago(2))] }));
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({
+			what: 'Škoda isn’t updating',
+			means: expect.stringContaining('range is left out')
+		});
+	});
+
 	it('says how warm, and since when it has been warm or hot', () => {
 		const warm = attentionItems(signals({ temperature: { highest: 74, warmSince: ago(0.5), hotSince: null } }));
 		expect(warm[0]).toMatchObject({ what: 'The Pi is warm: 74 °C', since: ago(0.5) });

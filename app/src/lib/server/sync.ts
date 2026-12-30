@@ -25,6 +25,17 @@ export interface Snapshot<T> {
 	needsRoss: string | null;
 }
 
+/** A failure whose source said how long to wait before asking again, such as a 429 with Retry-After. */
+export class RetryLater extends Error {
+	readonly waitMs: number;
+
+	constructor(message: string, waitMs: number) {
+		super(message);
+		this.name = 'RetryLater';
+		this.waitMs = waitMs;
+	}
+}
+
 export interface SyncOptions<T> {
 	/** For the logs, such as "Calendar". A new sync with the same name takes the old one's place in `sourceHealth`. */
 	name: string;
@@ -131,7 +142,8 @@ export function createSync<T>(options: SyncOptions<T>): Sync<T> {
 	}
 
 	function due(): boolean {
-		const wait = failures === 0 ? everyMs() : Math.min(everyMs(), FIRST_RETRY_MS * 2 ** (failures - 1));
+		const backoff = failures === 0 ? everyMs() : Math.min(everyMs(), FIRST_RETRY_MS * 2 ** (failures - 1));
+		const wait = error instanceof RetryLater ? Math.max(backoff, error.waitMs) : backoff;
 		// Something kept from disk is shown, but checked again straight away.
 		return lastTry === -Infinity || clock() - lastTry >= wait;
 	}

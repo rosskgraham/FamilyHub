@@ -34,6 +34,8 @@ export const load: PageServerLoad = async () => {
 			slots: energy.slots,
 			live: energy.live,
 			charge: energy.charge,
+			range: energy.range,
+			carKey: energy.carKey,
 			today: energy.today,
 			needsRoss: energy.needsRoss
 		}

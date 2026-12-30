@@ -2,6 +2,7 @@
 import { runningBill, type Bill, type ReportedDay } from '#lib/bill.ts';
 import {
 	halfHoursOf,
+	type CarRange,
 	type Charge,
 	type ChargeReading,
 	type HalfHourUse,
@@ -87,6 +88,11 @@ export function sampleCharge(now: Date): { charge: Charge; chargeToday: ChargeRe
 	}
 	const last = chargeToday.at(-1)!;
 	return { charge: { ...last, limit: LIMIT }, chargeToday };
+}
+
+/** The sample car's battery and range as Škoda would give them, read 5 minutes ago. */
+export function sampleRange(now: Date): CarRange {
+	return { percent: LIMIT, miles: 194, at: new Date(now.getTime() - 5 * 60_000).toISOString() };
 }
 
 /**

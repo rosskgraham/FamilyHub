@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleBill, sampleCharge, sampleSlots, sampleUsage } from './sample.ts';
+import { sampleBill, sampleCharge, sampleRange, sampleSlots, sampleUsage } from './sample.ts';
 
 describe('sampleUsage', () => {
 	it('has today up to now, with the Half-hour it’s in partly used', () => {
@@ -40,6 +40,16 @@ describe('sampleCharge', () => {
 		expect(chargeToday[3]).toEqual({ at: '2026-10-28T00:30:00.000Z', percent: 56.4 });
 		expect(chargeToday.at(-1)).toEqual({ at: '2026-10-28T08:10:00.000Z', percent: 80 });
 		expect(charge).toEqual({ at: '2026-10-28T08:10:00.000Z', percent: 80, limit: 80 });
+	});
+});
+
+describe('sampleRange', () => {
+	it('is 80% and 194 miles, read 5 minutes ago', () => {
+		expect(sampleRange(new Date('2026-10-28T08:15:00Z'))).toEqual({
+			percent: 80,
+			miles: 194,
+			at: '2026-10-28T08:10:00.000Z'
+		});
 	});
 });
 

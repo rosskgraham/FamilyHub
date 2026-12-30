@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSync, forgetSyncs, sourceHealth, type Kept } from './sync.ts';
+import { createSync, forgetSyncs, RetryLater, sourceHealth, type Kept } from './sync.ts';
 import { recentDrops } from './drops.ts';
 import { TimedOut } from './timed-fetch.ts';
 
@@ -328,6 +328,27 @@ describe('createSync', () => {
 				['Heating sync failing, since 2026-11-24T18:41:18.000Z:', 'fetch failed (cause: ECONNRESET read ECONNRESET)']
 			]);
 			expect(info.mock.calls).toEqual([['Heating sync working again after 21 min, 11 failures']]);
+		});
+
+		it('waits as long as the source asked before trying again (AB#221)', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			let asked = 0;
+			const sync = createSync({
+				name: 'Škoda',
+				fetch: async () => {
+					asked++;
+					throw new RetryLater('answered 429', 40 * MINUTE);
+				},
+				everyMs: 15 * MINUTE,
+				clock
+			});
+			await sync.read();
+			now += 40 * MINUTE - 1;
+			await sync.read();
+			expect(asked).toBe(1);
+			now += 1;
+			await sync.read();
+			expect(asked).toBe(2);
 		});
 
 		it('says one failure, not failures, after a run of one', async () => {

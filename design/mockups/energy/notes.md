@@ -55,9 +55,22 @@ Above the Shopping list: Live demand, today's cost so far, and a car icon: grey 
 
 Built differently from board C, which showed the price now and the next cheap time (31 October 2026): with two fixed rates and a fixed window, those say the same thing every day, while usage, cost and the car change.
 
+## The car, from Škoda (AB#219, AB#221)
+
+Škoda launched an official API for owners in 2026, which [ADR 0007](../../../docs/adr/0007-energy-from-octopus-rates-and-the-zappi.md) predates. One request, `GET /api/v1/vehicles/{vin}` with an API key made in the MyŠkoda app, returns everything the car reports. Checked against the Household's car on 30 December 2026:
+
+- **Range and battery:** `charging.status.battery.remainingCruisingRangeInMeters` and `stateOfChargeInPercent`. The range is in metres: 206,000 matched the 128 miles MyŠkoda showed.
+- **Charging:** state, power, time to full, the charge limit and the plug. **Climate:** state, target temperature and window heating. **Odometer**, in km. **Lock state:** doors, windows, boot, bonnet and lights.
+- **Where it's parked:** latitude, longitude and a street address, only while `PARKED`. While it's moving the state is `IN_MOTION`, with no position.
+- **A picture of the car** (`renderUrl`): a side view on a transparent background, served without the key and cacheable for 30 days. Škoda's, so it isn't put in this public repo.
+- **Limits:** 50 requests an hour (the documentation says 20 and may change), and the key expires after about six months.
+- **What it can't do:** lock or unlock, or heat the seats or steering wheel. It can start the air conditioning, which [AB#220](https://rossgraham.visualstudio.com/FamilyHub/_workitems/edit/220) is for.
+
+Decided (30 December 2026): the range shows beside the battery on the Today view's Energy card and in Using now, plugged in or not; that battery and range both come from Škoda's reading, with Octopus keeping the charge line and limit on the chart; the key on the Pi is acceptable though it can also control charging and climate; and the Hub warns on the Energy card from 14 days before the key expires. Built in AB#221. Mockup: [`car-range.html`](car-range.html). A Car page is still to be decided (AB#219).
+
 ## Settings
 
-- **The Octopus account number and API key**, and **the Zappi's serial and myenergi API key**, are secrets, in Azure Key Vault like the others, and in `app/.env` on the PC.
+- **The Octopus account number and API key**, and **the Zappi's serial and myenergi API key**, are secrets, in Azure Key Vault like the others, and in `app/.env` on the PC. So are **the car's Škoda API key and VIN**.
 - **The rates aren't settings.** They come from the account's current agreement, so a renewal at new prices needs no change. The Off-peak window is part of the tariff, written into the Hub.
 
 ## Still open

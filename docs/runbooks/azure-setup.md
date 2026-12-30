@@ -90,7 +90,7 @@ The deployment's output gives `keyVaultName`, and the Application Insights conne
 
 ```
 vault=<keyVaultName>
-for name in google-client-id google-client-secret nest-project-id octopus-account octopus-api-key zappi-glo-sn zappi-glo-api-key home-latitude home-longitude; do
+for name in google-client-id google-client-secret nest-project-id octopus-account octopus-api-key zappi-glo-sn zappi-glo-api-key skoda-api-key skoda-vin home-latitude home-longitude; do
   read -rsp "$name: " value; echo
   az keyvault secret set --vault-name "$vault" --name "$name" --value "$value" --output none
 done
@@ -104,6 +104,8 @@ az keyvault secret delete --vault-name "$vault" --name chores-json
 ```
 
 The Pi's setup scripts copy the secrets to the Pi ([the Pi runbook](pi-setup.md), step 5). Any that are left out, the Hub shows sample data for. To change one later, set it again, then run the scripts with `--tags config`.
+
+`skoda-api-key` runs out about six months after it's made, and the Today view's Energy card says so from 14 days before. Make a new one in the MyŠkoda app, then change it the same way, here and in `app/.env`.
 
 ## Changing the resources
 

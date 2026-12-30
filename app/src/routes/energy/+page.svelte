@@ -28,6 +28,8 @@
 
 	const bandName = { 'off-peak': 'Off-peak', slot: 'Smart-charging slot', peak: 'Peak' };
 	const time = showTime;
+	// "Not plugged in · 100% · 243 mi" fits Using now's one line. An old range with its time is longer, so it's smaller.
+	const LONG_LINE = 30;
 
 	// Says when the Section isn't showing the real thing, or isn't up to date.
 	const note = $derived.by(() => {
@@ -66,7 +68,8 @@
 			<div class="eyebrow">Using now</div>
 			{#if energy.live}
 				<div class="big tabular">{formatKw(energy.live.watts)}</div>
-				<div class="sub">{carLine(energy.live.car, energy.charge, clock.now, clockFormat())}</div>
+				{@const line = carLine(energy.live.car, energy.charge, clock.now, clockFormat(), energy.range)}
+				<div class="sub" class:long={line.length > LONG_LINE}>{line}</div>
 			{:else}
 				<div class="none">Not reporting</div>
 				{#if energy.usageStatus.kind === 'stale' && energy.usageStatus.updatedAt}
@@ -272,6 +275,10 @@
 	}
 	.using .sub {
 		color: var(--dim);
+		white-space: nowrap;
+	}
+	.using .sub.long {
+		font-size: 20px;
 	}
 	.eyebrow {
 		font-size: 22px;

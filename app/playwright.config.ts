@@ -24,6 +24,8 @@ export const VOICE_URL = 'http://localhost:4178';
 export const NO_OCTOPUS_URL = 'http://localhost:4179';
 /** An eighth Hub, whose pretend Octopus has billed only gas, so This bill has no last-bill figure (AB#175). */
 export const PRETEND_OCTOPUS_URL = 'http://localhost:4180';
+/** A ninth Hub, whose pretend car isn't plugged in, and whose pretend Škoda key runs out in 8 days (AB#221). */
+export const PRETEND_CAR_URL = 'http://localhost:4181';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -82,6 +84,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: '',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -110,6 +114,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: '',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -138,6 +144,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: '',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -168,6 +176,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: '',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -195,6 +205,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: '',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -223,6 +235,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: '',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -253,6 +267,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: 'e2e-pretend',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -282,6 +298,8 @@ export default defineConfig({
 				OCTOPUS_API_KEY: 'e2e-pretend',
 				ZAPPI_GLO_SN: '',
 				ZAPPI_GLO_API_KEY: '',
+				SKODA_API_KEY: '',
+				SKODA_VIN: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -289,6 +307,37 @@ export default defineConfig({
 				HUB_NETWORK_FILE: NETWORK,
 				HUB_CONFIG_DIR: join(HOME, 'pretend-octopus', 'config'),
 				HUB_DATA_DIR: join(HOME, 'pretend-octopus', 'data'),
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
+			}
+		},
+		{
+			// The same build again, with a pretend Zappi and Škoda that answer every request themselves: the car unplugged,
+			// at 53% and 128 miles, and a key that runs out soon. Everything else is sample data, as on the second Hub.
+			command: 'npm run preview -- --port 4181 --strictPort',
+			url: PRETEND_CAR_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, 'e2e', 'pretend-car.mjs')).href}`,
+				CALENDAR_SOURCE: '',
+				GOOGLE_CLIENT_ID: '',
+				GOOGLE_CLIENT_SECRET: '',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: '',
+				OCTOPUS_API_KEY: '',
+				ZAPPI_GLO_SN: '10000001',
+				ZAPPI_GLO_API_KEY: 'e2e-pretend',
+				SKODA_API_KEY: 'e2e-pretend',
+				SKODA_VIN: 'E2EPRETEND0000000',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'pretend-car', 'config'),
+				HUB_DATA_DIR: join(HOME, 'pretend-car', 'data'),
 				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
 			}
 		}

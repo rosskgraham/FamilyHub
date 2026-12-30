@@ -2,10 +2,14 @@
 	import { showTime } from '#lib/show-time.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
 	import {
+		cardProblem,
 		cheapNow,
 		formatKw,
 		formatPounds,
+		formatRange,
 		totals,
+		type CarKey,
+		type CarRange,
 		type Charge,
 		type HalfHourUse,
 		type Live,
@@ -18,6 +22,8 @@
 		slots,
 		live,
 		charge,
+		range,
+		carKey,
 		today,
 		needsRoss
 	}: {
@@ -26,6 +32,10 @@
 		live: Live | null;
 		/** The car's battery, as Octopus last heard it. */
 		charge: Charge | null;
+		/** The car's battery and range from Škoda, or null when it can't be read. */
+		range: CarRange | null;
+		/** Set when Škoda's key runs out soon, or has. */
+		carKey: CarKey | null;
 		today: HalfHourUse[];
 		/** When each sync started failing, once it's been an hour. */
 		needsRoss: { octopus: string | null; zappi: string | null };
@@ -39,8 +49,9 @@
 	const spent = $derived(rates && totals(today, rates, slots));
 	const plugged = $derived(live !== null && live.car !== 'unplugged');
 	const charging = $derived(live?.car === 'charging');
-	// The battery shows beside the car only while it's plugged in, as on the Energy Section.
-	const percent = $derived(plugged && charge ? `${Math.round(charge.percent)}%` : null);
+	// Škoda's battery and range show beside the car, plugged in or not. Without them, Octopus's battery shows only while
+	// it's plugged in, as on the Energy Section.
+	const battery = $derived(range ? formatRange(range) : plugged && charge ? `${Math.round(charge.percent)}%` : null);
 	const carLabel = $derived(
 		(!live
 			? 'Car charger not reporting'
@@ -48,17 +59,16 @@
 				? 'Car charging'
 				: plugged
 					? 'Car plugged in'
-					: 'Car not plugged in') + (percent ? `, battery ${percent}` : '')
+					: 'Car not plugged in') +
+			(range
+				? `, battery ${Math.round(range.percent)}%, range ${range.miles} miles`
+				: battery
+					? `, battery ${battery}`
+					: '')
 	);
 	const time = showTime;
-	// A sync failing for an hour says so here, where everyone looks, instead of the slot.
-	const problem = $derived.by(() => {
-		const { octopus, zappi } = needsRoss;
-		if (octopus && zappi) return `Energy not updating since ${time(octopus < zappi ? octopus : zappi)}`;
-		if (octopus) return `Prices not updating since ${time(octopus)}`;
-		if (zappi) return `Car charger quiet since ${time(zappi)}`;
-		return null;
-	});
+	// A sync failing for an hour, or Škoda's key running out, says so here, where everyone looks, instead of the slot.
+	const problem = $derived(cardProblem(needsRoss, carKey, time));
 </script>
 
 <!-- The Today view's glance at Energy: what the house is using, what today has cost, whether the car's plugged in,
@@ -67,7 +77,7 @@ and a Smart-charging slot when there is one. Opens the Energy Section. -->
 	<div class="head">
 		<span class="title">Energy</span>
 		{#if live}
-			<!-- The car: grey when it's unplugged, amber when it's plugged in, with a pulsing bolt while it charges, and its battery beside it while plugged in. -->
+			<!-- The car: grey when it's unplugged, amber when it's plugged in, with a pulsing bolt while it charges, and its battery and range beside it. -->
 			<span class="car" class:plugged role="img" aria-label={carLabel} title={carLabel}>
 				{#if charging}
 					<svg class="bolt" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -93,7 +103,7 @@ and a Smart-charging slot when there is one. Opens the Energy Section. -->
 						d="M19 18v2"
 					/>
 				</svg>
-				{#if percent}<span class="percent tabular" aria-hidden="true">{percent}</span>{/if}
+				{#if battery}<span class="battery tabular" aria-hidden="true">{battery}</span>{/if}
 			</span>
 		{/if}
 		<svg
@@ -162,8 +172,9 @@ and a Smart-charging slot when there is one. Opens the Energy Section. -->
 	.car.plugged {
 		color: var(--plugged);
 	}
-	.percent {
+	.battery {
 		margin-left: 6px;
+		white-space: nowrap;
 		font-size: 28px;
 		font-weight: 700;
 	}
