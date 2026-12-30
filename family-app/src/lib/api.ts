@@ -2,6 +2,7 @@
 import { Rejected, SignedOut, type Changes, type ListApi, type Operation } from './shopping.svelte.ts';
 import { Duplicate, HubFull, Missing, Refused, type PhotoApi } from './photos.svelte.ts';
 import type { HubPhotoApi, PhotoOperation, PhotosCaughtUp } from './hub-photos.svelte.ts';
+import type { RunningApi, RunningChanges, RunningOperation } from './running.svelte.ts';
 import type { TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 
 /** An access token for the API, or null when the person must sign in again. */
@@ -70,6 +71,27 @@ export function backendTodos(apiUrl: string, token: Token, fetchFn: typeof fetch
 		},
 		async changes(after: number): Promise<TodoChanges> {
 			return (await call(`/lists/todos/items?after=${after}`)).json();
+		}
+	};
+}
+
+/** The backend's Running (AB#216): POST /running/operations, GET /running?after=n, and who is signed in. */
+export function backendRunning(apiUrl: string, token: Token, fetchFn: typeof fetch = fetch): RunningApi {
+	const call = caller(apiUrl, token, fetchFn);
+	return {
+		async send(operations: RunningOperation[]) {
+			await call('/running/operations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ operations })
+			});
+		},
+		async changes(after: number): Promise<RunningChanges> {
+			return (await call(`/running?after=${after}`)).json();
+		},
+		async me() {
+			const { member_id } = (await (await call('/me')).json()) as { member_id?: string | null };
+			return member_id ?? null;
 		}
 	};
 }

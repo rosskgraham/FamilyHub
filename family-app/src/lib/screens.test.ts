@@ -1,9 +1,11 @@
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeTodos } from './fakes.ts';
+import { FakeRunning, FakeTodos } from './fakes.ts';
 import Problem from './Problem.svelte';
 import Refused from './Refused.svelte';
 import Regulars from './Regulars.svelte';
+import Running from './Running.svelte';
+import { RunningBoard } from './running.svelte.ts';
 import Shopping from './Shopping.svelte';
 import { ShoppingList, SignedOut, type ServerItem } from './shopping.svelte.ts';
 import SignIn from './SignIn.svelte';
@@ -370,7 +372,7 @@ describe('the To-dos screens (AB#120)', () => {
 	it('the tabs, with the list showing marked', () => {
 		const body = render(Tabs, { props: { tab: 'todos' } }).body;
 
-		expect(text(body)).toBe('Shopping To-dos Photos');
+		expect(text(body)).toBe('Shopping To-dos Photos Running');
 		expect(body).toMatch(/aria-current="page"[^>]*>.*To-dos/s);
 		expect(body.match(/aria-current/g)).toHaveLength(1);
 	});
@@ -430,5 +432,75 @@ describe('Regulars (AB#111)', () => {
 		const body = render(Regulars, { props: { list, open: true } }).body;
 
 		expect(text(body)).toContain("Nothing to suggest Regulars come from what's been bought in the last 12 weeks.");
+	});
+});
+
+describe('Running (AB#216, boards A to D)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 11, 29, 10, 0));
+	});
+	afterEach(() => vi.useRealTimers());
+
+	const signedIn = { firstName: 'Ross', initial: 'R', onsignout: noop, onsignin: noop };
+
+	/** Alex, with results at two events, and Sam, with none: made up. */
+	async function running() {
+		const backend = new FakeRunning();
+		backend.addEvent({ id: '1500', name: '1500m', kind: 'time', spec: null, place: 'outdoor' });
+		backend.addEvent({ id: '80h', name: '80m hurdles', kind: 'time', spec: '84cm', place: 'outdoor' });
+		backend.elsewhere({ type: 'add_athlete', athlete_id: 'alex', name: 'Alex' });
+		backend.elsewhere({ type: 'add_athlete', athlete_id: 'sam', name: 'Sam' });
+		const result = (result_id: string, event_id: string, mark: number, date: string, meeting: string) =>
+			backend.elsewhere({ type: 'add_result', result_id, athlete_id: 'alex', event_id, mark, date, meeting, age_group: 'U16' });
+		result('r1', '1500', 281.27, '2026-12-20', 'County Open');
+		result('r2', '80h', 12.64, '2026-08-09', 'League match 4');
+		const board = new RunningBoard(backend);
+		board.restore(undefined);
+		await board.refresh();
+		board.stop();
+		return board;
+	}
+
+	it('A: a card for each event, the PB as written on the results, a new one green, and the tabs below', async () => {
+		const body = render(Running, { props: { board: await running(), ...signedIn } }).body;
+
+		expect(text(body)).toBe(
+			'PBs 2 events · last result 20 Dec Alex R 1500m Outdoor · U16 New PB 4:41.27 20 Dec 2026 · County Open ' +
+				'80m hurdles 84cm · U16 12.64 9 Aug 2026 · League match 4 Add a result'
+		);
+		expect(body.match(/<li class="(?:[^"]* )?new[ "]/g)).toHaveLength(1);
+	});
+
+	it('B: the athletes under the pill, each with how many events, and Add an athlete', async () => {
+		const body = render(Running, { props: { board: await running(), ...signedIn, switching: true } }).body;
+
+		expect(text(body)).toContain('Alex R Alex 2 events Sam No results yet Add an athlete');
+		expect(body).toMatch(/role="menuitemradio" aria-checked="true"[^>]*>s*Alex/);
+	});
+
+	it('C: an athlete with no results', async () => {
+		const board = await running();
+		board.select('sam');
+		const body = render(Running, { props: { board, ...signedIn } }).body;
+
+		expect(text(body)).toContain("PBs No results yet Sam R No results yet Add Sam's first result after a race or a meet");
+	});
+
+	it('D: the form, with the event, mark, date, meeting and age group, starting from the last age group', async () => {
+		const body = render(Running, { props: { board: await running(), ...signedIn, adding: true } }).body;
+
+		expect(body).toContain('role="dialog" aria-label="Add a result"');
+		expect(text(body)).toContain('Add a result for Alex Cancel Event 1500m · Outdoor Mark Date Tue 29 Dec 2026');
+		expect(text(body)).toContain('Meeting Age group Save');
+		expect(body).toMatch(/aria-label="Age group"[^>]*value="U16"/);
+	});
+
+	it('with no athletes, the button adds one', () => {
+		const board = new RunningBoard(new FakeRunning());
+		const body = render(Running, { props: { board, ...signedIn } }).body;
+
+		expect(text(body)).toContain('No athletes yet');
+		expect(text(body)).toContain('Add the first one with the button below. Add an athlete');
 	});
 });
