@@ -4,6 +4,7 @@
 		carStateLine,
 		chargingText,
 		climateText,
+		leaseText,
 		mileageText,
 		statusText,
 		updatedText,
@@ -37,6 +38,7 @@
 	{@const tile = chargingText(charging, car.slots, clock.now, clockFormat())}
 	{@const inside = climateText(climate)}
 	{@const { lock, rows } = statusText(status)}
+	{@const lease = car.lease && mileage.miles !== null ? leaseText(car.lease, mileage.miles) : null}
 	<div class="left">
 		<section class="card hero">
 			<div class="picture">
@@ -87,10 +89,19 @@
 				{#each inside.lines as line (line)}<div class="line tabular">{line}</div>{/each}
 				{#if updated(climate)}<div class="foot tabular">{updated(climate)}</div>{/if}
 			</section>
-			<section class="card tile mileage">
+			<section class="card tile mileage" class:over={lease?.over}>
 				<div class="eyebrow">Mileage</div>
 				<div class="value tabular">{mileageText(mileage)}</div>
-				{#if mileage.miles !== null}<div class="line">on the clock</div>{/if}
+				{#if lease}
+					<div class="allowance">
+						<div class="used">
+							<div class="used-fill" style:width="{lease.barPercent}%"></div>
+							<div class="mark" style:left="{lease.pacePercent}%"></div>
+						</div>
+					</div>
+					<div class="pace-line tabular">{lease.pace}</div>
+					{#each lease.heading as line (line)}<div class="line tabular">{line}</div>{/each}
+				{:else if mileage.miles !== null}<div class="line">on the clock</div>{/if}
 				{#if updated(mileage)}<div class="foot tabular">{updated(mileage)}</div>{/if}
 			</section>
 		</div>
@@ -300,6 +311,46 @@
 		font-size: 22px;
 		font-weight: 600;
 		color: var(--dim);
+	}
+	/* The Mileage tile's bar (AB#223): miles so far out of the lease's allowance, with a mark at today's even pace. */
+	.allowance {
+		margin-top: 10px;
+	}
+	.used {
+		height: 24px;
+		border-radius: 12px;
+		background: var(--soft);
+		position: relative;
+	}
+	.used-fill {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: var(--car);
+		border-radius: 12px;
+	}
+	.mark {
+		position: absolute;
+		top: -6px;
+		bottom: -6px;
+		width: 4px;
+		margin-left: -2px;
+		border-radius: 2px;
+		background: var(--ink);
+	}
+	.pace-line {
+		font-size: 26px;
+		font-weight: 700;
+		color: var(--green-solid);
+	}
+	.mileage.over .used-fill {
+		background: var(--warn-fg);
+	}
+	.mileage.over .pace-line {
+		align-self: flex-start;
+		background: var(--warn-bg);
+		color: var(--warn-fg);
+		padding: 4px 14px;
+		border-radius: 14px;
 	}
 	.tile.cheap {
 		background: var(--off-peak-bg);

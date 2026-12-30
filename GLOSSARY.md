@@ -306,6 +306,10 @@ _Avoid_: Car section, car dashboard
 How far the car has been driven in all, in whole miles, from its odometer.
 _Avoid_: Range (how far it can still go), odometer
 
+**Lease allowance**:
+The miles the car's lease allows in all: its miles a year times its years, such as 60,000 for 4 years at 15,000. The Mileage tile compares the Mileage with an even pace through it, "under pace" or "over pace", and says where it's heading by the lease's end at the last 60 days' rate. The lease's dates are settings, never in the repo.
+_Avoid_: Mileage limit, excess
+
 **Half-hour**:
 One of the periods each day is measured and costed in, starting on the hour or half past: 48 a day, or 46 and 50 when the clocks change.
 _Avoid_: Slot, period, interval

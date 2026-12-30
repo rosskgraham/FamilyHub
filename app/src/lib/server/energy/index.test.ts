@@ -651,4 +651,61 @@ describe('createEnergy', () => {
 		expect(result.status.kind).toBe('live');
 		expect(result.usageStatus).toEqual({ kind: 'stale', updatedAt: null });
 	});
+
+	// AB#223: the mileage against the lease. A made-up lease: 4 years from 1 March 2026 at 15,000 miles a year.
+	describe('the car’s mileage against its lease', () => {
+		const lease = {
+			lease: { start: '2026-03-01', years: 4, milesPerYear: 15_000 },
+			known: [{ day: '2026-09-28', miles: 5000 }]
+		};
+		const at = '2026-10-28T07:52:00.000Z';
+		const car = (miles: number | null) => ({
+			async read() {
+				return { reading: { ...unknownCar, mileage: { at, miles } }, pictureUrl: null };
+			},
+			key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState
+		});
+		const page = async (sources: Parameters<typeof createEnergy>[0]) => {
+			const result = await createEnergy(sources)();
+			return result.car.kind === 'car' ? result.car : null;
+		};
+		const sources = (
+			miles: number | null,
+			withLease: typeof lease | null = lease
+		): Parameters<typeof createEnergy>[0] => ({
+			octopus: null,
+			zappi: null,
+			skoda: car(miles),
+			picture: createCarPicture({ files, clock }),
+			openStore: () => openUsageStore(':memory:'),
+			files,
+			clock,
+			lease: withLease
+		});
+
+		it('works the pace and the heading out from the known readings and today’s', async () => {
+			const result = await page(sources(7350));
+			// 241 days in: 9,897 at an even pace. 2,350 miles in 30 days: 78 a day over 1,220 days to 1 March 2030.
+			expect(result?.lease).toMatchObject({ allowance: 60_000, over: -2550, heading: { kind: 'projected' } });
+			expect(result?.lease?.heading).toEqual({
+				kind: 'projected',
+				miles: Math.round((7350 + (2350 / 30) * 1220) / 100) * 100
+			});
+		});
+
+		it('keeps the first reading of the day, and nothing else, in car-mileage.json', async () => {
+			await page(sources(7350));
+			expect(JSON.parse(files.saved.get('car-mileage.json')!)).toEqual({ '2026-10-28': 7350 });
+		});
+
+		it('is left out without the lease’s settings, or a reading', async () => {
+			expect((await page(sources(7350, null)))?.lease).toBeNull();
+			expect((await page(sources(null)))?.lease).toBeNull();
+		});
+
+		it('is left out after the lease’s end', async () => {
+			now = Date.parse('2030-03-05T08:15:00Z');
+			expect((await page(sources(59_000)))?.lease).toBeNull();
+		});
+	});
 });

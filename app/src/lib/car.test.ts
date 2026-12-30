@@ -3,6 +3,7 @@ import {
 	carStateLine,
 	chargingText,
 	climateText,
+	leaseText,
 	mileageText,
 	statusText,
 	unknownCar,
@@ -10,6 +11,7 @@ import {
 	type CarCharging,
 	type CarStatus
 } from './car.ts';
+import type { LeaseMileage } from './lease.ts';
 
 // Wednesday 28 October 2026, 08:15 in the UK.
 const now = new Date('2026-10-28T08:15:00Z');
@@ -108,6 +110,42 @@ describe('mileageText', () => {
 	it('is in whole miles', () => {
 		expect(mileageText({ at, miles: 7288 })).toBe('7,288 miles');
 		expect(mileageText({ at, miles: null })).toBe('Not known');
+	});
+});
+
+describe('leaseText', () => {
+	const lease: LeaseMileage = {
+		allowance: 60_000,
+		pace: 9900,
+		over: -2550,
+		end: '2030-03-01',
+		heading: { kind: 'projected', miles: 46_400 }
+	};
+
+	it('says how far under pace, with the bar and the pace mark', () => {
+		expect(leaseText(lease, 7350)).toEqual({
+			barPercent: 12.25,
+			pacePercent: 16.5,
+			pace: '2,550 under pace',
+			over: false,
+			heading: ['Heading for 46,400 of 60,000', 'by Mar 2030']
+		});
+	});
+
+	it('says how far over pace', () => {
+		const text = leaseText({ ...lease, over: 700 }, 10_600);
+		expect(text).toMatchObject({ pace: '700 over pace', over: true });
+		expect(leaseText({ ...lease, over: 0 }, 9900)).toMatchObject({ pace: 'On pace', over: false });
+	});
+
+	it('says when it will start when it’s too early to say where it’s heading', () => {
+		expect(leaseText({ ...lease, heading: { kind: 'from', day: '2026-11-11' } }, 7350).heading).toEqual([
+			'Heading for: from 11 Nov'
+		]);
+	});
+
+	it('keeps the bar within its track', () => {
+		expect(leaseText(lease, 70_000).barPercent).toBe(100);
 	});
 });
 
