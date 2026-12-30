@@ -2,9 +2,17 @@
 // the Hub starts. It answers every request to myenergi and Škoda itself, with made-up figures: the car isn't plugged in,
 // it's at 53% with 206 km (128 miles) left, and the key runs out on 5 November (AB#221). The Car page's other parts are
 // made up too, and so is the picture, a single blue dot (AB#219). Nothing reaches either.
+//
+// With PRETEND_CAR_COMMANDS set (AB#220), the car's climate is off, and each command the Hub sends is added to that file
+// as a line of JSON, answered with Škoda's 202. After a start, the car reports heating, ready at 08:30.
+import { appendFileSync } from 'node:fs';
+
 const PICTURE = 'https://pictures.example.test/car.png';
 const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQCTv5HwAEKAJDqEqcbAAAAABJRU5ErkJggg==';
+const COMMANDS = process.env.PRETEND_CAR_COMMANDS;
 const realFetch = globalThis.fetch;
+/** The car's climate, once it's been sent a command. */
+let climate = 'OFF';
 
 /** @type {typeof fetch} */
 globalThis.fetch = async (input, init) => {
@@ -16,8 +24,28 @@ globalThis.fetch = async (input, init) => {
 	}
 	if (url.href === PICTURE)
 		return new Response(Buffer.from(DOT, 'base64'), { headers: { 'content-type': 'image/png' } });
+	if (url.hostname.endsWith('skoda-auto.cz') && init?.method === 'POST') {
+		if (!COMMANDS) return new Response(null, { status: 403 });
+		const command = url.pathname.split('/').slice(-2).join('/');
+		appendFileSync(
+			COMMANDS,
+			`${JSON.stringify({ command, body: init.body ? JSON.parse(String(init.body)) : null })}\n`
+		);
+		if (command === 'air-conditioning/start') climate = 'HEATING';
+		if (command === 'air-conditioning/stop') climate = 'OFF';
+		return new Response(null, { status: 202 });
+	}
 	if (url.hostname.endsWith('skoda-auto.cz')) {
 		const battery = { remainingCruisingRangeInMeters: 206000, stateOfChargeInPercent: 53 };
+		const airConditioning = COMMANDS
+			? {
+					state: climate,
+					targetTemperature: { value: climate === 'OFF' ? 18 : 21, unit: 'CELSIUS' },
+					windowHeating: { front: 'OFF', rear: 'OFF' },
+					...(climate === 'OFF' ? {} : { estimatedReachOfTargetTemperatureAt: '2026-10-28T08:30:00Z' }),
+					carCapturedTimestamp: '2026-10-28T08:10:00Z'
+				}
+			: undefined;
 		return Response.json(
 			{
 				vehicle: {
@@ -25,6 +53,7 @@ globalThis.fetch = async (input, init) => {
 					licensePlate: 'ZZ99 ZZZ',
 					renderUrl: PICTURE,
 					odometer: { mileageInKm: 11729, carCapturedTimestamp: '2026-10-27T18:03:44Z' },
+					airConditioning,
 					charging: {
 						isVehicleInSavedLocation: false,
 						status: { state: 'CONNECT_CABLE', battery },

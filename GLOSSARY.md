@@ -317,8 +317,12 @@ How far the car can go on the battery it has, in whole miles, as Škoda works it
 _Avoid_: Mileage (how far the car has been driven), distance
 
 **Car page**:
-The Hub's page about the car, opened from the Car tab after Energy or by tapping the car on the Today view's Energy card: its Range, battery, charging, climate, Mileage, and what's locked or open, from Škoda's last reading. It only reads.
+The Hub's page about the car, opened from the Car tab after Energy or by tapping the car on the Today view's Energy card: its Range, battery, charging, climate, Mileage, and what's locked or open, from Škoda's last reading. Its only command is Pre-heating.
 _Avoid_: Car section, car dashboard
+
+**Pre-heating**:
+Starting the car's air conditioning from the Car page's Climate tile, always to 21°, so the cabin is warm before going out. Held for a second to start, one tap to stop. On a warm day the car may cool to 21° instead.
+_Avoid_: Preconditioning, remote start, climate control
 
 **Mileage**:
 How far the car has been driven in all, in whole miles, from its odometer.

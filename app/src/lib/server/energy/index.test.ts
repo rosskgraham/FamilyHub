@@ -1,6 +1,6 @@
 import type { BillingPeriod, ReportedDay } from '#lib/bill.ts';
 import type { CarRange, Charge, Live, Slot } from '#lib/energy.ts';
-import { unknownCar, type CarPage } from '#lib/car.ts';
+import { unknownCar, type CarClimateState, type CarPage } from '#lib/car.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Minute } from './myenergi.ts';
 import { UnsupportedTariff, type Tariff } from './octopus.ts';
@@ -76,16 +76,29 @@ function fakeZappi() {
 	return zappi;
 }
 
-/** A car that answers with whatever the test sets, and counts how often it's asked. */
+/**
+ * A car that answers with whatever the test sets, and counts how often it's asked. It's unplugged, with its climate
+ * off, and takes every command it's sent (AB#220) without doing anything until the test says it reports it.
+ */
 function fakeSkoda() {
 	const skoda = {
 		answer: { percent: 53, miles: 128, at: '2026-10-28T08:03:44.000Z' } as CarRange | Error,
+		climate: 'off' as CarClimateState,
 		key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState,
 		asked: 0,
+		sent: [] as string[],
 		async read() {
 			skoda.asked++;
 			if (skoda.answer instanceof Error) throw skoda.answer;
-			return { reading: { ...unknownCar, charging: { ...unknownCar.charging, ...skoda.answer } }, pictureUrl: null };
+			const charging = { ...unknownCar.charging, state: 'unplugged' as const, ...skoda.answer };
+			const climate = { ...unknownCar.climate, state: skoda.climate };
+			return { reading: { ...unknownCar, charging, climate }, pictureUrl: null };
+		},
+		async startClimate() {
+			skoda.sent.push('start');
+		},
+		async stopClimate() {
+			skoda.sent.push('stop');
 		}
 	};
 	return skoda;
@@ -636,6 +649,128 @@ describe('createEnergy', () => {
 		});
 	});
 
+	// AB#220.
+	describe('pre-heating the car', () => {
+		type Shown = Extract<CarPage, { kind: 'car' }>;
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			vi.spyOn(console, 'info').mockImplementation(() => {});
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+		/** The clock and the Hub's timers, moved on together. */
+		const wait = async (ms: number) => {
+			now += ms;
+			await vi.advanceTimersByTimeAsync(ms);
+		};
+
+		it('reads the car every 30 seconds after a command until it reports it, then every 15 minutes', async () => {
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			await load();
+			expect(await load.climate('start')).toMatchObject({ kind: 'asked', ask: { kind: 'asking', command: 'start' } });
+			expect(skoda.sent).toEqual(['start']);
+			expect(((await load()).car as Shown).climateAsk).toMatchObject({ kind: 'asking' });
+			await wait(30_000);
+			await wait(30_000);
+			expect(skoda.asked).toBe(3);
+			skoda.climate = 'heating';
+			await wait(30_000);
+			expect(skoda.asked).toBe(4);
+			const car = (await load()).car as Shown;
+			expect(car.climateAsk).toBeNull();
+			expect(car.reading.climate.state).toBe('heating');
+			await wait(30_000);
+			expect(skoda.asked).toBe(4);
+			await wait(RANGE_MS - 30_000 - 1);
+			await load();
+			expect(skoda.asked).toBe(4);
+			await wait(1);
+			await load();
+			expect(skoda.asked).toBe(5);
+			expect(skoda.sent).toEqual(['start']);
+		});
+
+		it('says it didn’t start when the car hasn’t reported it in 5 minutes, and never sends it again itself', async () => {
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			await load();
+			await load.climate('start');
+			for (let i = 0; i < 10; i++) await wait(30_000);
+			expect(skoda.asked).toBe(11);
+			expect(((await load()).car as Shown).climateAsk).toMatchObject({ kind: 'failed', why: 'silent' });
+			for (let i = 0; i < 8; i++) {
+				await wait(RANGE_MS);
+				await load();
+			}
+			expect(skoda.sent).toEqual(['start']);
+			expect(skoda.asked).toBe(19);
+		});
+
+		it('refuses a start under 20% off the battery, and sends nothing', async () => {
+			const skoda = fakeSkoda();
+			skoda.answer = { percent: 19, miles: 40, at: null };
+			const load = energy({ skoda });
+			expect(await load.climate('start')).toEqual({ kind: 'not-allowed', why: 'low' });
+			expect(await load.climate('stop')).toMatchObject({ kind: 'asked' });
+			expect(skoda.sent).toEqual(['stop']);
+			skoda.sent = [];
+			const unknown = fakeSkoda();
+			unknown.answer = new Error('Škoda answered 503');
+			expect(await energy({ skoda: unknown }).climate('start')).toEqual({ kind: 'not-allowed', why: 'unknown' });
+			expect(skoda.sent).toEqual([]);
+			expect(unknown.sent).toEqual([]);
+		});
+
+		it('sends nothing with sample data, or without a Škoda key', async () => {
+			const sample = energy({ octopus: null, zappi: null });
+			expect(await sample.climate('start')).toBeNull();
+			expect((await sample()).car).toMatchObject({ kind: 'car', sample: true, climateAsk: null });
+			expect(await energy().climate('start')).toBeNull();
+			expect(((await energy({ skoda: fakeSkoda() })()).car as Shown).sample).toBe(false);
+		});
+
+		it('never lets the key or VIN reach the screen or the log when it sends a command', async () => {
+			const [vin, key] = ['TMBTESTVIN0000001', 'pretend-key-123'];
+			const fetcher = vi.fn(async (asked: string, init?: RequestInit) => {
+				if (asked.endsWith('/air-conditioning/start')) return new Response(null, { status: 202 });
+				if (asked.endsWith('/air-conditioning/stop')) return new Response(`${vin} ${key}`, { status: 503 });
+				if (init?.method) throw new Error(`Not a request the Hub sends: ${init.method} ${asked}`);
+				return Response.json({
+					vehicle: {
+						vin,
+						charging: { status: { state: 'CONNECT_CABLE', battery: { stateOfChargeInPercent: 53 } } },
+						airConditioning: { state: 'OFF' }
+					}
+				});
+			});
+			vi.stubGlobal('fetch', fetcher);
+			try {
+				const load = energy({ skoda: new Skoda(vin, key) });
+				await load();
+				expect(await load.climate('start')).toMatchObject({ ask: { kind: 'asking' } });
+				expect(await load.climate('stop')).toMatchObject({ ask: { kind: 'failed', why: 'unreachable' } });
+				await wait(30_000);
+				const result = await load();
+				const logged = [console.error, console.info]
+					.flatMap((log) => vi.mocked(log).mock.calls.flat())
+					.map(String)
+					.join(' ');
+				expect(logged).toContain('Škoda climate stop failed: Škoda answered 503');
+				for (const place of [JSON.stringify(result), logged])
+					for (const secret of [vin, key]) expect(place).not.toContain(secret);
+				const posts = fetcher.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => url);
+				expect(posts.map((url) => url.split('/').slice(-2).join('/'))).toEqual([
+					'air-conditioning/start',
+					'air-conditioning/stop'
+				]);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		});
+	});
+
 	it('still shows Octopus when the Zappi breaks', async () => {
 		const result = await createEnergy({
 			octopus,
@@ -663,7 +798,10 @@ describe('createEnergy', () => {
 			async read() {
 				return { reading: { ...unknownCar, mileage: { at, miles } }, pictureUrl: null };
 			},
-			key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState
+			key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState,
+			// AB#220: never sent anything here.
+			startClimate: () => Promise.reject(new Error('Not sent in these tests')),
+			stopClimate: () => Promise.reject(new Error('Not sent in these tests'))
 		});
 		const page = async (sources: Parameters<typeof createEnergy>[0]) => {
 			const result = await createEnergy(sources)();

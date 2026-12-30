@@ -102,26 +102,45 @@ const ago = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 6
 /**
  * The sample Car page, with the mockup's figures (AB#219): read 23 minutes ago and not plugged in. The previews are its
  * other cases: `charging` in a Smart-charging slot, `open` with things left open, and `unknown` with nothing read; and
- * the Mileage tile's (AB#223) `over` pace and `early`, too soon to say where it's heading.
+ * the Mileage tile's (AB#223) `over` pace and `early`, too soon to say where it's heading; and pre-heating's (AB#220):
+ * `asking` the car, `heating` with its ready time, the battery too `low`, and `failed`.
  */
 export function sampleCar(now: Date, preview: string | null = null): CarPage {
 	const at = ago(now, 23);
 	const reading: CarReading = {
 		name: 'Family car',
 		charging: { ...unknownCar.charging, at, percent: 53, miles: 128, limit: 80, state: 'unplugged' },
-		climate: { at, state: 'off', target: 18, windowHeating: false },
+		climate: { at, state: 'off', target: 18, windowHeating: false, readyAt: null },
 		mileage: { at, miles: 7350 },
 		status: { at, locked: true, doors: 'shut', windows: 'shut', boot: 'shut', bonnet: 'shut', lights: 'off' }
 	};
-	const car: CarPage = {
+	const car: Extract<CarPage, { kind: 'car' }> = {
 		kind: 'car',
 		reading,
 		silentSince: null,
 		atHome: false,
 		slots: [],
 		picture: null,
+		climateAsk: null,
+		sample: true,
 		lease: null
 	};
+	// Pre-heating (AB#220), as in board D: asked, heating, the battery too low, and didn't start.
+	if (preview === 'asking') return { ...car, climateAsk: { kind: 'asking', command: 'start', since: ago(now, 0) } };
+	if (preview === 'heating') {
+		const climate = {
+			at: ago(now, 1),
+			state: 'heating',
+			target: 21,
+			windowHeating: false,
+			readyAt: ago(now, -15)
+		} as const;
+		return { ...car, reading: { ...reading, climate } };
+	}
+	if (preview === 'low')
+		return { ...car, reading: { ...reading, charging: { ...reading.charging, percent: 15, miles: 36 } } };
+	if (preview === 'failed')
+		return { ...car, climateAsk: { kind: 'failed', command: 'start', why: 'silent', at: ago(now, 0) } };
 	if (preview === 'charging') {
 		const fullAt = ukTime(addDays(dayKey(now), 1), '06:40').toISOString();
 		const charging = { at: ago(now, 5), percent: 62, miles: 150, limit: 80, kw: 7.2, milesAnHour: 18, fullAt };

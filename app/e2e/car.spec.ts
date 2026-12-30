@@ -1,6 +1,13 @@
 // The Car page (AB#219). Its screenshots are in views.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
-import { NO_OCTOPUS_URL, NOW, PRETEND_CAR_URL } from '../playwright.config.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+	NO_OCTOPUS_URL,
+	NOW,
+	PRETEND_CAR_CLIMATE_URL,
+	PRETEND_CAR_COMMANDS,
+	PRETEND_CAR_URL
+} from '../playwright.config.ts';
 
 test.beforeEach(async ({ page }) => {
 	// The browser's clock, to match the server's HUB_NOW.
@@ -72,6 +79,96 @@ test.describe('with a pretend Škoda', () => {
 		await expect(page.locator('.climate')).toContainText('Not known');
 		await expect(page.locator('.lock')).toHaveText('Lock not known');
 		expect(await page.content()).not.toContain('ZZ99');
+	});
+});
+
+// Pre-heating (AB#220).
+test.describe('pre-heating', () => {
+	const climate = (page: Page) => page.locator('.climate');
+
+	test.describe('with a pretend Škoda', () => {
+		test.use({ baseURL: PRETEND_CAR_CLIMATE_URL });
+
+		/** The commands the pretend Škoda has been sent. */
+		const sent = () =>
+			existsSync(PRETEND_CAR_COMMANDS)
+				? readFileSync(PRETEND_CAR_COMMANDS, 'utf8')
+						.trim()
+						.split('\n')
+						.map((line) => JSON.parse(line) as { command: string; body: unknown })
+				: [];
+
+		test('a tap does nothing, and holding for a second sends one start', async ({ page }) => {
+			await page.goto('/car');
+			const button = climate(page).getByRole('button', { name: 'Hold to heat to 21°' });
+			await expect(climate(page)).toContainText('Off');
+			await button.click();
+			// Longer than the hold, so a start would have gone.
+			await page.waitForTimeout(1500);
+			await expect(button).toBeVisible();
+			expect(sent()).toEqual([]);
+
+			const box = (await button.boundingBox())!;
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			await page.mouse.down();
+			await page.waitForTimeout(1200);
+			await page.mouse.up();
+			await expect(climate(page)).toContainText('Asking the car…');
+			await expect(climate(page).getByRole('button')).toHaveCount(0);
+			await expect.poll(sent).toEqual([
+				{
+					command: 'air-conditioning/start',
+					body: { targetTemperature: { value: 21, unit: 'CELSIUS' }, airConditioningWithoutExternalPower: true }
+				}
+			]);
+			// The page asks the Hub again, and it hasn't sent anything more.
+			await page.reload();
+			await expect(climate(page)).toContainText('Asking the car…');
+			expect(sent()).toHaveLength(1);
+		});
+	});
+
+	test.describe('with sample data', () => {
+		test('it plays out, and nothing is sent', async ({ page }) => {
+			const asked: string[] = [];
+			page.on('request', (request) => {
+				if (request.url().includes('/api/car/climate')) asked.push(request.url());
+			});
+			await page.goto('/car');
+			const button = climate(page).getByRole('button', { name: 'Hold to heat to 21°' });
+			const box = (await button.boundingBox())!;
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			await page.mouse.down();
+			await page.waitForTimeout(1200);
+			await page.mouse.up();
+			await expect(climate(page)).toContainText('Asking the car…');
+			await expect(climate(page)).toContainText('Heating to 21°');
+			await expect(climate(page)).toContainText('Ready about 08:30');
+			await climate(page).getByRole('button', { name: 'Stop' }).click();
+			await expect(climate(page)).toContainText('Asking the car…');
+			await expect(climate(page).getByRole('button', { name: 'Hold to heat to 21°' })).toBeVisible();
+			expect(asked).toEqual([]);
+		});
+
+		test('there’s no button under 20% off the battery', async ({ page }) => {
+			await page.goto('/car?car=low');
+			await expect(climate(page)).toContainText('Battery under 20%, so plug it in to heat');
+			await expect(climate(page).getByRole('button')).toHaveCount(0);
+		});
+
+		// Board D of design/mockups/energy/car-page.html.
+		for (const state of ['off', 'asking', 'heating', 'low', 'failed'])
+			for (const theme of ['day', 'evening'])
+				test(`the Climate tile, ${state}, in the ${theme} theme`, async ({ page }) => {
+					await page.goto(`/car?car=${state === 'off' ? 'none' : state}&theme=${theme}`);
+					await page.evaluate(() => document.fonts.ready);
+					const tile = climate(page);
+					// Nothing cut off.
+					for (const part of await tile.locator('.value, .line, button').all())
+						expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5)).toBe(true);
+					expect(await tile.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+					await expect(tile).toHaveScreenshot(`car-climate-${state}${theme === 'day' ? '' : '-evening'}.png`);
+				});
 	});
 });
 

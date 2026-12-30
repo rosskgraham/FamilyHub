@@ -17,7 +17,7 @@ The Household is on Intelligent Octopus Go: a Peak rate and an Off-peak rate, fi
 - **The Car page** (AB#219, amended 30 December 2026) shows the rest of that reading: `include=charging,info,status,airConditioning,odometer`. It never asks for `parkingPosition`, so it never receives where the car is parked. Škoda can leave out any part or field, and add new values, so each is read by itself: one that's missing or new shows as "Not known", and never costs the range and battery. Each part says when the car sent it. When Škoda can't be read, the page keeps the last reading, in memory only, and after an hour says since when.
 - The number plate comes with `info`, for the car's name and picture. It's dropped as it arrives, like the VIN: neither is kept, sent to the screen or logged.
 - The Hub's server fetches Škoda's picture of the car (`renderUrl`), without the key and over https only, and keeps it in the data folder for 30 days, so the screen never asks Škoda for anything. The picture is Škoda's, so it's never in this public repo: sample data and the tests use a plain drawing, which also shows when there's no picture.
-- **The key can do more than the Hub does.** Škoda has no read-only key, and this one can also start and stop charging and the air conditioning, and read where the car is parked. That's accepted: it can't lock or unlock the car, it isn't the Škoda account's password, and it can be revoked in the app. The Hub only reads.
+- **The key can do more than the Hub does.** Škoda has no read-only key, and this one can also start and stop charging and the air conditioning, and read where the car is parked. That's accepted: it can't lock or unlock the car, it isn't the Škoda account's password, and it can be revoked in the app. The Hub only reads, except to start and stop the air conditioning ([ADR 0022](0022-the-hub-may-pre-heat-the-car.md)).
 
 **This bill** (AB#174, amended 20 December 2026) comes from Octopus as well. The Energy Section shows the current billing period so far, usage plus the standing charge, so it heads towards the figure on the bill:
 
@@ -41,7 +41,7 @@ Because the myenergi API is unofficial, it can change or stop without notice, an
 - Rates never depend on myenergi. If the Zappi stops reporting, the Energy Section still shows the price now and the next cheap time, and replaces Live demand with a plain "Car charger not reporting since 14:02".
 - A failed Octopus or myenergi sync for over an hour says so on the Today view's Energy card, "Prices not updating since 14:02 · ask Ross", and logs one line for the run of failures. Once the Hub has telemetry (ADR 0005), that line alerts Ross, the same as a failed Google sync.
 
-The Hub only reads. It never changes the Zappi's mode, starts charging, asks Octopus for a slot or sends the car a command; Octopus and the myenergi app keep doing that.
+The Hub only reads. It never changes the Zappi's mode, starts charging, asks Octopus for a slot or sends the car a command; Octopus and the myenergi app keep doing that. The one exception, since 30 December 2026, is starting and stopping the car's air conditioning to pre-heat it ([ADR 0022](0022-the-hub-may-pre-heat-the-car.md)).
 
 ## Considered Options
 

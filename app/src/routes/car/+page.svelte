@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import {
 		anyKnown,
 		carStateLine,
 		chargingText,
-		climateText,
+		climateTile,
 		leaseText,
 		mileageText,
 		statusText,
@@ -12,6 +13,7 @@
 	} from '#lib/car.ts';
 	import { clock } from '#lib/clock.svelte.ts';
 	import CarDrawing from '#lib/components/CarDrawing.svelte';
+	import { createPreheat } from '#lib/preheat.svelte.ts';
 	import { clockFormat } from '#lib/show-time.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -21,12 +23,22 @@
 	// A picture that won't load is as good as none.
 	let broken: string | null = $state(null);
 
+	const preheat = createPreheat({ now: () => clock.now, sample: () => car.kind === 'car' && car.sample });
+	// While the Hub waits for the car to report a command, the page asks the Hub's server more often than every minute,
+	// so the car's answer shows soon after it comes. Only the Hub's server asks Škoda.
+	const waiting = $derived(car.kind === 'car' && !car.sample && car.climateAsk?.kind === 'asking');
+	$effect(() => {
+		if (!waiting) return;
+		const timer = setInterval(() => void invalidateAll(), 10_000);
+		return () => clearInterval(timer);
+	});
+
 	const updated = (part: { at: string | null }) =>
 		anyKnown(part) ? updatedText(part.at, clock.now, clockFormat()) : null;
 </script>
 
 <!-- The Car page (AB#219): the car's range, battery, charging, climate and mileage, and what's locked or open, from
-Škoda's last reading. It only reads. -->
+Škoda's last reading. Its only command is pre-heating, on the Climate tile (AB#220). -->
 {#if car.kind === 'not-set-up'}
 	<section class="card not-set-up">
 		<div class="drawing"><CarDrawing /></div>
@@ -36,7 +48,8 @@
 {:else}
 	{@const { charging, climate, mileage, status } = car.reading}
 	{@const tile = chargingText(charging, car.slots, clock.now, clockFormat())}
-	{@const inside = climateText(climate)}
+	{@const shown = preheat.view(climate, car.climateAsk)}
+	{@const inside = climateTile(shown.climate, charging, shown.ask, clock.now, clockFormat())}
 	{@const { lock, rows } = statusText(status)}
 	{@const lease = car.lease && mileage.miles !== null ? leaseText(car.lease, mileage.miles) : null}
 	<div class="left">
@@ -83,11 +96,29 @@
 				{#each tile.lines as line (line)}<div class="line tabular">{line}</div>{/each}
 				<div class="foot">{tile.foot}</div>
 			</section>
-			<section class="card tile climate">
+			<section class="card tile climate" class:warm={inside.warm}>
 				<div class="eyebrow">Climate</div>
 				<div class="value">{inside.value}</div>
 				{#each inside.lines as line (line)}<div class="line tabular">{line}</div>{/each}
-				{#if updated(climate)}<div class="foot tabular">{updated(climate)}</div>{/if}
+				{#if inside.button?.command === 'start'}
+					<button
+						class="preheat"
+						class:holding={preheat.holding}
+						onpointerdown={() => preheat.press('start', shown.climate)}
+						onpointerup={preheat.letGo}
+						onpointerleave={preheat.letGo}
+						onpointercancel={preheat.letGo}
+						oncontextmenu={(e) => e.preventDefault()}
+					>
+						<span class="fill" aria-hidden="true"></span><b>{inside.button.label}</b>
+					</button>
+				{:else if inside.button}
+					<button class="preheat" onclick={() => preheat.tap('stop', shown.climate)}
+						><b>{inside.button.label}</b></button
+					>
+				{:else if inside.updated && updated(climate)}
+					<div class="foot tabular">{updated(climate)}</div>
+				{/if}
 			</section>
 			<section class="card tile mileage" class:over={lease?.over}>
 				<div class="eyebrow">Mileage</div>
@@ -360,6 +391,48 @@
 	.tile.cheap .line,
 	.tile.cheap .foot {
 		color: var(--cheap-fg);
+	}
+
+	/* Pre-heating (AB#220): the button fills as it's held, as "Hold to change" does in Settings. */
+	.preheat {
+		position: relative;
+		overflow: hidden;
+		flex: none;
+		margin-top: auto;
+		height: 88px;
+		border: none;
+		border-radius: 24px;
+		background: var(--soft);
+		color: var(--ink);
+		font: inherit;
+		font-size: 26px;
+		touch-action: none;
+		user-select: none;
+	}
+	.preheat .fill {
+		position: absolute;
+		inset: 0;
+		width: 0;
+		background: var(--line);
+	}
+	.preheat.holding .fill {
+		width: 100%;
+		transition: width 1s linear;
+	}
+	.preheat b {
+		position: relative;
+		font-weight: 700;
+	}
+	.tile.warm {
+		background: var(--warn-bg);
+	}
+	.tile.warm,
+	.tile.warm .eyebrow,
+	.tile.warm .line {
+		color: var(--warn-fg);
+	}
+	.tile.warm .preheat {
+		background: var(--card);
 	}
 
 	/* Locked, and anything open. */

@@ -1,11 +1,19 @@
 // The car, from Škoda's official MyŠkoda Public API (ADR 0007): its battery and range, and the rest of the Car page
 // (AB#219). Everything Škoda-specific is in this file, and its picture in car-picture.ts. The key can also control
-// charging and climate, but the Hub only reads, and never asks for the parking position. The number plate comes with
-// `info` and is dropped here, like the VIN. Neither they nor the key go in an error, as errors are logged.
-import type { CarChargingState, CarClimateState, CarOpening, CarReading } from '#lib/car.ts';
+// charging and climate, but the Hub only reads, never asks for the parking position, and sends only two commands:
+// start and stop the air conditioning (AB#220, ADR 0022). The number plate comes with `info` and is dropped here, like
+// the VIN. Neither they nor the key go in an error, as errors are logged.
+import {
+	PREHEAT_CELSIUS,
+	type CarChargingState,
+	type CarClimateState,
+	type CarOpening,
+	type CarReading,
+	type ClimateFailure
+} from '#lib/car.ts';
 import type { CarRange } from '#lib/energy.ts';
 import { RetryLater } from '../sync.ts';
-import { timedFetch } from '../timed-fetch.ts';
+import { timedFetch, TimedOut } from '../timed-fetch.ts';
 
 const VEHICLES = 'https://public.api.connect.skoda-auto.cz/api/v1/vehicles';
 const PARTS = 'charging,info,status,airConditioning,odometer';
@@ -132,7 +140,8 @@ export function toAnswer(response: unknown): SkodaAnswer {
 				at: instant(climate.carCapturedTimestamp),
 				state: known(climate.state, CLIMATE),
 				target: celsius(part(climate.targetTemperature)),
-				windowHeating: windowHeating(part(climate.windowHeating))
+				windowHeating: windowHeating(part(climate.windowHeating)),
+				readyAt: instant(climate.estimatedReachOfTargetTemperatureAt)
 			},
 			mileage: { at: instant(odometer.carCapturedTimestamp), miles: km(odometer.mileageInKm) },
 			status: {
@@ -162,7 +171,26 @@ export function retryAfterMs(header: string | null, now: number): number | null 
 	return Number.isNaN(ms) ? null : Math.max(0, ms);
 }
 
-/** Reads one car with an API key made in the MyŠkoda app. */
+/** A command Škoda didn't take: refused, told to wait, or not answered. It's never sent again by itself. */
+export class CommandFailed extends Error {
+	readonly why: Exclude<ClimateFailure, 'silent'>;
+
+	constructor(message: string, why: CommandFailed['why']) {
+		super(message);
+		this.name = 'CommandFailed';
+		this.why = why;
+	}
+}
+
+/** Why a request never got an answer, without anything it was sent: undici's code, such as ECONNRESET, if it has one. */
+function unreachable(e: unknown): CommandFailed {
+	if (e instanceof TimedOut) return new CommandFailed(e.message, 'unreachable');
+	const code = e instanceof Error ? (e.cause as { code?: unknown } | undefined)?.code : undefined;
+	const safe = typeof code === 'string' && /^[A-Z_]+$/.test(code) ? `: ${code}` : '';
+	return new CommandFailed(`Škoda couldn’t be reached${safe}`, 'unreachable');
+}
+
+/** Reads one car with an API key made in the MyŠkoda app, and starts and stops its air conditioning. */
 export class Skoda {
 	readonly #vin: string;
 	readonly #apiKey: string;
@@ -174,9 +202,43 @@ export class Skoda {
 		this.#apiKey = apiKey;
 	}
 
+	// Node's error for a header it can't send quotes the header, which would put the key in the log.
+	#keyIsSendable(): boolean {
+		return /^[\x21-\x7e]+$/.test(this.#apiKey);
+	}
+
+	/** Heats or cools the cabin to 21 °C, off the car's battery if it isn't plugged in. Škoda's 202 only means it's asked. */
+	startClimate(): Promise<void> {
+		return this.#command('start', {
+			targetTemperature: { value: PREHEAT_CELSIUS, unit: 'CELSIUS' },
+			airConditioningWithoutExternalPower: true
+		});
+	}
+
+	stopClimate(): Promise<void> {
+		return this.#command('stop');
+	}
+
+	/** One request, never tried again: a person asked for it, and only a person asks again. */
+	async #command(command: 'start' | 'stop', body?: object): Promise<void> {
+		if (!this.#keyIsSendable()) throw new CommandFailed('SKODA_API_KEY has a character a key can’t have', 'refused');
+		const url = `${VEHICLES}/${encodeURIComponent(this.#vin)}/air-conditioning/${command}`;
+		const headers: Record<string, string> = { 'X-API-Key': this.#apiKey };
+		if (body) headers['Content-Type'] = 'application/json';
+		let response: Response;
+		try {
+			response = await timedFetch(url, { method: 'POST', headers, body: body && JSON.stringify(body) });
+		} catch (e) {
+			throw unreachable(e);
+		}
+		if (response.status === 401) this.key.refused = true;
+		if (response.ok) return;
+		const why = response.status === 429 ? 'busy' : response.status >= 500 ? 'unreachable' : 'refused';
+		throw new CommandFailed(`Škoda answered ${response.status}`, why);
+	}
+
 	async read(): Promise<SkodaAnswer> {
-		// Node's error for a header it can't send quotes the header, which would put the key in the log.
-		if (!/^[\x21-\x7e]+$/.test(this.#apiKey)) throw new Error('SKODA_API_KEY has a character a key can’t have');
+		if (!this.#keyIsSendable()) throw new Error('SKODA_API_KEY has a character a key can’t have');
 		const response = await timedFetch(`${VEHICLES}/${encodeURIComponent(this.#vin)}?include=${PARTS}`, {
 			headers: { 'X-API-Key': this.#apiKey }
 		});

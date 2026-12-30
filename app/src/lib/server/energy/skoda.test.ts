@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { whyFailed } from '../logs.ts';
 import { createSync, forgetSyncs, RetryLater } from '../sync.ts';
-import { retryAfterMs, Skoda, toAnswer, toRange } from './skoda.ts';
+import { CommandFailed, retryAfterMs, Skoda, toAnswer, toRange } from './skoda.ts';
 
 // Made up, in the shape of a VIN, a key and a number plate.
 const VIN = 'TMBTESTVIN0000001';
@@ -81,7 +82,13 @@ describe('toAnswer', () => {
 					milesAnHour: null,
 					fullAt: null
 				},
-				climate: { at: '2026-12-30T10:30:00.000Z', state: 'off', target: 18, windowHeating: false },
+				climate: {
+					at: '2026-12-30T10:30:00.000Z',
+					state: 'off',
+					target: 18,
+					windowHeating: false,
+					readyAt: null
+				},
 				mileage: { at: '2026-12-30T09:00:00.000Z', miles: 7288 },
 				status: {
 					at: '2026-12-30T10:00:00.000Z',
@@ -232,6 +239,16 @@ describe('toAnswer', () => {
 	])('reads window heating %s at the front and %s at the back as %s', (front, rear, is) => {
 		expect(climate({ windowHeating: { front, rear } }).windowHeating).toBe(is);
 	});
+
+	// AB#220.
+	it('reads when the car expects to reach its temperature', () => {
+		const at = '2026-12-30T08:30:00Z';
+		expect(climate({ state: 'HEATING', estimatedReachOfTargetTemperatureAt: at }).readyAt).toBe(
+			'2026-12-30T08:30:00.000Z'
+		);
+		expect(climate({ state: 'HEATING', estimatedReachOfTargetTemperatureAt: 'soon' }).readyAt).toBeNull();
+		expect(climate({ state: 'HEATING' }).readyAt).toBeNull();
+	});
 });
 
 describe('toRange', () => {
@@ -346,6 +363,84 @@ describe('Skoda', () => {
 		// Not even the start of either: the JSON parser's own error quotes the first few characters.
 		expect(logged).not.toContain(VIN.slice(0, 8));
 		expect(logged).not.toContain(KEY.slice(0, 8));
+	});
+
+	// AB#220: the only commands, against a pretend Škoda.
+	describe('commands', () => {
+		const AC = `https://public.api.connect.skoda-auto.cz/api/v1/vehicles/${VIN}/air-conditioning`;
+		beforeEach(() => {
+			respond = () => new Response(null, { status: 202 });
+		});
+
+		it('starts heating to 21 °C, allowed off the car’s battery', async () => {
+			await new Skoda(VIN, KEY).startClimate();
+			expect(fetcher).toHaveBeenCalledTimes(1);
+			const [url, init] = fetcher.mock.calls[0]!;
+			expect(url).toBe(`${AC}/start`);
+			expect(init?.method).toBe('POST');
+			expect(init?.headers).toEqual({ 'X-API-Key': KEY, 'Content-Type': 'application/json' });
+			expect(JSON.parse(String(init?.body))).toEqual({
+				targetTemperature: { value: 21, unit: 'CELSIUS' },
+				airConditioningWithoutExternalPower: true
+			});
+		});
+
+		it('stops it', async () => {
+			await new Skoda(VIN, KEY).stopClimate();
+			expect(fetcher).toHaveBeenCalledTimes(1);
+			const [url, init] = fetcher.mock.calls[0]!;
+			expect(url).toBe(`${AC}/stop`);
+			expect(init).toMatchObject({ method: 'POST', headers: { 'X-API-Key': KEY } });
+			expect(init?.body).toBeUndefined();
+		});
+
+		it('can send nothing else: no other method sends a request but the read', () => {
+			expect(Object.getOwnPropertyNames(Skoda.prototype).sort()).toEqual([
+				'constructor',
+				'read',
+				'startClimate',
+				'stopClimate'
+			]);
+		});
+
+		it.each([
+			[409, 'refused'],
+			[400, 'refused'],
+			[401, 'refused'],
+			[429, 'busy'],
+			[500, 'unreachable'],
+			[503, 'unreachable']
+		] as const)('fails on a %i, as %s, without trying again', async (code, why) => {
+			respond = () => new Response(`${VIN} ${KEY}`, { status: code, headers: { 'Retry-After': '1' } });
+			const skoda = new Skoda(VIN, KEY);
+			for (const send of [() => skoda.startClimate(), () => skoda.stopClimate()]) {
+				fetcher.mockClear();
+				const error = await send().catch((e: unknown) => e);
+				expect(error).toBeInstanceOf(CommandFailed);
+				expect(error).toMatchObject({ why, message: `Škoda answered ${code}` });
+				expect(fetcher).toHaveBeenCalledTimes(1);
+			}
+			expect(skoda.key.refused).toBe(code === 401);
+		});
+
+		it('fails without trying again when Škoda can’t be reached, and never says the key or VIN', async () => {
+			respond = () => {
+				throw new TypeError('fetch failed', { cause: new Error(`${AC}/start ${KEY}`) });
+			};
+			const error = await new Skoda(VIN, KEY).startClimate().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(CommandFailed);
+			expect(error).toMatchObject({ why: 'unreachable' });
+			expect(fetcher).toHaveBeenCalledTimes(1);
+			expect(whyFailed(error)).not.toContain(VIN.slice(0, 8));
+			expect(whyFailed(error)).not.toContain(KEY.slice(0, 8));
+		});
+
+		it('sends nothing with a key that can’t be a header', async () => {
+			const error = await new Skoda(VIN, `${KEY}\nx`).startClimate().catch((e: unknown) => e);
+			expect(error).toMatchObject({ why: 'refused' });
+			expect(fetcher).not.toHaveBeenCalled();
+			expect(whyFailed(error)).not.toContain(KEY.slice(0, 8));
+		});
 	});
 
 	it('logs what Škoda leaves out once, until it changes', async () => {
