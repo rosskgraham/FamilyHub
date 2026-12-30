@@ -1,0 +1,217 @@
+// The Car page (AB#219): what one of Škoda's readings says about the car, and the words the page puts it in. Anything
+// Škoda left out, or gave a value the Hub doesn't know for, is null, and reads as "Not known".
+import { formatKw, type Slot } from './energy.ts';
+import { dayKey, formatShortDate, formatTime, type ClockFormat } from './time.ts';
+
+export type CarChargingState = 'charging' | 'error' | 'plugged' | 'unplugged';
+export type CarClimateState = 'off' | 'heating' | 'cooling' | 'ventilating';
+export type CarOpening = 'open' | 'shut';
+
+/** Each part has its own `at`: when the car sent it, as an ISO instant. */
+export interface CarCharging {
+	at: string | null;
+	/** 0 to 100. */
+	percent: number | null;
+	/** The Range, in whole miles. */
+	miles: number | null;
+	/** Where charging stops, 0 to 100. */
+	limit: number | null;
+	state: CarChargingState | null;
+	kw: number | null;
+	milesAnHour: number | null;
+	/** When charging should finish, as an ISO instant. */
+	fullAt: string | null;
+}
+
+export interface CarClimate {
+	at: string | null;
+	state: CarClimateState | null;
+	/** Degrees Celsius. */
+	target: number | null;
+	windowHeating: boolean | null;
+}
+
+export interface CarMileage {
+	at: string | null;
+	/** Whole miles. */
+	miles: number | null;
+}
+
+export interface CarStatus {
+	at: string | null;
+	locked: boolean | null;
+	doors: CarOpening | null;
+	/** An open sunroof counts as a window. */
+	windows: CarOpening | null;
+	boot: CarOpening | null;
+	bonnet: CarOpening | null;
+	lights: 'on' | 'off' | null;
+}
+
+export interface CarReading {
+	name: string | null;
+	charging: CarCharging;
+	climate: CarClimate;
+	mileage: CarMileage;
+	status: CarStatus;
+}
+
+export type CarPage =
+	/** Real data, but no Škoda key. */
+	| { kind: 'not-set-up' }
+	| {
+			kind: 'car';
+			reading: CarReading;
+			/** When Škoda stopped answering, once it's been an hour; otherwise null. */
+			silentSince: string | null;
+			/** Whether the Zappi says the car is plugged in there. */
+			atHome: boolean;
+			/** Smart-charging slots, or none when they're not the real car's. */
+			slots: Slot[];
+			/** Where the Hub serves Škoda's picture of the car, or null for the plain drawing. */
+			picture: string | null;
+	  };
+
+/** Before Škoda has ever answered. */
+export const unknownCar: CarReading = {
+	name: null,
+	charging: {
+		at: null,
+		percent: null,
+		miles: null,
+		limit: null,
+		state: null,
+		kw: null,
+		milesAnHour: null,
+		fullAt: null
+	},
+	climate: { at: null, state: null, target: null, windowHeating: null },
+	mileage: { at: null, miles: null },
+	status: { at: null, locked: null, doors: null, windows: null, boot: null, bonnet: null, lights: null }
+};
+
+const NOT_KNOWN = 'Not known';
+const DAY_MS = 24 * 3600_000;
+
+/** Whether Škoda gave anything at all for a part. */
+export function anyKnown(part: object): boolean {
+	return Object.values(part).some((value) => value !== null);
+}
+
+/** For example "07:52", or "27 Oct, 07:52" when it isn't today. */
+export function whenText(at: string, now: Date, format: ClockFormat = '24h'): string {
+	const time = formatTime(new Date(at), format);
+	const day = dayKey(new Date(at));
+	return day === dayKey(now) ? time : `${formatShortDate(day)}, ${time}`;
+}
+
+/** When a reading is from: "Updated 07:52". */
+export function updatedText(at: string | null, now: Date, format: ClockFormat = '24h'): string {
+	return at ? `Updated ${whenText(at, now, format)}` : 'Time not known';
+}
+
+const chargingWords: Record<CarChargingState, string> = {
+	charging: 'Charging',
+	error: 'Charging problem',
+	plugged: 'Plugged in',
+	unplugged: 'Not plugged in'
+};
+
+/** The line under the car's name: "Charging at Home · updated 08:10". */
+export function carStateLine(charging: CarCharging, atHome: boolean, now: Date, format: ClockFormat = '24h'): string {
+	const updated = updatedText(charging.at, now, format);
+	if (charging.state === null) return updated;
+	const home = atHome && charging.state !== 'unplugged' ? ' at Home' : '';
+	return `${chargingWords[charging.state]}${home} · ${updated[0]!.toLowerCase()}${updated.slice(1)}`;
+}
+
+export interface ChargingText {
+	value: string;
+	lines: string[];
+	foot: string;
+	/** Drawn in the cheap colours. */
+	cheap: boolean;
+}
+
+/** The Charging tile. */
+export function chargingText(
+	charging: CarCharging,
+	slots: Slot[],
+	now: Date,
+	format: ClockFormat = '24h'
+): ChargingText {
+	const foot = 'Octopus plans the charging';
+	if (charging.state !== 'charging')
+		return { value: charging.state ? chargingWords[charging.state] : NOT_KNOWN, lines: [], foot, cheap: false };
+	const cheap = slots.some((s) => Date.parse(s.from) <= now.getTime() && now.getTime() < Date.parse(s.to));
+	const { kw, limit, fullAt, milesAnHour } = charging;
+	const full = limit === null ? 'Full' : `Full to ${Math.round(limit)}%`;
+	return {
+		value: kw === null ? 'Power not known' : formatKw(kw * 1000),
+		lines: [
+			fullAt === null ? 'Finish time not known' : `${full} by ${finishText(fullAt, now, format)}`,
+			milesAnHour === null ? 'Miles an hour not known' : `About ${milesAnHour} miles an hour`
+		],
+		foot: cheap ? 'In a Smart-charging slot' : foot,
+		cheap
+	};
+}
+
+/** A finish time tomorrow morning needs no day, as "by 06:40" can only be the next one. */
+function finishText(at: string, now: Date, format: ClockFormat): string {
+	const ahead = Date.parse(at) - now.getTime();
+	return ahead >= 0 && ahead < DAY_MS ? formatTime(new Date(at), format) : whenText(at, now, format);
+}
+
+const climateWords: Record<CarClimateState, string> = {
+	off: 'Off',
+	heating: 'Heating',
+	cooling: 'Cooling',
+	ventilating: 'Ventilating'
+};
+
+/** The Climate tile. */
+export function climateText(climate: CarClimate): { value: string; lines: string[] } {
+	const { state, target, windowHeating } = climate;
+	return {
+		value: state ? climateWords[state] : NOT_KNOWN,
+		lines: anyKnown(climate)
+			? [
+					target === null ? 'Temperature not known' : `Set to ${Math.round(target * 2) / 2}°`,
+					windowHeating === null ? 'Window heating not known' : `Window heating ${windowHeating ? 'on' : 'off'}`
+				]
+			: []
+	};
+}
+
+/** The Mileage tile: "7,350 miles". */
+export function mileageText(mileage: CarMileage): string {
+	return mileage.miles === null ? NOT_KNOWN : `${mileage.miles.toLocaleString('en-GB')} miles`;
+}
+
+export interface StatusRow {
+	label: string;
+	value: string;
+	/** In the warning colours. */
+	warn: boolean;
+}
+
+/** Whether the car's locked, and a row for each thing that can be left open or on. */
+export function statusText(status: CarStatus): { lock: Omit<StatusRow, 'label'>; rows: StatusRow[] } {
+	const opening = (label: string, state: CarOpening | null): StatusRow => ({
+		label,
+		value: state === null ? NOT_KNOWN : state === 'open' ? 'Open' : 'Shut',
+		warn: state === 'open'
+	});
+	const { locked, lights } = status;
+	return {
+		lock: { value: locked === null ? NOT_KNOWN : locked ? 'Locked' : 'Unlocked', warn: locked === false },
+		rows: [
+			opening('Doors', status.doors),
+			opening('Windows', status.windows),
+			opening('Boot', status.boot),
+			opening('Bonnet', status.bonnet),
+			{ label: 'Lights', value: lights === null ? NOT_KNOWN : lights === 'on' ? 'On' : 'Off', warn: false }
+		]
+	};
+}

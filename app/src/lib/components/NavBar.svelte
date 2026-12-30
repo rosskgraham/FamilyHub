@@ -83,8 +83,9 @@
 		border-radius: 26px;
 		background: var(--segment);
 	}
+	/* Eleven tabs at this width leave room for the longest message beside them (AB#219). */
 	nav a {
-		width: 128px;
+		width: 116px;
 		height: 64px;
 		border-radius: 20px;
 		font-size: 24px;
