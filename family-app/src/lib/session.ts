@@ -35,12 +35,7 @@ export interface Opening {
 	runningApi: RunningApi;
 	copy: CopyStore;
 	/** Shows a screen, with the lists when it's the Member's. Called again if the backend changes the answer. */
-	show: (
-		screen: Screen,
-		list: ShoppingList | null,
-		todos?: TodoList | null,
-		running?: RunningBoard | null
-	) => void;
+	show: (screen: Screen, list: ShoppingList | null, todos?: TodoList | null, running?: RunningBoard | null) => void;
 }
 
 /** Opens the app: from the phone's copy if there's one for this account, else from the backend. */

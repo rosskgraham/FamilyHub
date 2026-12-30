@@ -106,7 +106,10 @@ export function athleteSummary(athleteId: string, results: RunResult[]): { event
 	const mine = results.filter((result) => result.athleteId === athleteId);
 	return {
 		events: new Set(mine.map((result) => result.eventId)).size,
-		lastDate: mine.reduce<string | null>((latest, result) => (!latest || result.date > latest ? result.date : latest), null)
+		lastDate: mine.reduce<string | null>(
+			(latest, result) => (!latest || result.date > latest ? result.date : latest),
+			null
+		)
 	};
 }
 

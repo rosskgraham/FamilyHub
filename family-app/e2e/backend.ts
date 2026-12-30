@@ -7,6 +7,7 @@ import type { Page, Route, WebSocketRoute } from '@playwright/test';
 import type { HubPhoto, PhotoOperation } from '../src/lib/hub-photos.svelte.ts';
 import { API_URL } from '../playwright.config.ts';
 import { nextDue, todayOf } from '../src/lib/repeats.ts';
+import type { RunningOperation, ServerAthlete, ServerEvent, ServerResult } from '../src/lib/running.svelte.ts';
 import type { Operation, ServerItem, ServerShop } from '../src/lib/shopping.svelte.ts';
 import type { ServerTodo, TodoOperation } from '../src/lib/todos.svelte.ts';
 
@@ -33,6 +34,13 @@ export class Backend {
 	/** The regulars, best first (AB#111), and the names stopped with dont_suggest. Adds go on the list. */
 	regulars: string[] = [];
 	notSuggested = new Set<string>();
+	/** Running (AB#216): the athletes, events and results, each with the number of the change that last touched it. */
+	runningAthletes = new Map<string, ServerAthlete>();
+	runningEvents = new Map<string, ServerEvent>();
+	runningResults = new Map<string, ServerResult>();
+	runningSeq = 0;
+	/** Every batch of Running operations sent, in order. */
+	runningSent: RunningOperation[][] = [];
 	/** The photos, by the original's SHA-256, and the blobs uploaded, by name, as their bytes. */
 	photos = new Map<string, { id: string; deleted: boolean; added: boolean }>();
 	blobs = new Map<string, Buffer>();
@@ -117,6 +125,37 @@ export class Backend {
 				break;
 		}
 		todo.seq = seq;
+	}
+
+	/** An athlete, as the backend keeps them. Alex and Sam are made up; the real ones are never copied here. */
+	addAthlete(id: string, name: string, memberId: string | null = null): void {
+		this.runningAthletes.set(id, { id, name, member_id: memberId, seq: ++this.runningSeq });
+	}
+
+	addRunningEvent(event: Omit<ServerEvent, 'seq'>): void {
+		this.runningEvents.set(event.id, { ...event, seq: ++this.runningSeq });
+	}
+
+	addRunningResult(result: Omit<ServerResult, 'seq' | 'removed'>): void {
+		this.runningResults.set(result.id, { ...result, removed: false, seq: ++this.runningSeq });
+	}
+
+	/** Applies a Running operation, once for each operation's id, as the backend does. */
+	#applyRunning(op: RunningOperation): void {
+		if (op.type === 'add_athlete' && !this.runningAthletes.has(op.athlete_id)) {
+			this.addAthlete(op.athlete_id, op.name, op.member_id ?? null);
+		}
+		if (op.type === 'add_result' && !this.runningResults.has(op.result_id)) {
+			this.addRunningResult({
+				id: op.result_id,
+				athlete_id: op.athlete_id,
+				event_id: op.event_id,
+				mark: op.mark,
+				date: op.date,
+				meeting: op.meeting ?? null,
+				age_group: op.age_group ?? null
+			});
+		}
 	}
 
 	/** A photo added somewhere else: at the Hub, or from another phone. */
@@ -279,6 +318,23 @@ export class Backend {
 				const { operations } = request.postDataJSON() as { operations: TodoOperation[] };
 				this.sent.push(operations);
 				for (const op of operations) this.apply(op);
+				return json({ results: [] });
+			}
+			case 'GET /running': {
+				const after = Number(url.searchParams.get('after'));
+				const newer = <T extends { seq: number }>(all: Map<string, T>) =>
+					[...all.values()].filter((one) => one.seq > after);
+				return json({
+					athletes: newer(this.runningAthletes),
+					events: newer(this.runningEvents),
+					results: newer(this.runningResults).filter((result) => after > 0 || !result.removed),
+					seq: this.runningSeq
+				});
+			}
+			case 'POST /running/operations': {
+				const { operations } = request.postDataJSON() as { operations: RunningOperation[] };
+				this.runningSent.push(operations);
+				for (const op of operations) this.#applyRunning(op);
 				return json({ results: [] });
 			}
 			case 'POST /photos/uploads': {

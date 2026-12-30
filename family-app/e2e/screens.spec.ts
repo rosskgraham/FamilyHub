@@ -3,7 +3,7 @@
 // test screens`. Skipped otherwise, as in CI.
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { Backend } from './backend.ts';
+import { Backend, MEMBER_ID } from './backend.ts';
 import { heic, scene, type Sample } from './samples.ts';
 
 const DIR = process.env.SCREENSHOTS_DIR;
@@ -186,5 +186,64 @@ for (const scheme of ['light', 'dark'] as const) {
 		await page.getByRole('button', { name: 'Delete' }).click();
 		await expect(page.getByText("1 delete will send when you're back online.")).toBeVisible();
 		await shot('af-no-signal');
+	});
+}
+
+// The Running screens (AB#216), as boards A to D draw them, with made-up athletes (Alex and Sam), events and marks.
+for (const scheme of ['light', 'dark'] as const) {
+	test(`the Running screens, ${scheme}`, async ({ page }) => {
+		const backend = new Backend();
+		backend.now = () => new Date('2026-12-29T10:00:00Z').getTime();
+		const events = [
+			['1500', '1500m', 'time', null, 'outdoor'],
+			['800', '800m', 'time', null, 'outdoor'],
+			['80h', '80m hurdles', 'time', '84cm', 'outdoor'],
+			['hj', 'High jump', 'distance', null, 'outdoor'],
+			['pr', 'parkrun 5k', 'time', null, 'road']
+		] as const;
+		for (const [id, name, kind, spec, place] of events) backend.addRunningEvent({ id, name, kind, spec, place });
+		backend.addAthlete('alex', 'Alex', MEMBER_ID);
+		backend.addAthlete('sam', 'Sam');
+		const marks: [string, string, number, string, string][] = [
+			['1500', 'r1', 281.27, '2026-12-20', 'County Open'],
+			['800', 'r2', 134.9, '2026-08-23', 'Club Open'],
+			['80h', 'r3', 12.64, '2026-08-09', 'League match 4'],
+			['hj', 'r4', 1.58, '2026-07-19', 'League match 3'],
+			['pr', 'r5', 1132, '2026-12-05', 'Riverside parkrun']
+		];
+		for (const [event_id, id, mark, date, meeting] of marks) {
+			backend.addRunningResult({
+				id,
+				athlete_id: 'alex',
+				event_id,
+				mark,
+				date,
+				meeting,
+				age_group: event_id === 'pr' ? null : 'U16'
+			});
+		}
+		const shot = (name: string) => page.screenshot({ path: join(DIR!, `${name}-${scheme}.png`) });
+
+		await page.emulateMedia({ colorScheme: scheme });
+		await page.clock.install({ time: backend.now() });
+		await backend.serve(page);
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Running', exact: true }).click();
+		await expect(page.getByText('4:41.27')).toBeVisible();
+		await shot('running-a-board');
+
+		await page.getByRole('button', { name: /^Alex/ }).click();
+		await shot('running-b-athletes');
+		await page.getByRole('menuitemradio', { name: /^Sam/ }).click();
+		await shot('running-c-no-results');
+
+		await page.getByRole('button', { name: /^Sam/ }).click();
+		await page.getByRole('menuitemradio', { name: /^Alex/ }).click();
+		await page.getByRole('button', { name: 'Add a result' }).click();
+		await page.getByLabel('Mark').fill('4:39.80');
+		await page.getByLabel('Meeting').fill('Winter Open');
+		await expect(page.getByText('A PB, by 1.47s')).toBeVisible();
+		await page.getByLabel('Mark').blur();
+		await shot('running-d-add-a-result');
 	});
 }

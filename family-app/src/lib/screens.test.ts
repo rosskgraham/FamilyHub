@@ -452,7 +452,16 @@ describe('Running (AB#216, boards A to D)', () => {
 		backend.elsewhere({ type: 'add_athlete', athlete_id: 'alex', name: 'Alex' });
 		backend.elsewhere({ type: 'add_athlete', athlete_id: 'sam', name: 'Sam' });
 		const result = (result_id: string, event_id: string, mark: number, date: string, meeting: string) =>
-			backend.elsewhere({ type: 'add_result', result_id, athlete_id: 'alex', event_id, mark, date, meeting, age_group: 'U16' });
+			backend.elsewhere({
+				type: 'add_result',
+				result_id,
+				athlete_id: 'alex',
+				event_id,
+				mark,
+				date,
+				meeting,
+				age_group: 'U16'
+			});
 		result('r1', '1500', 281.27, '2026-12-20', 'County Open');
 		result('r2', '80h', 12.64, '2026-08-09', 'League match 4');
 		const board = new RunningBoard(backend);
@@ -484,7 +493,9 @@ describe('Running (AB#216, boards A to D)', () => {
 		board.select('sam');
 		const body = render(Running, { props: { board, ...signedIn } }).body;
 
-		expect(text(body)).toContain("PBs No results yet Sam R No results yet Add Sam's first result after a race or a meet");
+		expect(text(body)).toContain(
+			"PBs No results yet Sam R No results yet Add Sam's first result after a race or a meet"
+		);
 	});
 
 	it('D: the form, with the event, mark, date, meeting and age group, starting from the last age group', async () => {

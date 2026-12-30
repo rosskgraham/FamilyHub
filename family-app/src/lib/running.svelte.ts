@@ -5,16 +5,9 @@
 //
 // This file is the glue. The sums are in pbs.ts and the reading of marks in marks.ts, each with its own tests.
 
+import { SvelteSet } from 'svelte/reactivity';
 import { parseMark } from './marks.ts';
-import {
-	athleteSummary,
-	boardFor,
-	lastAgeGroup,
-	pbWords,
-	type PbCard,
-	type RunEvent,
-	type RunResult
-} from './pbs.ts';
+import { athleteSummary, boardFor, lastAgeGroup, pbWords, type PbCard, type RunEvent, type RunResult } from './pbs.ts';
 import { shortDate, todayOf } from './repeats.ts';
 import { Synced, validText, type Options, type SyncApi } from './synced.svelte.ts';
 
@@ -136,7 +129,7 @@ export class RunningBoard extends Synced<RunningOperation, RunningChanges> {
 	#athletes: Record<string, KnownAthlete> = $state({});
 	#events: Record<string, KnownEvent> = $state({});
 	#results: Record<string, KnownResult> = $state({});
-	#gone: Set<string> = new Set();
+	#gone = new SvelteSet<string>();
 	/** The athlete last picked on this phone, kept in the phone's copy. */
 	#picked: string | null = $state(null);
 	/** The athlete picked since the app opened, which wins over the Member's own until it closes. */
@@ -182,16 +175,17 @@ export class RunningBoard extends Synced<RunningOperation, RunningChanges> {
 	/** The events to pick from: those the athlete has results at, newest first, then the rest by name. */
 	readonly eventsToPick: RunEvent[] = $derived.by(() => {
 		const events = this.#shownEvents();
-		const mine = new Map<string, string>();
+		// The date of the athlete's newest result at each event they have one at.
+		const newest: Record<string, string> = {};
 		for (const result of this.#shownResults) {
-			if (result.athleteId === this.current?.id && result.date > (mine.get(result.eventId) ?? '')) {
-				mine.set(result.eventId, result.date);
+			if (result.athleteId === this.current?.id && result.date > (newest[result.eventId] ?? '')) {
+				newest[result.eventId] = result.date;
 			}
 		}
 		const byName = (a: RunEvent, b: RunEvent) => a.name.localeCompare(b.name, 'en-GB');
 		return [
-			...events.filter((event) => mine.has(event.id)).sort((a, b) => mine.get(b.id)!.localeCompare(mine.get(a.id)!)),
-			...events.filter((event) => !mine.has(event.id)).sort(byName)
+			...events.filter((event) => event.id in newest).sort((a, b) => newest[b.id]!.localeCompare(newest[a.id]!)),
+			...events.filter((event) => !(event.id in newest)).sort(byName)
 		];
 	});
 
@@ -211,7 +205,8 @@ export class RunningBoard extends Synced<RunningOperation, RunningChanges> {
 		this.#events = structuredClone(saved.events);
 		this.#results = structuredClone(saved.results);
 		this.queue = structuredClone(saved.queue);
-		this.#gone = new Set(saved.gone);
+		this.#gone.clear();
+		for (const id of saved.gone) this.#gone.add(id);
 		this.#picked = saved.picked;
 		this.#memberId = saved.memberId;
 		this.seq = saved.seq;

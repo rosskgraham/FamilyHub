@@ -22,8 +22,7 @@
 
 	const PLACES = { outdoor: 'Outdoor', indoor: 'Indoor', road: 'Road' };
 	/** "1500m · Outdoor", or with the spec: "80m hurdles 84cm · Outdoor". */
-	const eventName = (event: RunEvent) =>
-		`${event.name}${event.spec ? ` ${event.spec}` : ''} · ${PLACES[event.place]}`;
+	const eventName = (event: RunEvent) => `${event.name}${event.spec ? ` ${event.spec}` : ''} · ${PLACES[event.place]}`;
 
 	// Each starts from what the athlete showing last did, then is the person's to change.
 	// svelte-ignore state_referenced_locally

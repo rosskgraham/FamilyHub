@@ -14,7 +14,14 @@ async function setUp(memberId: string | null = null) {
 	backend.addEvent({ id: 'hj', name: 'High jump', kind: 'distance', spec: null, place: 'outdoor' });
 	backend.elsewhere({ type: 'add_athlete', athlete_id: 'alex', name: 'Alex', member_id: 'member-alex' });
 	backend.elsewhere({ type: 'add_athlete', athlete_id: 'sam', name: 'Sam' });
-	backend.elsewhere({ type: 'add_result', result_id: 'a1', athlete_id: 'alex', event_id: '1500', mark: 285.1, date: '2026-06-01' });
+	backend.elsewhere({
+		type: 'add_result',
+		result_id: 'a1',
+		athlete_id: 'alex',
+		event_id: '1500',
+		mark: 285.1,
+		date: '2026-06-01'
+	});
 	backend.elsewhere({
 		type: 'add_result',
 		result_id: 'a2',
@@ -25,7 +32,14 @@ async function setUp(memberId: string | null = null) {
 		meeting: 'County Open',
 		age_group: 'U16'
 	});
-	backend.elsewhere({ type: 'add_result', result_id: 'a3', athlete_id: 'alex', event_id: 'hj', mark: 1.58, date: '2026-12-20' });
+	backend.elsewhere({
+		type: 'add_result',
+		result_id: 'a3',
+		athlete_id: 'alex',
+		event_id: 'hj',
+		mark: 1.58,
+		date: '2026-12-20'
+	});
 	const onchange = vi.fn();
 	const board = new RunningBoard(backend, { onchange, newId: ids() });
 	board.restore(undefined);
@@ -36,7 +50,8 @@ async function setUp(memberId: string | null = null) {
 /** Lets the background sends and catch-ups finish. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
-const cards = (board: RunningBoard) => board.cards.map((card) => `${card.event.name} ${card.mark} ${card.newPb ? 'new' : ''}`.trim());
+const cards = (board: RunningBoard) =>
+	board.cards.map((card) => `${card.event.name} ${card.mark} ${card.newPb ? 'new' : ''}`.trim());
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -113,9 +128,7 @@ describe('adding an athlete (screen B)', () => {
 
 		expect(board.current?.name).toBe('Jo');
 		await settle();
-		expect(backend.sent.at(-1)).toEqual([
-			{ id: 'id-2', type: 'add_athlete', athlete_id: 'id-1', name: 'Jo' }
-		]);
+		expect(backend.sent.at(-1)).toEqual([{ id: 'id-2', type: 'add_athlete', athlete_id: 'id-1', name: 'Jo' }]);
 		expect([...backend.athletes.values()].map((athlete) => athlete.name)).toContain('Jo');
 	});
 
@@ -206,7 +219,14 @@ describe('adding a result (screen D)', () => {
 describe("another phone's changes and the phone's copy", () => {
 	it('shows a result added elsewhere after a catch-up, and drops one removed', async () => {
 		const { board, backend } = await setUp('member-alex');
-		backend.elsewhere({ type: 'add_result', result_id: 'a4', athlete_id: 'alex', event_id: '1500', mark: 270, date: '2026-12-28' });
+		backend.elsewhere({
+			type: 'add_result',
+			result_id: 'a4',
+			athlete_id: 'alex',
+			event_id: '1500',
+			mark: 270,
+			date: '2026-12-28'
+		});
 		await board.catchUp();
 		expect(cards(board)).toContain('1500m 270 new');
 
@@ -262,7 +282,14 @@ describe("another phone's changes and the phone's copy", () => {
 		});
 		live.start();
 		await settle();
-		backend.elsewhere({ type: 'add_result', result_id: 'a5', athlete_id: 'alex', event_id: '1500', mark: 270, date: '2026-12-28' });
+		backend.elsewhere({
+			type: 'add_result',
+			result_id: 'a5',
+			athlete_id: 'alex',
+			event_id: '1500',
+			mark: 270,
+			date: '2026-12-28'
+		});
 
 		sockets[0]!.onmessage!({ data: JSON.stringify({ list: 'running', seq: backend.seq }) });
 		await settle();

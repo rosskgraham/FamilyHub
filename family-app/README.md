@@ -2,7 +2,7 @@
 
 The Household's app for phones ([ADR 0010](../docs/adr/0010-shared-lists-in-an-azure-backend-with-an-installable-family-app.md)): an installable web app, built with SvelteKit like the Hub, served by Azure Static Web Apps' free plan. Open its address in Chrome on an Android phone and tap **Install**. The plan and its slices are in the [design notes](../design/family-app/notes.md).
 
-It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), and Photos, to add photos for the wall (AB#144) and see and delete the Hub's (AB#147), with tabs at the bottom to move between them.
+It installs on a phone, signs in, and shows the Shopping list, which keeps working with no signal, shows changes made elsewhere as they happen, and sorts for the shop you're in (slice 3). Beside it are the To-dos (slice 6), Photos, to add photos for the wall (AB#144) and see and delete the Hub's (AB#147), and Running, for an athlete's personal bests (AB#216), with tabs at the bottom to move between them.
 
 ## Signing in
 
@@ -66,6 +66,26 @@ Seeing and deleting the photos on the Hub (AB#147, Feature #16, screens AA to AF
 - **Delete asks nothing** and is sent at once, as at the wall, since the backend can restore a photo. Undo shows for 8 seconds and sends `restore`. With no signal, the delete waits, kept on the phone (`localStorage`) until it's sent, once, and the banner says so; an Undo before then sends nothing.
 - **Changes made at the wall or on another phone show by themselves,** with live updates for `photos`.
 - **Read URLs last an hour,** so coming back to the app after 50 minutes loads every photo again with fresh ones. The phone keeps no copies of photos, so with no signal only the photos already loaded show.
+
+## Running
+
+The PB board (AB#216, boards A to D in `design/mockups/running/`), through the backend's Running API ([backend README](../backend/README.md#running), [ADR 0021](../docs/adr/0021-running-in-the-backend.md)). Written to be read and taught from: the small pieces have their own files and tests.
+
+| Where                                               | What it does                                                                                                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/Tabs.svelte`                               | The fourth tab.                                                                                                                                                |
+| `src/routes/+page.svelte`                           | Makes the Running board, hears live updates for it, and shows the screen when the tab is picked.                                                               |
+| `src/lib/Running.svelte`                            | The screen: heading, the athlete pill and its list (board B), a card for each event (A), the empty page (C).                                                   |
+| `src/lib/ResultSheet.svelte`, `AthleteSheet.svelte` | The Add a result form (D) and the Add an athlete box.                                                                                                          |
+| `src/lib/running.svelte.ts`                         | The board: what the phone knows, its unsent changes shown on top, queued and sent as every list is (`synced.svelte.ts`), kept in the phone's copy (`copy.ts`). |
+| `src/lib/pbs.ts`                                    | **Working out a PB**, as small functions on plain lists: `personalBest`, `boardFor`, `isNewPb`, `pbWords`. Tests in `pbs.test.ts`.                             |
+| `src/lib/marks.ts`                                  | **Reading and showing a mark**: `parseMark` (4:39.80 is 279.8 seconds) and `formatMark` (and back). Tests in `marks.test.ts`.                                  |
+
+- **The backend keeps every result and never a PB.** The board works each PB out from the results every time it's shown, so a PB can't be out of step with them.
+- **One athlete at a time.** The pill opens the athletes, each with how many events they have. The board opens on the signed-in Member's athlete (the athlete's `member_id` is the Member's id from `GET /me`), otherwise the last one picked on the phone, which the phone's copy keeps.
+- **Add a result** is one `add_result` with its id made on the phone, shown on the board at once and sent in the background, like every other change. A mark that makes no sense can't be saved, and says how to type it.
+- **A new PB** is one set in the last 14 days (`NEW_PB_DAYS` in `pbs.ts`), green with New PB. Events with the newest result come first.
+- Adding an event, one event's results, and changing or removing a result are AB#217.
 
 ## With no signal
 

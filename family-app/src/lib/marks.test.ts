@@ -27,7 +27,20 @@ describe('reading a mark as typed', () => {
 	});
 
 	it('refuses nonsense', () => {
-		for (const text of ['', 'fast', '4:7', '4:61', '4:39.805', '-12.5', '0', '0:00', '1,61', '4::39', '12.', '1:2:3:4']) {
+		for (const text of [
+			'',
+			'fast',
+			'4:7',
+			'4:61',
+			'4:39.805',
+			'-12.5',
+			'0',
+			'0:00',
+			'1,61',
+			'4::39',
+			'12.',
+			'1:2:3:4'
+		]) {
 			expect(parseMark(text, 'time'), text).toBeNull();
 		}
 		for (const text of ['', 'high', '0', '1.617', '-1.5', '1:61', '1.6 m m']) {

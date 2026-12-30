@@ -192,7 +192,7 @@
 
 	.athletes {
 		position: absolute;
-		top: 112px;
+		top: 120px;
 		left: 16px;
 		width: 260px;
 		padding: 8px;
