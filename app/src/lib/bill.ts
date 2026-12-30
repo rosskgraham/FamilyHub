@@ -2,7 +2,9 @@
 // towards the figure on Octopus's bill (AB#174). Octopus's own daily costs for the days it has reported, and the
 // Zappi's Half-hours for the days it hasn't yet.
 import { rateAt, type HalfHourUse, type Rates, type Slot } from './energy.ts';
-import { addDays, dayKey, type DayKey } from './time.ts';
+import { addDays, dayKey, formatShortDate, type DayKey } from './time.ts';
+
+export { formatShortDate };
 
 /** Octopus's figures for this tariff are before VAT; the bill adds 5%. */
 export const VAT = 0.05;
@@ -109,13 +111,6 @@ export function runningBill({ period, reported, use, rates, slots, standingCharg
 	const heading =
 		last && length > 0 ? { total: Math.round(((total / day) * length) / 100) * 100, by: addDays(start, length) } : null;
 	return { start, day, house, car, standing: standingRow, total, heading, lastBill: last?.gross ?? null };
-}
-
-const shortDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
-
-/** For example "1 Dec". */
-export function formatShortDate(key: DayKey): string {
-	return shortDate.format(new Date(`${key}T12:00:00Z`));
 }
 
 /** The card's header: "Day 3 · from 1 Dec". Billing is flexible, so the period has no end to show. */

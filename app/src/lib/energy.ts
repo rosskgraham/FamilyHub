@@ -1,6 +1,6 @@
 // Intelligent Octopus Go and what the Hub works out from it: whether it's cheap now, the next cheap time, and what each
 // Half-hour cost.
-import { addDays, dayKey, formatTime, ukTime, type ClockFormat, type DayKey } from './time.ts';
+import { addDays, dayKey, formatShortDate, formatTime, ukTime, type ClockFormat, type DayKey } from './time.ts';
 
 /** The tariff's two prices, in pence per kWh, as Octopus reports them. */
 export interface Rates {
@@ -184,6 +184,12 @@ export const carText: Record<CarState, string> = {
 	charging: 'Car charging'
 };
 
+const rangeState: Record<CarState, string> = {
+	unplugged: 'Not plugged in',
+	plugged: 'Plugged in',
+	charging: 'Charging'
+};
+
 /** The car's battery, as Octopus last heard from the car. */
 export interface Charge {
 	/** 0 to 100. */
@@ -192,6 +198,51 @@ export interface Charge {
 	at: string;
 	/** Where charging stops, 0 to 100, or null if Octopus doesn't say. */
 	limit: number | null;
+}
+
+/** The car's battery and range, from one reading by Škoda, so the two always agree. */
+export interface CarRange {
+	/** 0 to 100. */
+	percent: number;
+	/** Whole miles. */
+	miles: number;
+	/** When the car sent it, as an ISO instant, or null if Škoda didn't say. */
+	at: string | null;
+}
+
+/** The key for Škoda's API when it needs Ross: it runs out soon, at an ISO instant, or it already has. */
+export type CarKey = { kind: 'ending'; at: string } | { kind: 'ended' };
+
+/** Škoda's key lasts about six months. The Hub says so from this long before it runs out. */
+export const CAR_KEY_WARNING_MS = 14 * 24 * 3600_000;
+
+/** What to say about Škoda's key now, from when it expires and whether Škoda has refused it. */
+export function carKeyAt(at: Date, expiresAt: string | null, refused: boolean): CarKey | null {
+	const left = expiresAt === null ? Infinity : Date.parse(expiresAt) - at.getTime();
+	if (refused || left <= 0) return { kind: 'ended' };
+	return left <= CAR_KEY_WARNING_MS ? { kind: 'ending', at: expiresAt! } : null;
+}
+
+/**
+ * What the Energy card says needs Ross, or null. A sync failing for an hour comes first, as it leaves out more than
+ * Škoda's key running out does.
+ */
+export function cardProblem(
+	needsRoss: { octopus: string | null; zappi: string | null },
+	carKey: CarKey | null,
+	time: (at: string) => string
+): string | null {
+	const { octopus, zappi } = needsRoss;
+	if (octopus && zappi) return `Energy not updating since ${time(octopus < zappi ? octopus : zappi)}`;
+	if (octopus) return `Prices not updating since ${time(octopus)}`;
+	if (zappi) return `Car charger quiet since ${time(zappi)}`;
+	if (carKey?.kind === 'ending') return `Car key runs out ${formatShortDate(dayKey(new Date(carKey.at)))}`;
+	return carKey ? 'Car key has run out' : null;
+}
+
+/** For example "80% · 194 mi". */
+export function formatRange(range: CarRange): string {
+	return `${Math.round(range.percent)}% · ${range.miles} mi`;
 }
 
 /** One reading of the car's charge, kept while it was plugged in, for the line over the usage chart. */
@@ -234,8 +285,22 @@ export function chargeLine(readings: ChargeReading[], day: DayKey): ChargePoint[
  * The Using now tile's line about the car, with its battery while it's plugged in: "Plugged in · 80%",
  * "Charging · 64%, up to 80%", or "Plugged in · 80% at 23:01" when the reading is old. One line, as the tile only
  * has room for three, so an old reading leaves out where charging stops. carText's when unplugged or there's no reading.
+ *
+ * With Škoda's reading, its battery and range instead, plugged in or not: "Not plugged in · 53% · 128 mi". An old one
+ * says when it's from only while plugged in, as a parked car's range doesn't change.
  */
-export function carLine(car: CarState, charge: Charge | null, at: Date, format: ClockFormat = '24h'): string {
+export function carLine(
+	car: CarState,
+	charge: Charge | null,
+	at: Date,
+	format: ClockFormat = '24h',
+	range: CarRange | null = null
+): string {
+	if (range) {
+		const line = `${rangeState[car]} · ${formatRange(range)}`;
+		const old = car !== 'unplugged' && range.at !== null && at.getTime() - Date.parse(range.at) > CHARGE_STALE_MS;
+		return old ? `${line} at ${formatTime(new Date(range.at!), format)}` : line;
+	}
 	if (car === 'unplugged' || !charge) return carText[car];
 	const old = at.getTime() - Date.parse(charge.at) > CHARGE_STALE_MS;
 	const state = car === 'charging' ? 'Charging' : 'Plugged in';

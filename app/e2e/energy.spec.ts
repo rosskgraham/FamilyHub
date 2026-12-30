@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { NO_OCTOPUS_URL, NOW, PRETEND_OCTOPUS_URL } from '../playwright.config.ts';
+import { NO_OCTOPUS_URL, NOW, PRETEND_CAR_URL, PRETEND_OCTOPUS_URL } from '../playwright.config.ts';
 
 test.beforeEach(async ({ page }) => {
 	// The browser's clock, to match the server's HUB_NOW.
@@ -51,4 +51,40 @@ test.describe('when the latest statement has no electricity charge', () => {
 		await page.evaluate(() => document.fonts.ready);
 		await expect(bill).toHaveScreenshot('energy-bill-no-last-bill.png');
 	});
+});
+
+// The car's battery and range (AB#221). The sample's, plugged in at 80% and 194 miles, is in the today and energy views'
+// screenshots too.
+test('the car’s battery and range show beside it, and in Using now, while plugged in', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.getByRole('img', { name: 'Car plugged in, battery 80%, range 194 miles' })).toBeVisible();
+	await expect(page.locator('a.card .car')).toHaveText('80% · 194 mi');
+	await page.goto('/energy');
+	await expect(page.locator('section.using')).toContainText('Plugged in · 80% · 194 mi');
+});
+
+// This Hub's pretend car is unplugged, and its pretend Škoda key runs out on 5 November.
+test.describe('when the car isn’t plugged in, and Škoda’s key runs out soon', () => {
+	test.use({ baseURL: PRETEND_CAR_URL });
+
+	for (const theme of ['day', 'evening']) {
+		const name = (part: string) => `${part}${theme === 'day' ? '' : '-evening'}.png`;
+
+		test(`the Energy card has the range and the warning, in the ${theme} theme`, async ({ page }) => {
+			await page.goto(`/?theme=${theme}`);
+			const card = page.locator('a.card[href="/energy"]');
+			await expect(card.getByRole('img', { name: 'Car not plugged in, battery 53%, range 128 miles' })).toBeVisible();
+			await expect(card).toContainText('Car key runs out 5 Nov · ask Ross');
+			await page.evaluate(() => document.fonts.ready);
+			await expect(card).toHaveScreenshot(name('energy-card-unplugged'));
+		});
+
+		test(`Using now has the range, in the ${theme} theme`, async ({ page }) => {
+			await page.goto(`/energy?theme=${theme}`);
+			const using = page.locator('section.using');
+			await expect(using).toContainText('Not plugged in · 53% · 128 mi');
+			await page.evaluate(() => document.fonts.ready);
+			await expect(using).toHaveScreenshot(name('energy-using-unplugged'));
+		});
+	}
 });

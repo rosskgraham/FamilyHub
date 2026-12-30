@@ -8,6 +8,14 @@ The Household is on Intelligent Octopus Go: a Peak rate and an Off-peak rate, fi
 
 **The car's charge** comes from Octopus too, for the same reason: it hears it from the car through Škoda's connection. The car's device on the account reports `stateOfCharge` (0 to 100, with when the car sent it) and `stateOfChargeLimit`, checked on 15 November 2026 against the Household's account. The Zappi can't know the charge, because a Type 2 charger isn't told it. The Hub asks as often as it asks for slots. While the Zappi says the car is plugged in, it keeps each new reading in the energy database for a week, and draws today's as a line over the usage chart, on its own 0 to 100% scale. A charge that can't be read only leaves out the line, and the battery from Using now's line about the car.
 
+**The car's battery and range** (AB#221, amended 30 December 2026) come from Škoda's official MyŠkoda Public API, which didn't exist when this was first decided. Octopus doesn't give a range. The Hub asks for the car every 15 minutes, 4 of the 50 requests an hour Škoda allows (`GET /api/v1/vehicles/{vin}?include=charging`):
+
+- It reads `remainingCruisingRangeInMeters`, `stateOfChargeInPercent` and `carCapturedTimestamp`, checked against the Household's car on 30 December 2026: 206,000 m matched the 128 miles MyŠkoda showed. It asks only for the charging part, so it never receives where the car is parked.
+- Today's Energy card and Using now show both, plugged in or not, from the one reading, so they always agree. The line over the usage chart is still Octopus's charge.
+- The range is extra. When Škoda can't be read, or leaves either figure out, the Hub shows Octopus's charge as described above, without a range. It waits as long as a 429's `Retry-After` says, and logs one line for a run of failures.
+- The key is made in the MyŠkoda app and lasts about six months. Every answer says when it expires (`X-API-Key-Expires-At`), so the Energy card asks for Ross from 14 days before, and once Škoda refuses it.
+- **The key can do more than the Hub does.** Škoda has no read-only key, and this one can also start and stop charging and the air conditioning, and read where the car is parked. That's accepted: it can't lock or unlock the car, it isn't the Škoda account's password, and it can be revoked in the app. The Hub only reads.
+
 **This bill** (AB#174, amended 20 December 2026) comes from Octopus as well. The Energy Section shows the current billing period so far, usage plus the standing charge, so it heads towards the figure on the bill:
 
 - The period's start comes from the account's `billingOptions.currentBillingPeriodStartDate`. The Household's billing is flexible, with no end date, so the projection ("Heading for £X by …") goes over the latest statement's length (`bills`, from `fromDate` to `toDate`), whatever fuels it charges for. "Last bill" is the total of that statement's electricity charges (amended by AB#175): the gross, in pence with VAT, of its non-reversed, non-export `transactions` that are Charges titled "Electricity" (any case). A statement's `totalCharges.grossTotal` covers every fuel on the account, gas included, so it can't be compared with This bill. Octopus says which fuel a Charge is for only in its title; the gas ones are titled "Gas", and the electricity title is assumed until the first electricity charge arrives. When the latest statement has no electricity charge, or its electricity charges' usage covers more than the statement's own days plus 7 (a catch-up), there's no last-bill figure, and the line is just "Heading for £X by …". Both are asked for once a day and kept on disk.
@@ -22,7 +30,7 @@ If Octopus can't be reached, This bill keeps its last answer and says when that 
 - polls the Zappi's status about once a minute for Live demand and the Car's state;
 - fetches the day's per-minute history every 15 minutes, adds it up into Half-hours of House use and Car charging, and keeps those in the Hub's SQLite database (ADR 0006), each costed at the rate it fell in. They're a cache, not the Hub's own data: they can be fetched again from myenergi, so they aren't in the nightly backup.
 
-All calls go out from the Pi, so nothing has to reach in (ADR 0002). The Octopus account number and API key, and the Zappi's serial and myenergi API key, are secrets in Azure Key Vault, placed on the Pi by the setup scripts. They never appear in logs or telemetry. The Octopus key can see the account's details and bills, so it's treated like the Google sign-in, and the Hub never logs a bill's figures.
+All calls go out from the Pi, so nothing has to reach in (ADR 0002). The Octopus account number and API key, the Zappi's serial and myenergi API key, and the car's Škoda API key and VIN, are secrets in Azure Key Vault, placed on the Pi by the setup scripts. They never appear in logs or telemetry. The Octopus key can see the account's details and bills, so it's treated like the Google sign-in, and the Hub never logs a bill's figures.
 
 Because the myenergi API is unofficial, it can change or stop without notice, and the Hub is built to survive that:
 
@@ -30,7 +38,7 @@ Because the myenergi API is unofficial, it can change or stop without notice, an
 - Rates never depend on myenergi. If the Zappi stops reporting, the Energy Section still shows the price now and the next cheap time, and replaces Live demand with a plain "Car charger not reporting since 14:02".
 - A failed Octopus or myenergi sync for over an hour says so on the Today view's Energy card, "Prices not updating since 14:02 · ask Ross", and logs one line for the run of failures. Once the Hub has telemetry (ADR 0005), that line alerts Ross, the same as a failed Google sync.
 
-The Hub only reads. It never changes the Zappi's mode, starts charging or asks Octopus for a slot; Octopus and the myenergi app keep doing that.
+The Hub only reads. It never changes the Zappi's mode, starts charging, asks Octopus for a slot or sends the car a command; Octopus and the myenergi app keep doing that.
 
 ## Considered Options
 
@@ -38,6 +46,6 @@ The Hub only reads. It never changes the Zappi's mode, starts charging or asks O
 - **Octopus's REST API for the rates:** documented, but its products list doesn't include this tariff, and its unit-rates endpoint returns nothing for it.
 - **Octopus's own consumption data for the usage chart:** official, documented, and readable with the same key, but usually a day late. Its costed daily readings now give This bill (above), with Octopus's own Home and EV split, but they can't show today.
 - **An Octopus Home Mini, read over Octopus's GraphQL API:** near-live, but still one total with no Car split, and it needs extra hardware.
-- **The car's own API (MySkoda):** Škoda has no official API, and the unofficial one reports the battery's charge level but not the energy charged. Octopus reports the charge level anyway, and MySkoda would need the Škoda account's password on the Pi, which can also find, unlock and heat the car.
+- **The car's unofficial API (MySkoda):** turned down before Škoda had an official one, which the Hub now uses for the range (above). The unofficial one reports the battery's charge level but not the energy charged. Octopus reports the charge level anyway, and MySkoda would need the Škoda account's password on the Pi, which can also find, unlock and heat the car.
 - **OCPP from the Zappi:** myenergi can relay the Zappi to an OCPP platform, but only from its cloud to a server the internet can reach, which breaks ADR 0002. A charger can also only be linked to one platform at a time, and Octopus already controls the car's charging.
 - **A separate clamp meter on the car's circuit (for example Shelly or OpenEnergyMonitor):** local and documented, but it needs new hardware in the consumer unit fitted by an electrician, to measure what the Zappi already measures.

@@ -1,13 +1,16 @@
 import type { BillingPeriod, ReportedDay } from '#lib/bill.ts';
-import type { Charge, Live, Slot } from '#lib/energy.ts';
+import type { CarRange, Charge, Live, Slot } from '#lib/energy.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Minute } from './myenergi.ts';
 import { UnsupportedTariff, type Tariff } from './octopus.ts';
+import { RetryLater } from '../sync.ts';
 import { sampleTariff } from './sample.ts';
+import type { KeyState } from './skoda.ts';
 import { openUsageStore, type UsageStore } from './usage-store.ts';
 
 vi.mock('$app/env/private', () => ({}));
-const { createEnergy, DAYS_MS, HISTORY_MS, LIVE_STALE_MS, SLOTS_MS, SLOTS_UNPLUGGED_MS } = await import('./index.ts');
+const { createEnergy, DAYS_MS, HISTORY_MS, LIVE_STALE_MS, RANGE_MS, SLOTS_MS, SLOTS_UNPLUGGED_MS } =
+	await import('./index.ts');
 
 const MINUTE = 60_000;
 /** Lets fetches started in the background finish. */
@@ -71,6 +74,21 @@ function fakeZappi() {
 	return zappi;
 }
 
+/** A car that answers with whatever the test sets, and counts how often it's asked. */
+function fakeSkoda() {
+	const skoda = {
+		answer: { percent: 53, miles: 128, at: '2026-10-28T08:03:44.000Z' } as CarRange | Error,
+		key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState,
+		asked: 0,
+		async range() {
+			skoda.asked++;
+			if (skoda.answer instanceof Error) throw skoda.answer;
+			return skoda.answer;
+		}
+	};
+	return skoda;
+}
+
 /** The data folder, in memory. */
 function memoryFiles() {
 	const saved = new Map<string, string>();
@@ -95,10 +113,18 @@ describe('createEnergy', () => {
 	let zappi: ReturnType<typeof fakeZappi>;
 	let files: ReturnType<typeof memoryFiles>;
 
-	function energy(sources: { octopus?: typeof octopus | null; zappi?: typeof zappi | null; store?: UsageStore } = {}) {
+	function energy(
+		sources: {
+			octopus?: typeof octopus | null;
+			zappi?: typeof zappi | null;
+			skoda?: ReturnType<typeof fakeSkoda>;
+			store?: UsageStore;
+		} = {}
+	) {
 		return createEnergy({
 			octopus: sources.octopus === undefined ? octopus : sources.octopus,
 			zappi: sources.zappi === undefined ? zappi : sources.zappi,
+			skoda: sources.skoda ?? null,
 			openStore: () => sources.store ?? openUsageStore(':memory:'),
 			files,
 			clock
@@ -416,10 +442,112 @@ describe('createEnergy', () => {
 		});
 	});
 
+	// AB#221.
+	describe('the car’s range, from Škoda', () => {
+		const reading: CarRange = { percent: 53, miles: 128, at: '2026-10-28T08:03:44.000Z' };
+		const octopusCharge: Charge = { at: '2026-10-28T08:14:00.000Z', percent: 60, limit: 80 };
+
+		it('is read every 15 minutes, plugged in or not', async () => {
+			zappi.liveAnswer = { watts: 300, car: 'unplugged' };
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			const result = await load();
+			expect(result.range).toEqual(reading);
+			expect(result.carKey).toBeNull();
+			now += RANGE_MS - 1;
+			await load();
+			expect(skoda.asked).toBe(1);
+			now += 1;
+			await load();
+			expect(skoda.asked).toBe(2);
+			expect(RANGE_MS).toBe(15 * MINUTE);
+		});
+
+		it('leaves the chart’s line and Octopus’s charge as they were', async () => {
+			octopus.chargeAnswer = octopusCharge;
+			const load = energy({ skoda: fakeSkoda() });
+			await load();
+			octopus.chargeAnswer = { ...octopusCharge, at: '2026-10-28T08:24:00.000Z', percent: 62 };
+			now += SLOTS_MS;
+			await load();
+			await settle();
+			const result = await load();
+			expect(result.charge).toMatchObject({ percent: 62 });
+			expect(result.chargeToday.at(-1)).toEqual({ at: '2026-10-28T08:24:00.000Z', percent: 62 });
+		});
+
+		it('is left out when Škoda fails, without the rest, and logged once for the run', async () => {
+			const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+			octopus.chargeAnswer = octopusCharge;
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			await load();
+			skoda.answer = new Error('Škoda answered 503');
+			for (let i = 0; i < 8; i++) {
+				now += RANGE_MS;
+				await load();
+				await settle();
+			}
+			const result = await load();
+			expect(skoda.asked).toBe(9);
+			expect(result.range).toBeNull();
+			expect(result.charge).toEqual(octopusCharge);
+			expect(result.status.kind).toBe('live');
+			expect(result.live).not.toBeNull();
+			// Not one of the card's "not updating" problems.
+			expect(result.needsRoss).toEqual({ octopus: null, zappi: null });
+			expect(vi.mocked(console.error).mock.calls).toEqual([
+				['Škoda sync failing, since 2026-10-28T08:30:00.000Z:', 'Škoda answered 503']
+			]);
+
+			skoda.answer = reading;
+			now += RANGE_MS;
+			await load();
+			await settle();
+			expect((await load()).range).toEqual(reading);
+			expect(info).toHaveBeenCalledTimes(1);
+		});
+
+		it('waits for a 429’s Retry-After', async () => {
+			const skoda = fakeSkoda();
+			skoda.answer = new RetryLater('Škoda answered 429', 30 * MINUTE);
+			const load = energy({ skoda });
+			expect((await load()).range).toBeNull();
+			now += 30 * MINUTE - 1;
+			await load();
+			expect(skoda.asked).toBe(1);
+			skoda.answer = reading;
+			now += 1;
+			expect((await load()).range).toEqual(reading);
+			expect(skoda.asked).toBe(2);
+		});
+
+		it('says when the key runs out soon, and when it has', async () => {
+			const skoda = fakeSkoda();
+			skoda.key.expiresAt = '2026-11-05T10:29:00.000Z';
+			const load = energy({ skoda });
+			expect((await load()).carKey).toEqual({ kind: 'ending', at: '2026-11-05T10:29:00.000Z' });
+			skoda.key.refused = true;
+			skoda.answer = new Error('Škoda answered 401');
+			now += RANGE_MS;
+			await load();
+			await settle();
+			expect(await load()).toMatchObject({ range: null, carKey: { kind: 'ended' } });
+		});
+
+		it('is the sample’s only when nothing is set up, never beside a real car', async () => {
+			expect((await energy({ octopus: null, zappi: null })()).range).toMatchObject({ percent: 80, miles: 194 });
+			expect((await energy()()).range).toBeNull();
+			expect((await energy({ zappi: null })()).range).toBeNull();
+			expect((await energy({ octopus: null })()).range).toBeNull();
+		});
+	});
+
 	it('still shows Octopus when the Zappi breaks', async () => {
 		const result = await createEnergy({
 			octopus,
 			zappi,
+			skoda: null,
 			openStore: () => {
 				throw new Error('database is locked');
 			},

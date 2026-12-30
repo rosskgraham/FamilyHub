@@ -9,6 +9,7 @@ An Energy Section and a Today view card for Intelligent Octopus Go: the price no
 | `Main.dc.html` | A · Energy on Intelligent Octopus Go |
 | `Today.dc.html` | C · Today view with an Energy card |
 | `bill.html`, `bill-a.png` | This bill in place of Best time to run (AB#174), mockup A, drawn over the Energy screenshot |
+| `car-range.html` | The car's range beside its battery on the Today view's Energy card and in Using now (AB#221), drawn over the screenshots |
 | `canvas.json` | Board layout and titles for the design canvas |
 | `notes.md` | How it works, where the data comes from, and what is still open |
 

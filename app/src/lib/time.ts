@@ -93,6 +93,11 @@ export function formatDayMonth(key: DayKey): string {
 	return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(noonUtc(key));
 }
 
+/** For example "1 Dec". */
+export function formatShortDate(key: DayKey): string {
+	return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(noonUtc(key));
+}
+
 export function dayOfMonth(key: DayKey): number {
 	return Number(key.slice(8));
 }

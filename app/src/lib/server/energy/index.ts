@@ -1,6 +1,25 @@
-import { CALENDAR_SOURCE, OCTOPUS_ACCOUNT, OCTOPUS_API_KEY, ZAPPI_GLO_API_KEY, ZAPPI_GLO_SN } from '$app/env/private';
+import {
+	CALENDAR_SOURCE,
+	OCTOPUS_ACCOUNT,
+	OCTOPUS_API_KEY,
+	SKODA_API_KEY,
+	SKODA_VIN,
+	ZAPPI_GLO_API_KEY,
+	ZAPPI_GLO_SN
+} from '$app/env/private';
 import { runningBill, type Bill, type BillingPeriod } from '#lib/bill.ts';
-import type { Charge, ChargeReading, HalfHourUse, Live, OctopusStatus, Slot, UsageStatus } from '#lib/energy.ts';
+import {
+	carKeyAt,
+	type CarKey,
+	type CarRange,
+	type Charge,
+	type ChargeReading,
+	type HalfHourUse,
+	type Live,
+	type OctopusStatus,
+	type Slot,
+	type UsageStatus
+} from '#lib/energy.ts';
 import { addDays, dayKey, ukTime } from '#lib/time.ts';
 import { orElse } from '../fallback.ts';
 import { now } from '../now.ts';
@@ -9,7 +28,8 @@ import { readJson, writeJson } from '../store.ts';
 import { createSync, type Kept, type Snapshot, type Sync } from '../sync.ts';
 import { Myenergi, toHalfHours, utcDays } from './myenergi.ts';
 import { merge, Octopus, UnsupportedTariff, type Tariff } from './octopus.ts';
-import { sampleBill, sampleCharge, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
+import { sampleBill, sampleCharge, sampleRange, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
+import { Skoda } from './skoda.ts';
 import { openUsageStore, type UsageStore } from './usage-store.ts';
 
 export interface EnergyResult {
@@ -26,6 +46,10 @@ export interface EnergyResult {
 	usageStatus: UsageStatus;
 	/** The car's battery, as Octopus last heard it, or null when it hasn't. */
 	charge: Charge | null;
+	/** The car's battery and range from Škoda, shown instead of `charge`, or null when it can't be read. */
+	range: CarRange | null;
+	/** Set when Škoda's key runs out soon, or has. */
+	carKey: CarKey | null;
 	/** Today's charge readings, kept while the car was plugged in, for the line over the usage chart. */
 	chargeToday: ChargeReading[];
 	/** This bill so far, or null before Octopus has given the billing period. */
@@ -44,6 +68,8 @@ export interface EnergySources {
 	octopus: Pick<Octopus, 'tariff' | 'slots' | 'charge' | 'billing' | 'days'> | null;
 	/** The Zappi, through myenergi, or null for sample usage. */
 	zappi: Pick<Myenergi, 'live' | 'minutes'> | null;
+	/** The car, through Škoda, or null for no range. */
+	skoda: Pick<Skoda, 'range' | 'key'> | null;
 	/** Where the usage is added up, opened the first time it's needed. */
 	openStore: () => UsageStore;
 	/** Files in the data folder. */
@@ -55,11 +81,12 @@ export interface EnergySources {
 type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'chargeToday' | 'bill' | 'billStatus'> & {
 	needsRoss: string | null;
 };
+type Car = Pick<EnergyResult, 'range' | 'carKey'>;
 type Usage = Pick<EnergyResult, 'today' | 'yesterday' | 'live' | 'usageStatus'> & { needsRoss: string | null };
 
 let energy: (() => Promise<EnergyResult>) | undefined;
 
-/** Octopus's rates and slots, and the Zappi's usage, once they're set up. Otherwise samples. */
+/** Octopus's rates and slots, the Zappi's usage and the car's range, once they're set up. Otherwise samples. */
 export function loadEnergy(): Promise<EnergyResult> {
 	energy ??= createEnergy(fromSettings());
 	return energy();
@@ -67,13 +94,14 @@ export function loadEnergy(): Promise<EnergyResult> {
 
 /**
  * Octopus once OCTOPUS_ACCOUNT and OCTOPUS_API_KEY are set, and the Zappi once ZAPPI_GLO_SN and ZAPPI_GLO_API_KEY are.
- * CALENDAR_SOURCE=sample forces samples for both.
+ * The car's range comes from Škoda once SKODA_API_KEY and SKODA_VIN are. CALENDAR_SOURCE=sample forces samples for all.
  */
 function fromSettings(): EnergySources {
 	const sample = CALENDAR_SOURCE === 'sample';
 	return {
 		octopus: !sample && OCTOPUS_ACCOUNT && OCTOPUS_API_KEY ? new Octopus(OCTOPUS_ACCOUNT, OCTOPUS_API_KEY) : null,
 		zappi: !sample && ZAPPI_GLO_SN && ZAPPI_GLO_API_KEY ? new Myenergi(ZAPPI_GLO_SN, ZAPPI_GLO_API_KEY) : null,
+		skoda: !sample && SKODA_API_KEY && SKODA_VIN ? new Skoda(SKODA_VIN, SKODA_API_KEY) : null,
 		openStore: () => openUsageStore(dataPath(DATABASE)),
 		files: { read: readJson, write: writeJson },
 		clock: () => now().getTime()
@@ -90,6 +118,7 @@ const noRates: Rates = {
 	billStatus: { kind: 'stale', updatedAt: null },
 	needsRoss: null
 };
+const noCar: Car = { range: null, carKey: null };
 const noUsage: Usage = {
 	today: [],
 	yesterday: [],
@@ -118,6 +147,8 @@ const LIVE_MS = 60_000;
 // After this long without hearing from the Zappi, Live demand isn't shown rather than shown out of date.
 export const LIVE_STALE_MS = 5 * 60_000;
 export const HISTORY_MS = 15 * 60_000;
+// 4 of the 50 requests an hour Škoda allows for the car.
+export const RANGE_MS = 15 * 60_000;
 // The charge line only covers today, so a week of readings is plenty.
 const CHARGE_KEEP_MS = 7 * 24 * 3600_000;
 // myenergi takes a little while to finish a day's history.
@@ -125,10 +156,17 @@ export const SETTLED_MS = 60 * 60_000;
 const DATABASE = 'energy.db';
 
 /**
- * Loads Octopus's rates and slots, and the Zappi's usage, each in the background. Each falls back on its own, so one
- * failing leaves the other.
+ * Loads Octopus's rates and slots, the Zappi's usage, and the car's range, each in the background. Each falls back on
+ * its own, so one failing leaves the others.
  */
-export function createEnergy({ octopus, zappi, openStore, files, clock }: EnergySources): () => Promise<EnergyResult> {
+export function createEnergy({
+	octopus,
+	zappi,
+	skoda,
+	openStore,
+	files,
+	clock
+}: EnergySources): () => Promise<EnergyResult> {
 	const at = () => new Date(clock());
 	// The Zappi's last status, which also says how often to ask Octopus for slots and the car's charge.
 	let lastLive: Snapshot<Live> | null = null;
@@ -358,17 +396,37 @@ export function createEnergy({ octopus, zappi, openStore, files, clock }: Energy
 		};
 	}
 
+	let rangeSync: Sync<CarRange> | undefined;
+
+	async function loadCar(when: Date): Promise<Car> {
+		// The sample range goes only with a sample car: beside a real one it would look real.
+		if (!skoda) return { range: octopus || zappi ? null : sampleRange(when), carKey: null };
+		rangeSync ??= createSync({
+			name: 'Škoda',
+			fetch: () => skoda.range(),
+			everyMs: RANGE_MS,
+			clock,
+			logOnce: true
+		});
+		const { value, error } = await rangeSync.read();
+		// The range is extra: when it can't be read, it's left out, and the battery is Octopus's.
+		return { range: error === null ? value : null, carKey: carKeyAt(when, skoda.key.expiresAt, skoda.key.refused) };
+	}
+
 	return async () => {
 		const when = at();
-		const [rates, usage] = await Promise.all([
+		const [rates, usage, car] = await Promise.all([
 			orElse('Octopus', () => loadRates(when), noRates),
-			orElse('Zappi', () => loadUsage(when), noUsage)
+			orElse('Zappi', () => loadUsage(when), noUsage),
+			orElse('Škoda', () => loadCar(when), noCar)
 		]);
 		return {
 			tariff: rates.tariff,
 			slots: rates.slots,
 			status: rates.status,
 			charge: rates.charge,
+			range: car.range,
+			carKey: car.carKey,
 			chargeToday: rates.chargeToday,
 			bill: rates.bill,
 			billStatus: rates.billStatus,

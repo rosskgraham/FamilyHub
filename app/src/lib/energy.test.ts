@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bandAt,
+	cardProblem,
+	carKeyAt,
 	carLine,
 	chargeLine,
 	cheapNow,
@@ -205,5 +207,66 @@ describe('carLine', () => {
 
 	it("doesn't say where it stops once it's there", () => {
 		expect(carLine('charging', { ...charge, percent: 80 }, at('08:15'))).toBe('Charging · 80%');
+	});
+
+	describe('with Škoda’s reading (AB#221)', () => {
+		const range = (percent: number, miles: number, time = '08:10') => ({ percent, miles, at: at(time).toISOString() });
+
+		it.each([
+			['plugged', range(80, 194), 'Plugged in · 80% · 194 mi'],
+			['unplugged', range(53, 128), 'Not plugged in · 53% · 128 mi'],
+			['charging', range(62, 150), 'Charging · 62% · 150 mi']
+		] as const)('gives its battery and range instead of Octopus’s, %s', (car, reading, line) => {
+			expect(carLine(car, charge, at('08:15'), '24h', reading)).toBe(line);
+			expect(carLine(car, null, at('08:15'), '24h', reading)).toBe(line);
+		});
+
+		it('says when a reading over 30 minutes old is from, only while plugged in', () => {
+			const old = range(80, 194, '06:40');
+			expect(carLine('plugged', null, at('07:10'), '24h', old)).toBe('Plugged in · 80% · 194 mi');
+			expect(carLine('plugged', null, at('07:11'), '24h', old)).toBe('Plugged in · 80% · 194 mi at 06:40');
+			expect(carLine('charging', null, at('07:11'), '24h', old)).toBe('Charging · 80% · 194 mi at 06:40');
+			expect(carLine('unplugged', null, at('23:00'), '24h', old)).toBe('Not plugged in · 80% · 194 mi');
+		});
+
+		it('says no time when Škoda didn’t give one', () => {
+			expect(carLine('plugged', null, at('08:15'), '24h', { ...range(80, 194), at: null })).toBe(
+				'Plugged in · 80% · 194 mi'
+			);
+		});
+	});
+});
+
+// AB#221.
+describe('Škoda’s key on the Energy card', () => {
+	const expires = '2027-06-28T10:29:00Z';
+	const time = (iso: string) => iso.slice(11, 16);
+	const none = { octopus: null, zappi: null };
+
+	it('is mentioned from 14 days before it runs out', () => {
+		expect(carKeyAt(new Date('2027-06-14T10:28:00Z'), expires, false)).toBeNull();
+		const ending = carKeyAt(new Date('2027-06-14T10:29:00Z'), expires, false);
+		expect(cardProblem(none, ending, time)).toBe('Car key runs out 28 Jun');
+	});
+
+	it('has run out once Škoda refuses it, or its time has passed', () => {
+		const now = new Date('2027-06-01T08:00:00Z');
+		expect(cardProblem(none, carKeyAt(now, null, true), time)).toBe('Car key has run out');
+		expect(cardProblem(none, carKeyAt(now, expires, true), time)).toBe('Car key has run out');
+		expect(carKeyAt(new Date(expires), expires, false)).toEqual({ kind: 'ended' });
+	});
+
+	it('isn’t mentioned before Škoda has said when it runs out', () => {
+		expect(carKeyAt(at('08:15'), null, false)).toBeNull();
+		expect(cardProblem(none, null, time)).toBeNull();
+	});
+
+	it.each([
+		[{ octopus: '2026-10-28T06:00:00Z', zappi: '2026-10-28T05:00:00Z' }, 'Energy not updating since 05:00'],
+		[{ octopus: '2026-10-28T06:00:00Z', zappi: null }, 'Prices not updating since 06:00'],
+		[{ octopus: null, zappi: '2026-10-28T05:00:00Z' }, 'Car charger quiet since 05:00']
+	])('comes after a sync that isn’t updating: %j', (needsRoss, line) => {
+		expect(cardProblem(needsRoss, { kind: 'ended' }, time)).toBe(line);
+		expect(cardProblem(needsRoss, { kind: 'ending', at: expires }, time)).toBe(line);
 	});
 });

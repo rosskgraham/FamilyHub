@@ -41,7 +41,13 @@ const sourceTodo: Record<string, string> = {
 	Weather: 'Open-Meteo may be down: it usually comes back by itself. Otherwise see the Hub’s log.',
 	Octopus: 'Check the Octopus account and API key, then the Hub’s log.',
 	Zappi: 'Check the Zappi’s hub is on and online in the myenergi app, then the Hub’s log.',
+	Škoda: 'Check the car’s API key in the MyŠkoda app, then the Hub’s log.',
 	Nest: 'Check the thermostat is online in the Google Home app, then the Hub’s log.'
+};
+
+// What a source failing means, where it isn't that the Hub shows what it last had.
+const sourceMeans: Record<string, string> = {
+	Škoda: 'It has failed for over an hour, so the car’s range is left out.'
 };
 
 type Check = (s: Signals) => AttentionItem[];
@@ -109,7 +115,7 @@ const sources: Check = (s) => {
 			kind: `source:${source.source}`,
 			level: 'red',
 			what: `${source.source} isn’t updating`,
-			means: 'It has failed for over an hour, so it’s showing what it last had.',
+			means: sourceMeans[source.source] ?? 'It has failed for over an hour, so it’s showing what it last had.',
 			todo: sourceTodo[source.source] ?? 'See the Hub’s log.',
 			since: source.needsRoss!
 		}));

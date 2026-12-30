@@ -160,6 +160,8 @@
           - ('GOOGLE_CLIENT_ID=' ~ vault.secrets['google-client-id']) in hub_environment.stdout_lines
           - ('GOOGLE_CLIENT_SECRET=' ~ vault.secrets['google-client-secret']) in hub_environment.stdout_lines
           - ('NEST_PROJECT_ID=' ~ vault.secrets['nest-project-id']) in hub_environment.stdout_lines
+          - ('SKODA_API_KEY=' ~ vault.secrets['skoda-api-key']) in hub_environment.stdout_lines
+          - ('SKODA_VIN=' ~ vault.secrets['skoda-vin']) in hub_environment.stdout_lines
           - "'HOME_LATITUDE=51.50' in hub_environment.stdout_lines"
           - ('BACKEND_URL=' ~ vault.secrets['backend-url']) in hub_environment.stdout_lines
           - ('ENTRA_TENANT_ID=' ~ vault.secrets['entra-tenant-id']) in hub_environment.stdout_lines
