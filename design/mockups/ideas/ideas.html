@@ -100,6 +100,16 @@
 	.chip.waiting { border: 2px dashed var(--line); color: var(--dim); font-weight: 600; }
 	/* AB#177: the card's number on the board, dim, last on the line. */
 	.card-no { font-variant-numeric: tabular-nums; }
+	/* AB#190: open ideas and finished ones, a toggle in the list's header. */
+	.seg { display: flex; padding: 5px; gap: 5px; border-radius: 26px; background: var(--segment); }
+	.seg span {
+		height: 56px; padding: 0 24px; border-radius: 22px; font-size: 24px; font-weight: 600; display: flex;
+		align-items: center; gap: 10px; white-space: nowrap;
+	}
+	.seg span.on { background: var(--selected); font-weight: 700; }
+	.seg small { font-size: 22px; color: var(--dim); font-weight: 700; }
+	.list header.split { align-items: center; margin-bottom: 4px; }
+	.list .sub { font-size: 22px; color: var(--dim); margin: 0 0 4px; }
 
 	/* Where it is: the words over five steps, filled up to where it is, all green once it's on the Hub. */
 	.where { flex: none; width: 300px; display: flex; flex-direction: column; gap: 8px; }
@@ -249,6 +259,17 @@
 <p class="note">The same, after sunset.</p>
 <div class="frame evening games" data-frame="list" data-numbers></div>
 
+<h1 class="title">I · Open ideas only (AB#190, proposed)</h1>
+<p class="note">The list starts on Still going: ideas not sent yet, being thought about, planned, being built or nearly there, the most backed first as now. It's on the Hub! and Not this time leave it as soon as the board says so. A toggle in the header switches to Finished, with how many each holds.</p>
+<div class="frame day games" data-frame="list" data-numbers data-view="open"></div>
+
+<h1 class="title">J · Finished ideas (AB#190, proposed)</h1>
+<p class="note">Finished holds It's on the Hub! and Not this time, the most recently finished first, with no Me too button (the count stays). Not this time stays faded. The tab goes back to Still going when it's left.</p>
+<div class="frame day games" data-frame="list" data-numbers data-view="finished"></div>
+
+<h1 class="title">K · Finished ideas in the Evening theme (AB#190, proposed)</h1>
+<div class="frame evening games" data-frame="list" data-numbers data-view="finished"></div>
+
 <script>
 	const people = { Ross: 'blue', Sam: 'orange', Maya: 'green', Leo: 'purple' };
 	const badge = (name, small) => `<span class="badge ${people[name]}${small ? ' small' : ''}">${name[0]}</span>`;
@@ -290,7 +311,20 @@
 	const bar = () => `<div class="bar-cover"></div><div class="bar">${['Today', 'Day', 'Week', 'Shopping', 'To-dos', 'Chores', 'Energy', 'Games', 'Ideas']
 		.map((l) => `<span class="${l === 'Ideas' ? 'on' : ''}">${l}</span>`).join('')}<span class="cog"><svg viewBox="0 0 24 24" width="34" height="34"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.830 2.83l-.06-.06a1.650 1.650 0 0 0-1.82-.33 1.650 1.650 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></span></div>`;
 
-	const list = (numbers) => `<div class="content">
+	const isFinished = (i) => i.gone || i.stage === 4;
+	const finishedIdeas = [
+		{ from: 'Maya', text: 'Count down the days to my birthday', when: '9 days ago', stage: 4, backers: ['Leo'], card: 161 },
+		{ from: 'Leo', text: 'Make the Hub play music really loud at night', when: 'Saturday', gone: true, backers: [], card: 170 },
+		{ from: 'Sam', text: 'Show the moon at night', when: '3 weeks ago', stage: 4, backers: ['Maya', 'Leo'], card: 140 }
+	];
+	const header = (view) => {
+		if (!view) return `<header><h2>Everyone's ideas</h2><p>Most wanted first</p></header>`;
+		const open = ideas.filter((i) => !isFinished(i)).length;
+		return `<header class="split"><h2>Everyone's ideas</h2><div class="seg"><span class="${view === 'open' ? 'on' : ''}">Still going <small>${open}</small></span><span class="${view === 'finished' ? 'on' : ''}">Finished <small>${finishedIdeas.length}</small></span></div></header>
+			<p class="sub">${view === 'open' ? 'Most wanted first' : 'Newest finished first'}</p>`;
+	};
+	const shown = (view) => (!view ? ideas : view === 'open' ? ideas.filter((i) => !isFinished(i)) : finishedIdeas);
+	const list = (numbers, view) => `<div class="content">
 		<div class="card send">
 			<h2>Ideas</h2>
 			<p>Got an idea for the Hub, or found something that doesn't work?</p>
@@ -299,8 +333,8 @@
 			<p style="margin-top:auto">3 a day each. Dad reads every one.</p>
 		</div>
 		<div class="card list">
-			<header><h2>Everyone's ideas</h2><p>Most wanted first</p></header>
-			${ideas.map((i) => row(i, numbers)).join('')}
+			${header(view)}
+			${shown(view).map((i) => row(i, numbers)).join('')}
 		</div>
 	</div>`;
 
@@ -317,7 +351,7 @@
 	</div>`;
 
 	document.querySelectorAll('[data-frame="list"]').forEach((f) => {
-		f.innerHTML = list(f.hasAttribute('data-numbers')) + bar() + (f.hasAttribute('data-sheet') ? sheet() : '');
+		f.innerHTML = list(f.hasAttribute('data-numbers'), f.dataset.view) + bar() + (f.hasAttribute('data-sheet') ? sheet() : '');
 	});
 	document.querySelectorAll('[data-bar]').forEach((b) => (b.outerHTML = bar()));
 	document.querySelectorAll('[data-who]').forEach((w) => {
