@@ -4,6 +4,7 @@
 // the backend has answered, so the app opens in a shop with no signal (AB#58); the backend is asked afterwards.
 import { NotTheHousehold, SignInFailed, type Account, type Auth } from './auth.ts';
 import type { CopyStore } from './copy.ts';
+import { RunningBoard, type RunningApi } from './running.svelte.ts';
 import { ShoppingList, SignedOut, type ListApi } from './shopping.svelte.ts';
 import { TodoList, type TodoApi } from './todos.svelte.ts';
 
@@ -31,13 +32,14 @@ export interface Opening {
 	fetchMe: FetchMe;
 	api: ListApi;
 	todoApi: TodoApi;
+	runningApi: RunningApi;
 	copy: CopyStore;
 	/** Shows a screen, with the lists when it's the Member's. Called again if the backend changes the answer. */
-	show: (screen: Screen, list: ShoppingList | null, todos?: TodoList | null) => void;
+	show: (screen: Screen, list: ShoppingList | null, todos?: TodoList | null, running?: RunningBoard | null) => void;
 }
 
 /** Opens the app: from the phone's copy if there's one for this account, else from the backend. */
-export async function open({ auth, fetchMe, api, todoApi, copy, show }: Opening): Promise<void> {
+export async function open({ auth, fetchMe, api, todoApi, runningApi, copy, show }: Opening): Promise<void> {
 	let account: Account | null;
 	try {
 		account = await auth.start();
@@ -66,14 +68,24 @@ export async function open({ auth, fetchMe, api, todoApi, copy, show }: Opening)
 		// same account signs in again (screen G).
 		if (saved) {
 			const keep = () =>
-				void copy.write({ ...saved, list: kept.snapshot(), todos: keptTodos.snapshot() }).catch(() => {});
+				void copy
+					.write({
+						...saved,
+						list: kept.snapshot(),
+						todos: keptTodos.snapshot(),
+						running: keptRunning.snapshot()
+					})
+					.catch(() => {});
 			const kept: ShoppingList = new ShoppingList(api, { onchange: keep });
 			const keptTodos: TodoList = new TodoList(todoApi, { onchange: keep });
+			const keptRunning: RunningBoard = new RunningBoard(runningApi, { onchange: keep });
 			kept.restore(saved.list);
 			keptTodos.restore(saved.todos);
-			show({ kind: 'member', firstName: saved.firstName, initial: saved.initial }, kept, keptTodos);
+			keptRunning.restore(saved.running);
+			show({ kind: 'member', firstName: saved.firstName, initial: saved.initial }, kept, keptTodos, keptRunning);
 			kept.signedOut();
-			return keptTodos.signedOut();
+			keptTodos.signedOut();
+			return keptRunning.signedOut();
 		}
 		return show({ kind: 'sign-in' }, null);
 	}
@@ -82,28 +94,40 @@ export async function open({ auth, fetchMe, api, todoApi, copy, show }: Opening)
 	const changed = () => void keep().catch(() => {});
 	const list: ShoppingList = new ShoppingList(api, { onchange: changed });
 	const todos: TodoList = new TodoList(todoApi, { onchange: changed });
+	const running: RunningBoard = new RunningBoard(runningApi, { onchange: changed });
 	let names = { firstName: saved?.firstName ?? '', initial: saved?.initial ?? '' };
-	const keep = () => copy.write({ account: signedIn.id, ...names, list: list.snapshot(), todos: todos.snapshot() });
+	const keep = () =>
+		copy.write({
+			account: signedIn.id,
+			...names,
+			list: list.snapshot(),
+			todos: todos.snapshot(),
+			running: running.snapshot()
+		});
 
 	if (saved && saved.account === account.id) {
 		list.restore(saved.list);
 		// A copy saved before AB#120 has no To-dos: they come with the catch-up.
 		todos.restore(saved.todos);
-		show({ kind: 'member', ...names }, list, todos);
+		// A copy saved before AB#216 has no Running: it comes with the catch-up too.
+		running.restore(saved.running);
+		show({ kind: 'member', ...names }, list, todos, running);
 		const checked = await check(auth, account, fetchMe);
 		if (checked.kind === 'refused') {
 			list.stop();
 			todos.stop();
+			running.stop();
 			await copy.clear();
 			return show(checked, null);
 		}
 		// Sign-in has run out: the lists stay usable, keeping changes until it's done (screen G).
 		if (checked.kind === 'sign-in') {
 			list.signedOut();
-			return todos.signedOut();
+			todos.signedOut();
+			return running.signedOut();
 		}
 		// A Member, or the backend can't be reached, which refresh finds and keeps trying.
-		await Promise.all([list.refresh(), todos.refresh()]);
+		await Promise.all([list.refresh(), todos.refresh(), running.refresh()]);
 		return;
 	}
 
@@ -116,11 +140,12 @@ export async function open({ auth, fetchMe, api, todoApi, copy, show }: Opening)
 	}
 	names = { firstName: checked.firstName, initial: checked.initial };
 	await keep().catch(() => {});
-	// The Shopping list is what's needed in a shop, so the To-dos don't hold it up: they come with a catch-up,
+	// The Shopping list is what's needed in a shop, so the To-dos and Running don't hold it up: they come with a catch-up,
 	// which keeps trying if they can't be had yet.
 	todos.restore(undefined);
-	show(checked, list, todos);
-	await todos.refresh();
+	running.restore(undefined);
+	show(checked, list, todos, running);
+	await Promise.all([todos.refresh(), running.refresh()]);
 }
 
 /** Asks the backend who's signed in. */

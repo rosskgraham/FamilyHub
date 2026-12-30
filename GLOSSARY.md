@@ -276,6 +276,24 @@ A visitor at the wall who plays a practice game of Word of the day, Number of th
 _Avoid_: Visitor, anonymous player
 _Avoid_: League table, rankings
 
+### Running
+
+**Athlete**:
+Someone whose results the Running section keeps: a name, and the Member's account if they have one. Athletes belong to Running, not to the Household's Members, as a younger athlete may have no account. Anyone in the Household can see and add results for any athlete.
+_Avoid_: Runner, player, user
+
+**Result**:
+One athlete's mark at one event on one day, with an optional meeting and age group. Every result is kept; the Personal best is worked out from them.
+_Avoid_: Time (a result at a jump is a distance), score, record
+
+**Mark**:
+What a result is: a time in seconds or a distance in metres, typed as it is written on the results (4:39.80, 18:52, 12.51, 1.61).
+_Avoid_: Score, time (unless it is one)
+
+**Personal best (PB)**:
+An athlete's best mark at an event: the lowest time or the highest distance. Never stored, always worked out from the results. A PB set in the last 14 days shows green, with **New PB**.
+_Avoid_: Record, best
+
 ### Energy
 
 **Peak rate / Off-peak rate**:

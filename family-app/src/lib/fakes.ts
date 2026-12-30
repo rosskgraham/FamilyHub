@@ -1,9 +1,18 @@
 // For tests: the backend's Shopping list in memory, and ids made in order.
 import type { HubPhoto, HubPhotoApi, PhotoOperation, PhotosCaughtUp } from './hub-photos.svelte.ts';
 import { nextDue, todayOf } from './repeats.ts';
+import type {
+	RunningApi,
+	RunningChanges,
+	RunningOperation,
+	ServerAthlete,
+	ServerEvent,
+	ServerResult
+} from './running.svelte.ts';
 import type { ServerTodo, TodoApi, TodoChanges, TodoOperation } from './todos.svelte.ts';
 import {
 	matchName,
+	Rejected,
 	placeIn,
 	type Changes,
 	type ItemOperation,
@@ -269,5 +278,92 @@ export class FakePhotos implements HubPhotoApi {
 	/** Gone for good, 30 days after it was deleted. */
 	purge(id: string): void {
 		Object.assign(this.photo(id), { purged: true, seq: ++this.seq });
+	}
+}
+
+/**
+ * The backend's Running athletes, events and results in memory (AB#216), as backend/familyhub_api/running.py keeps
+ * them: each operation applied once, an athlete or result id already used not added again, and a catch-up from 0 with
+ * the results not removed. A result for an athlete or event never added is refused, as a 422 is (Rejected).
+ */
+export class FakeRunning implements RunningApi {
+	athletes = new Map<string, ServerAthlete>();
+	events = new Map<string, ServerEvent>();
+	results = new Map<string, ServerResult>();
+	seq = 0;
+	applied = new Set<string>();
+	sent: RunningOperation[][] = [];
+	failing: Error | null = null;
+	/** Who GET /me says is signed in. */
+	memberId: string | null = null;
+
+	async send(operations: RunningOperation[]): Promise<void> {
+		this.sent.push(operations);
+		if (this.failing) throw this.failing;
+		if (operations.some((op) => op.type === 'add_result' && !this.#known(op))) throw new Rejected('Unknown');
+		for (const op of operations) this.apply(op);
+	}
+
+	async changes(after: number): Promise<RunningChanges> {
+		if (this.failing) throw this.failing;
+		const newer = <T extends { seq: number }>(all: Map<string, T>) =>
+			[...all.values()].filter((one) => one.seq > after);
+		return structuredClone({
+			athletes: newer(this.athletes),
+			events: newer(this.events),
+			results: newer(this.results).filter((result) => after > 0 || !result.removed),
+			seq: this.seq
+		});
+	}
+
+	async me(): Promise<string | null> {
+		if (this.failing) throw this.failing;
+		return this.memberId;
+	}
+
+	#known(op: Extract<RunningOperation, { type: 'add_result' }>): boolean {
+		return this.athletes.has(op.athlete_id) && this.events.has(op.event_id);
+	}
+
+	apply(op: RunningOperation): void {
+		if (this.applied.has(op.id)) return;
+		this.applied.add(op.id);
+		const seq = ++this.seq;
+		if (op.type === 'add_athlete' && !this.athletes.has(op.athlete_id)) {
+			this.athletes.set(op.athlete_id, {
+				id: op.athlete_id,
+				name: op.name,
+				member_id: op.member_id ?? null,
+				seq
+			});
+		}
+		if (op.type === 'add_result' && !this.results.has(op.result_id)) {
+			this.results.set(op.result_id, {
+				id: op.result_id,
+				athlete_id: op.athlete_id,
+				event_id: op.event_id,
+				mark: op.mark,
+				date: op.date,
+				meeting: op.meeting ?? null,
+				age_group: op.age_group ?? null,
+				removed: false,
+				seq
+			});
+		}
+	}
+
+	/** An event added somewhere else: events are added by #217, so for now the tests and the backend's own do it. */
+	addEvent(event: Omit<ServerEvent, 'seq'>): void {
+		this.events.set(event.id, { ...event, seq: ++this.seq });
+	}
+
+	/** A change made somewhere else: the Hub or another phone. */
+	elsewhere(op: RunningOperation extends infer T ? (T extends unknown ? Omit<T, 'id'> : never) : never): void {
+		this.apply({ id: crypto.randomUUID(), ...op } as RunningOperation);
+	}
+
+	/** A result removed somewhere else (#217 will do it from a phone). */
+	removeResult(id: string): void {
+		Object.assign(this.results.get(id)!, { removed: true, seq: ++this.seq });
 	}
 }

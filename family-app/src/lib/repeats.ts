@@ -391,3 +391,14 @@ export function quickPicks(due: string): Every[] {
 	if (everyUnits(due).includes('months')) picks.push({ n: 3, unit: 'months' });
 	return picks;
 }
+
+/** "5 Dec", for the date of a result in a heading (AB#216). */
+export function shortDate(date: string): string {
+	const d = utc(date);
+	return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]!.slice(0, 3)}`;
+}
+
+/** "14 Sep 2026", for the date of a PB on its card (AB#216). */
+export function fullDate(date: string): string {
+	return `${shortDate(date)} ${utc(date).getUTCFullYear()}`;
+}

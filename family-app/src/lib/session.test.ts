@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotTheHousehold, SignInFailed, type Account, type Auth } from './auth.ts';
 import { memoryCopy, type Copy } from './copy.ts';
-import { FakeBackend, FakeTodos } from './fakes.ts';
+import { FakeBackend, FakeRunning, FakeTodos } from './fakes.ts';
 import { CANT_REACH, firstName, open, type FetchMe, type Screen } from './session.ts';
 import { SignedOut, type ShoppingList } from './shopping.svelte.ts';
+import type { RunningBoard } from './running.svelte.ts';
 import type { TodoList } from './todos.svelte.ts';
 
 const ROSS: Account = { id: 'ross-home', username: 'ross@example.com', name: 'Ross Graham', givenName: 'Ross' };
@@ -33,21 +34,28 @@ const never = () => new Promise<Response>(() => {});
 async function opening(
 	auth: Auth,
 	fetchMe: FetchMe,
-	options: { copy?: Copy | null; backend?: FakeBackend; todoBackend?: FakeTodos } = {}
+	options: { copy?: Copy | null; backend?: FakeBackend; todoBackend?: FakeTodos; runningBackend?: FakeRunning } = {}
 ) {
 	const backend = options.backend ?? new FakeBackend();
 	const todoBackend = options.todoBackend ?? new FakeTodos();
+	const runningBackend = options.runningBackend ?? new FakeRunning();
 	const copy = memoryCopy(options.copy ?? null);
-	const shown: { screen: Screen; list: ShoppingList | null; todos: TodoList | null }[] = [];
+	const shown: {
+		screen: Screen;
+		list: ShoppingList | null;
+		todos: TodoList | null;
+		running: RunningBoard | null;
+	}[] = [];
 	const done = open({
 		auth,
 		fetchMe,
 		api: backend,
 		todoApi: todoBackend,
+		runningApi: runningBackend,
 		copy,
-		show: (screen, list, todos = null) => shown.push({ screen, list, todos })
+		show: (screen, list, todos = null, running = null) => shown.push({ screen, list, todos, running })
 	});
-	return { backend, todoBackend, copy, shown, done, last: () => shown.at(-1)! };
+	return { backend, todoBackend, runningBackend, copy, shown, done, last: () => shown.at(-1)! };
 }
 
 const todoTexts = (todos: TodoList | null) => todos?.groups.flatMap((group) => group.todos.map((todo) => todo.text));
@@ -259,6 +267,45 @@ describe('opening from the phone’s copy (AB#58)', () => {
 		expect(backend.sent).toEqual([]);
 		expect(copy.saved?.account).toBe('ross-home');
 		shown.at(-1)!.list?.stop();
+	});
+});
+
+describe('Running, beside them (AB#216)', () => {
+	it('comes from the backend with the list, and is kept on the phone', async () => {
+		const runningBackend = new FakeRunning();
+		runningBackend.elsewhere({ type: 'add_athlete', athlete_id: 'alex', name: 'Alex' });
+		const { done, last, copy } = await opening(fakeAuth(ROSS), member, { runningBackend });
+		await done;
+
+		expect(last().running?.athletes.map((athlete) => athlete.name)).toEqual(['Alex']);
+		expect(copy.saved?.running?.athletes.alex?.name).toBe('Alex');
+		last().list?.stop();
+		last().todos?.stop();
+		last().running?.stop();
+	});
+
+	it('opens from the copy, catches up, and needs signing in again with the rest', async () => {
+		const saved: Copy = {
+			...savedCopy(),
+			running: {
+				seq: 1,
+				athletes: { alex: { id: 'alex', name: 'Alex', memberId: null, seq: 1 } },
+				events: {},
+				results: {},
+				queue: [],
+				gone: [],
+				picked: null,
+				memberId: null
+			}
+		};
+		const { done, last } = await opening(fakeAuth(null), member, { copy: saved });
+		await done;
+
+		expect(last().running?.athletes.map((athlete) => athlete.name)).toEqual(['Alex']);
+		expect(last().running?.reach).toBe('signed-out');
+		last().list?.stop();
+		last().todos?.stop();
+		last().running?.stop();
 	});
 });
 

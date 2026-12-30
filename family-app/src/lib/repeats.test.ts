@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addDays,
+	fullDate,
+	shortDate,
 	dayTitle,
 	describeRepeat,
 	everyOf,
@@ -262,5 +264,12 @@ describe('every N days, weeks or months (AB#171)', () => {
 		expect(everyOf('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO')).toBeNull();
 		expect(everyOf('FREQ=DAILY')).toBeNull();
 		expect(everyOf(null)).toBeNull();
+	});
+});
+
+describe('dates on the Running board (AB#216)', () => {
+	it('words a date with and without its year', () => {
+		expect(shortDate('2026-12-05')).toBe('5 Dec');
+		expect(fullDate('2026-09-14')).toBe('14 Sep 2026');
 	});
 });
