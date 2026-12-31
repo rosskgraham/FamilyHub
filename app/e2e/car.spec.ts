@@ -223,3 +223,99 @@ for (const { name, status, text } of [
 		await expect(footer).toHaveScreenshot(`car-tabs-${name}.png`);
 	});
 }
+
+// Where the car is (AB#222).
+test.describe('the map', () => {
+	const place = (page: Page) => page.locator('.place');
+
+	test.describe('with a pretend Škoda and map server', () => {
+		test.use({ baseURL: PRETEND_CAR_URL });
+
+		test('it shows the images from the Hub, with the street and town and no house number or postcode', async ({
+			page
+		}) => {
+			const elsewhere: string[] = [];
+			page.on('request', (request) => {
+				const { origin, protocol } = new URL(request.url());
+				if (protocol.startsWith('http') && origin !== PRETEND_CAR_URL) elsewhere.push(origin);
+			});
+			await page.goto('/car');
+			await expect(place(page).locator('.where')).toHaveText('Parked · Orchard Way, Sampleton');
+			await expect(place(page)).toContainText('© OpenStreetMap');
+			const images = place(page).locator('img');
+			expect(await images.count()).toBeGreaterThan(5);
+			for (const image of await images.all())
+				await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+			const src = (await images.first().getAttribute('src'))!;
+			const response = await page.request.get(src);
+			expect(response.headers()['cache-control']).toBe('private, no-store');
+			const html = await (await page.request.get('/car')).text();
+			for (const secret of ['987Q', 'ZZ1', '50.3']) expect(html).not.toContain(secret);
+			expect(elsewhere).toEqual([]);
+		});
+
+		test('nothing about where it is goes to the other pages', async ({ page }) => {
+			for (const path of ['/', '/energy'])
+				for (const secret of ['Orchard', 'Sampleton', '/api/car/map'])
+					expect(await (await page.request.get(path)).text()).not.toContain(secret);
+		});
+	});
+
+	test.describe('with a map server that refuses', () => {
+		test.use({ baseURL: PRETEND_CAR_CLIMATE_URL });
+
+		test('a plain pin shows in its place, with the words', async ({ page }) => {
+			await page.goto('/car');
+			await expect(place(page).locator('.art')).toBeVisible();
+			await expect(place(page).locator('img')).toHaveCount(0);
+			await expect(place(page)).not.toContainText('OpenStreetMap');
+			await expect(place(page).locator('.where')).toHaveText('Parked · Orchard Way, Sampleton');
+		});
+	});
+
+	test('sample data shows the drawn map, and fetches nothing', async ({ page }) => {
+		const asked: string[] = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (url.pathname.startsWith('/api/car') || (url.protocol.startsWith('http') && url.hostname !== 'localhost'))
+				asked.push(request.url());
+		});
+		await page.goto('/car');
+		await expect(place(page).locator('.drawn')).toBeVisible();
+		await expect(place(page).locator('.where')).toHaveText('Parked · Orchard Way, Sampleton');
+		await page.waitForLoadState('networkidle');
+		expect(asked).toEqual([]);
+		expect((await page.request.get('/api/car/map/0?key=')).status()).toBe(404);
+	});
+
+	// Boards B and B2 of design/mockups/energy/car-page.html.
+	for (const theme of ['day', 'evening']) {
+		for (const state of ['parked', 'home', 'moving', 'moving-home', 'last-seen', 'no-map', 'unknown'])
+			test(`where it is, ${state}, in the ${theme} theme`, async ({ page }) => {
+				await page.goto(`/car?car=${state}&theme=${theme}`);
+				await page.evaluate(() => document.fonts.ready);
+				// Only an address too long for its line is cut short, with "…".
+				const cut = await place(page)
+					.locator('.where')
+					.evaluate((el) => el.scrollWidth > el.clientWidth);
+				expect(cut).toBe(state === 'last-seen');
+				await expect(place(page)).toHaveScreenshot(`car-place-${state}${theme === 'day' ? '' : '-evening'}.png`);
+			});
+
+		for (const state of ['shut', 'open', 'part-known', 'unknown'])
+			test(`the lock card, ${state}, in the ${theme} theme`, async ({ page }) => {
+				await page.goto(`/car?car=${state}&theme=${theme}`);
+				await page.evaluate(() => document.fonts.ready);
+				const card = page.locator('main .status');
+				// Nothing cut off, and nothing over the time at the foot.
+				expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+				const chips = await card.locator('.chips').all();
+				const foot = await card.locator('.foot').all();
+				if (chips[0] && foot[0]) {
+					const [above, below] = [(await chips[0].boundingBox())!, (await foot[0].boundingBox())!];
+					expect(above.y + above.height).toBeLessThanOrEqual(below.y);
+				}
+				await expect(card).toHaveScreenshot(`car-lock-${state}${theme === 'day' ? '' : '-evening'}.png`);
+			});
+	}
+});

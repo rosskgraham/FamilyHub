@@ -71,7 +71,7 @@ Decided (30 December 2026): the range shows beside the battery on the Today view
 The Car page, decided the same day, is [`car-page.html`](car-page.html), in three stories:
 
 - **The page (AB#219), board A:** the car's picture, range, battery, charging, climate and mileage, and what's locked or open. It has its own tab, after Energy, and tapping the car on the Today view's Energy card opens it too. Eleven tabs fit beside the longest message at 116 px each, down from 128.
-- **The map and address, board B:** built after the page. Until then the Hub doesn't ask Škoda where the car is.
+- **The map and address (AB#222), boards B and B2:** a pin on OpenStreetMap's map, with only the street and town. Decided 31 December 2026: at home it says "At home", with a house in place of the map; the Hub learns where home is from the car and the Zappi both being plugged in; and the lock card gets smaller, listing only what's open, on or not known. Built in AB#222.
 - **Pre-heating (AB#220), board D:** on the Climate tile, always to 21°. Anyone at the wall can start it by holding the button for a second, and stop it with a tap. Not plugged in, it runs off the car's battery from 20% up; under that there's no button.
 
 ## Settings

@@ -1,8 +1,8 @@
 // The car, from Škoda's official MyŠkoda Public API (ADR 0007): its battery and range, and the rest of the Car page
 // (AB#219). Everything Škoda-specific is in this file, and its picture in car-picture.ts. The key can also control
-// charging and climate, but the Hub only reads, never asks for the parking position, and sends only two commands:
-// start and stop the air conditioning (AB#220, ADR 0022). The number plate comes with `info` and is dropped here, like
-// the VIN. Neither they nor the key go in an error, as errors are logged.
+// charging and climate, but the Hub only reads, and sends only two commands: start and stop the air conditioning (AB#220,
+// ADR 0022). The number plate comes with `info` and is dropped here, like the VIN, and the house number and postcode of
+// where it's parked (AB#222). None of them, nor the key or position, go in an error, as errors are logged.
 import {
 	PREHEAT_CELSIUS,
 	type CarChargingState,
@@ -14,15 +14,19 @@ import {
 import type { CarRange } from '#lib/energy.ts';
 import { RetryLater } from '../sync.ts';
 import { timedFetch, TimedOut } from '../timed-fetch.ts';
+import { streetAndTown } from './car-address.ts';
+import type { SkodaPosition } from './car-place.ts';
 
 const VEHICLES = 'https://public.api.connect.skoda-auto.cz/api/v1/vehicles';
-const PARTS = 'charging,info,status,airConditioning,odometer';
+const PARTS = 'charging,info,status,airConditioning,odometer,parkingPosition';
 const METRES_PER_MILE = 1609.344;
 
-/** One answer: what the page shows, and where Škoda's picture of the car is, which stays on the server. */
+/** One answer: what the page shows, and where Škoda's picture of the car and the car itself are, which stay on the server. */
 export interface SkodaAnswer {
 	reading: CarReading;
 	pictureUrl: string | null;
+	/** Null when Škoda leaves it out. */
+	position: SkodaPosition;
 }
 
 /** What Škoda has said about the key itself. */
@@ -98,6 +102,17 @@ function windows(sides: unknown, sunroof: unknown): CarOpening | null {
 	return sides === 'CLOSED' && (sunroof === 'CLOSED' || sunroof === 'UNSUPPORTED') ? 'shut' : null;
 }
 
+/** Where the car's parked, or that it's being driven. Parked without coordinates is as good as left out. */
+function parkingPosition(given: Part): SkodaPosition {
+	if (given.state === 'IN_MOTION') return { kind: 'moving' };
+	if (given.state !== 'PARKED') return null;
+	const latitude = number(part(given.gpsCoordinates).latitude);
+	const longitude = number(part(given.gpsCoordinates).longitude);
+	// A web map stops at 85° north and south.
+	if (latitude === null || longitude === null || Math.abs(latitude) > 85 || Math.abs(longitude) > 180) return null;
+	return { kind: 'parked', latitude, longitude, address: streetAndTown(text(given.formattedAddress)) };
+}
+
 /** Škoda's own names for what it left out, such as CHARGING_UNAVAILABLE: nothing else it sent goes in the log. */
 function leftOut(response: unknown): string {
 	const { errors } = part(response);
@@ -154,7 +169,8 @@ export function toAnswer(response: unknown): SkodaAnswer {
 				lights: known(overall.lights, { ON: 'on', OFF: 'off' } as const)
 			}
 		},
-		pictureUrl: text(vehicle.renderUrl)
+		pictureUrl: text(vehicle.renderUrl),
+		position: parkingPosition(part(vehicle.parkingPosition))
 	};
 }
 

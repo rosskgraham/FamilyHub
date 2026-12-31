@@ -66,7 +66,7 @@
 		font-size: 24px; font-weight: 600;
 	}
 	.map .where b { font-weight: 700; }
-	.map .credit { position: absolute; right: 10px; top: 8px; font-size: 14px; color: var(--dim); background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; }
+	.map .credit { position: absolute; right: 10px; top: 8px; font-size: 14px; color: #4A5565; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; }
 
 	/* Locked, and anything open. */
 	.status { left: 1328px; top: 664px; width: 560px; height: 264px; }
@@ -84,6 +84,12 @@
 	nav a { width: 116px; height: 64px; border-radius: 20px; font-size: 24px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 	nav a.on { background: var(--selected); font-weight: 700; }
 	nav a.settings { width: 80px; }
+	.status .all { margin-top: 14px; font-size: 26px; font-weight: 600; color: var(--dim); }
+	/* The map in the Evening theme: the same images, dimmed. */
+	.evening { --bg: #0E1116; --card: #171C24; --ink: #F2F4F8; --dim: #A6B0BF; }
+	.map .art { position: absolute; inset: 0 0 64px; display: flex; align-items: center; justify-content: center; background: var(--soft); color: var(--dim); }
+	.map .art svg { position: static; }
+	.evening .map svg > :not(:last-child) { filter: brightness(.55) saturate(.8); }
 	/* The page before the map: what's locked and shut, listed in the map's place. */
 	.status.tall { top: 184px; height: 744px; }
 	.status.tall .rows { margin-top: 28px; display: flex; flex-direction: column; }
@@ -194,7 +200,7 @@
 	</footer>
 </div>
 
-<h1 class="title">B · With the map and address, a story of its own</h1>
+<h1 class="title">B · With the map and address (AB#222)</h1>
 <div class="frame" id="with-map">
 	<div class="cover"></div>
 
@@ -231,10 +237,7 @@
 		<div class="where"><b>Parked</b> · Orchard Way, Sampleton</div>
 	</div>
 
-	<div class="card status">
-		<div class="head" data-lock="lock">Locked</div>
-		<div class="chips"><span class="chip">Doors shut</span><span class="chip">Windows shut</span><span class="chip">Boot shut</span><span class="chip">Bonnet shut</span><span class="chip">Lights off</span></div>
-	</div>
+	<div class="card status"><div class="head" data-lock="lock">Locked</div><div class="all">Everything’s shut, lights off</div><div class="foot">Updated 07:52</div></div>
 
 	<footer>
 		<nav>
@@ -300,6 +303,16 @@
 		</div>
 		<p class="cap">While it's being driven, Škoda gives no position, only that it's moving. The Hub keeps the last place it saw it parked, and says so.</p>
 	</div>
+</div>
+
+<h1 class="title">B2 · The map and lock cards’ other cases (AB#222)</h1>
+<div class="row" id="map-cases">
+	<div><div class="crop " id="m1" style="width:592px;height:488px"><div class="inner" style="left:-1312px;top:-168px"><div class="card map"><div class="art"><svg width="150" height="150" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9.5 21v-7h5v7"/></svg></div><div class="where"><b>At home</b></div></div></div></div><p class="cap">At home: no map and no address, and nothing is asked of OpenStreetMap. On the move from home, it says "On the move · last parked at home".</p></div>
+	<div><div class="crop " id="m2" style="width:592px;height:488px"><div class="inner" style="left:-1312px;top:-168px"><div class="card map" data-map><div class="credit">© OpenStreetMap</div><div class="where"><b>On the move</b> · last parked here</div></div></div></div><p class="cap">Being driven: Škoda gives no position, so the last place it was parked stays, and says so.</p></div>
+	<div><div class="crop evening" id="m3" style="width:592px;height:488px"><div class="inner" style="left:-1312px;top:-168px"><div class="card map" data-map><div class="credit">© OpenStreetMap</div><div class="where"><b>Parked</b> · Orchard Way, Sampleton</div></div></div></div><p class="cap">In the Evening theme the map is dimmed.</p></div>
+	<div><div class="crop " id="m4" style="width:592px;height:488px"><div class="inner" style="left:-1312px;top:-168px"><div class="card map"><div class="art"><svg width="130" height="130" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div><div class="where"><b>Parked</b> · Orchard Way, Sampleton</div></div></div></div><p class="cap">The map images can’t be fetched: the words still show. With no position ever, "Where it is isn’t known".</p></div>
+	<div><div class="crop" id="s1" style="width:592px;height:296px"><div class="inner" style="left:-1312px;top:-648px"><div class="card status"><div class="head" data-lock="unlock" style="color: var(--warn-fg)">Unlocked</div><div class="chips"><span class="chip open">Doors open</span><span class="chip open">Windows open</span><span class="chip open">Boot open</span><span class="chip open">Bonnet open</span><span class="chip">Lights on</span></div><div class="foot">Updated 07:52</div></div></div></div><p class="cap">Everything open: only what needs noticing is listed.</p></div>
+	<div><div class="crop" id="s2" style="width:592px;height:296px"><div class="inner" style="left:-1312px;top:-648px"><div class="card status"><div class="head" data-lock="lock">Locked</div><div class="chips"><span class="chip">Doors not known</span><span class="chip">Windows not known</span><span class="chip">Boot not known</span><span class="chip">Bonnet not known</span></div><div class="foot">Updated 07:52</div></div></div></div><p class="cap">Four not known, the most listed. With all five, one line says "Doors and windows not known".</p></div>
 </div>
 
 <h1 class="title">D · Pre-heating, on the Climate tile (AB#220)</h1>

@@ -1,10 +1,12 @@
 // Loaded into the e2e Hub set up for a pretend Zappi and a pretend car (PRETEND_CAR_URL in playwright.config.ts), before
 // the Hub starts. It answers every request to myenergi and Škoda itself, with made-up figures: the car isn't plugged in,
 // it's at 53% with 206 km (128 miles) left, and the key runs out on 5 November (AB#221). The Car page's other parts are
-// made up too, and so is the picture, a single blue dot (AB#219). Nothing reaches either.
+// made up too, and so is the picture, a single blue dot (AB#219). It's parked in the sea, with a made-up address, and
+// each of the map's images is the same dot (AB#222). Nothing reaches any of them.
 //
 // With PRETEND_CAR_COMMANDS set (AB#220), the car's climate is off, and each command the Hub sends is added to that file
 // as a line of JSON, answered with Škoda's 202. After a start, the car reports heating, ready at 08:30.
+// The map's images can't be fetched there.
 import { appendFileSync } from 'node:fs';
 
 const PICTURE = 'https://pictures.example.test/car.png';
@@ -24,6 +26,11 @@ globalThis.fetch = async (input, init) => {
 	}
 	if (url.href === PICTURE)
 		return new Response(Buffer.from(DOT, 'base64'), { headers: { 'content-type': 'image/png' } });
+	if (url.hostname === 'tile.openstreetmap.org') {
+		// As OpenStreetMap does without an app's name.
+		if (COMMANDS || !new Headers(init?.headers).get('user-agent')) return new Response(null, { status: 403 });
+		return new Response(Buffer.from(DOT, 'base64'), { headers: { 'content-type': 'image/png' } });
+	}
 	if (url.hostname.endsWith('skoda-auto.cz') && init?.method === 'POST') {
 		if (!COMMANDS) return new Response(null, { status: 403 });
 		const command = url.pathname.split('/').slice(-2).join('/');
@@ -54,6 +61,11 @@ globalThis.fetch = async (input, init) => {
 					renderUrl: PICTURE,
 					odometer: { mileageInKm: 11729, carCapturedTimestamp: '2026-10-27T18:03:44Z' },
 					airConditioning,
+					parkingPosition: {
+						state: 'PARKED',
+						gpsCoordinates: { latitude: 50.3, longitude: -3.4 },
+						formattedAddress: 'Orchard Way 987Q, ZZ1 1ZZ Sampleton, United Kingdom'
+					},
 					charging: {
 						isVehicleInSavedLocation: false,
 						status: { state: 'CONNECT_CABLE', battery },

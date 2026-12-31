@@ -317,8 +317,12 @@ How far the car can go on the battery it has, in whole miles, as Škoda works it
 _Avoid_: Mileage (how far the car has been driven), distance
 
 **Car page**:
-The Hub's page about the car, opened from the Car tab after Energy or by tapping the car on the Today view's Energy card: its Range, battery, charging, climate, Mileage, and what's locked or open, from Škoda's last reading. Its only command is Pre-heating.
+The Hub's page about the car, opened from the Car tab after Energy or by tapping the car on the Today view's Energy card: its Range, battery, charging, climate, Mileage, where it's parked, and what's locked or open, from Škoda's last reading. Its only command is Pre-heating.
 _Avoid_: Car section, car dashboard
+
+**At home** (the car):
+Within 150 m of where the car last charged on the Zappi, or while Škoda and the Zappi both say it's plugged in. The Hub learns the place by itself, and the Car page then shows no map or address. Until the first charge at home, the car is shown on the map wherever it is.
+_Avoid_: Garage, base
 
 **Pre-heating**:
 Starting the car's air conditioning from the Car page's Climate tile, always to 21°, so the cabin is warm before going out. Held for a second to start, one tap to stop. On a warm day the car may cool to 21° instead.

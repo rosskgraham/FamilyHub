@@ -287,35 +287,45 @@ describe('statusText', () => {
 		bonnet: 'shut',
 		lights: 'off'
 	};
-	const warnings = (status: CarStatus) =>
-		statusText(status)
-			.rows.filter((row) => row.warn)
-			.map((row) => row.label);
+	const unknown = unknownCar.status;
 
-	it('says it’s locked and everything’s shut, with no warnings', () => {
-		const { lock, rows } = statusText(shut);
-		expect(lock).toEqual({ value: 'Locked', warn: false });
-		expect(rows.map((row) => `${row.label} ${row.value}`)).toEqual([
-			'Doors Shut',
-			'Windows Shut',
-			'Boot Shut',
-			'Bonnet Shut',
-			'Lights Off'
-		]);
-		expect(warnings(shut)).toEqual([]);
+	it('says it’s locked, and in one line that everything’s shut', () => {
+		expect(statusText(shut)).toEqual({
+			lock: { text: 'Locked', warn: false },
+			chips: [],
+			line: 'Everything’s shut, lights off'
+		});
 	});
 
-	it('warns when it’s unlocked, and for each thing open', () => {
-		expect(statusText({ ...shut, locked: false }).lock).toEqual({ value: 'Unlocked', warn: true });
-		expect(warnings({ ...shut, doors: 'open' })).toEqual(['Doors']);
-		expect(warnings({ ...shut, windows: 'open' })).toEqual(['Windows']);
-		expect(warnings({ ...shut, boot: 'open' })).toEqual(['Boot']);
-		expect(warnings({ ...shut, bonnet: 'open' })).toEqual(['Bonnet']);
-		expect(warnings({ ...shut, lights: 'on' })).toEqual([]);
+	it('lists only what’s open or on, and warns of what’s open or unlocked', () => {
+		const all = { ...shut, locked: false, doors: 'open', windows: 'open', boot: 'open', bonnet: 'open' } as const;
+		expect(statusText({ ...all, lights: 'on' })).toEqual({
+			lock: { text: 'Unlocked', warn: true },
+			chips: [
+				{ text: 'Doors open', warn: true },
+				{ text: 'Windows open', warn: true },
+				{ text: 'Boot open', warn: true },
+				{ text: 'Bonnet open', warn: true },
+				{ text: 'Lights on', warn: false }
+			],
+			line: null
+		});
+		expect(statusText({ ...shut, windows: 'open' })).toMatchObject({
+			chips: [{ text: 'Windows open', warn: true }],
+			line: null
+		});
 	});
 
-	it('says each is not known, without a warning', () => {
-		const { lock, rows } = statusText(unknownCar.status);
-		expect([lock, ...rows].every((row) => row.value === 'Not known' && !row.warn)).toBe(true);
+	it('lists what isn’t known, without a warning, never as shut', () => {
+		expect(statusText({ ...unknown, lights: 'off' })).toEqual({
+			lock: { text: 'Lock not known', warn: false },
+			chips: ['Doors', 'Windows', 'Boot', 'Bonnet'].map((label) => ({ text: `${label} not known`, warn: false })),
+			line: null
+		});
+		expect(statusText({ ...shut, lights: null }).chips).toEqual([{ text: 'Lights not known', warn: false }]);
+	});
+
+	it('says it once when none of the five are known', () => {
+		expect(statusText(unknown)).toMatchObject({ chips: [], line: 'Doors and windows not known' });
 	});
 });
