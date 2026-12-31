@@ -17,7 +17,8 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	HOME_LATITUDE: {
-		description: 'Where home is, for the weather. Without it and HOME_LONGITUDE the Hub shows sample weather.',
+		description:
+			'Where home is, for the weather, and roughly, for telling a charge at home from one elsewhere. Without it and HOME_LONGITUDE the Hub shows sample weather.',
 		schema: optional
 	},
 	HOME_LONGITUDE: {

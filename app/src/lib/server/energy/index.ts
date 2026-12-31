@@ -4,6 +4,8 @@ import {
 	CAR_LEASE_START,
 	CAR_LEASE_YEARS,
 	CAR_MILEAGE_READINGS,
+	HOME_LATITUDE,
+	HOME_LONGITUDE,
 	OCTOPUS_ACCOUNT,
 	OCTOPUS_API_KEY,
 	SKODA_API_KEY,
@@ -12,7 +14,8 @@ import {
 	ZAPPI_GLO_SN
 } from '$app/env/private';
 import { runningBill, type Bill, type BillingPeriod } from '#lib/bill.ts';
-import { unknownCar, type CarMileage, type CarPage, type ClimateCommand } from '#lib/car.ts';
+import { isPluggedIn, unknownCar, type CarMileage, type CarPage, type ClimateCommand } from '#lib/car.ts';
+import type { CarPlace } from '#lib/car-place.ts';
 import { leaseMileage, type LeaseMileage } from '#lib/lease.ts';
 import {
 	carKeyAt,
@@ -32,12 +35,23 @@ import { now } from '../now.ts';
 import { dataPath } from '../paths.ts';
 import { readJson, writeJson } from '../store.ts';
 import { createSync, type Kept, type Snapshot, type Sync } from '../sync.ts';
+import { createCarMap, type CarMapImages } from './car-map.ts';
 import { createCarPicture, type CarPicture } from './car-picture.ts';
 import { createMileageLog, leaseFromSettings, onceByName, type LeaseConfig } from './car-lease.ts';
+import { createCarPlaces, positionFrom, type Position, type WhereItIs, type ZappiPlug } from './car-place.ts';
 import { createClimateControl, type ClimateAnswer, type ClimateControl } from './climate.ts';
 import { Myenergi, toHalfHours, utcDays } from './myenergi.ts';
 import { merge, Octopus, UnsupportedTariff, type Tariff } from './octopus.ts';
-import { sampleBill, sampleCar, sampleCharge, sampleRange, sampleSlots, sampleTariff, sampleUsage } from './sample.ts';
+import {
+	sampleBill,
+	sampleCar,
+	sampleCharge,
+	samplePlace,
+	sampleRange,
+	sampleSlots,
+	sampleTariff,
+	sampleUsage
+} from './sample.ts';
 import { Skoda, toRange, type SkodaAnswer } from './skoda.ts';
 import { openUsageStore, type UsageStore } from './usage-store.ts';
 
@@ -91,6 +105,8 @@ export interface EnergySources {
 	clock: () => number;
 	/** The car's lease, from the settings, or null (the default) for the Mileage tile as it was. */
 	lease?: LeaseConfig | null;
+	/** Roughly where home is, from the weather's settings, or null (the default) when they aren't set (AB#222). */
+	near?: Position | null;
 }
 
 type Rates = Pick<EnergyResult, 'tariff' | 'slots' | 'status' | 'charge' | 'chargeToday' | 'bill' | 'billStatus'> & {
@@ -106,6 +122,13 @@ export interface Energy {
 	(): Promise<EnergyResult>;
 	/** Starts or stops the car's climate, or null with no real car to send it to. Sample data never sends anything. */
 	climate(command: ClimateCommand): Promise<ClimateAnswer | null>;
+	/**
+	 * Where the car is (AB#222), or null with no real car. Apart from the rest, which other pages are sent too: only the
+	 * Car page may show it.
+	 */
+	place(): Promise<CarPlace | null>;
+	/** One of the images of the map in `place`, or null when there isn't one. */
+	mapImage: CarMapImages['image'];
 }
 type Usage = Pick<EnergyResult, 'today' | 'yesterday' | 'live' | 'usageStatus'> & { needsRoss: string | null };
 
@@ -123,10 +146,21 @@ export function sendClimate(command: ClimateCommand): Promise<ClimateAnswer | nu
 	return energy.climate(command);
 }
 
-/** The Car page. `?car=charging`, `open` or `unknown` shows that state of the sample car, with sample data only. */
-export async function loadCarPage(preview: string | null): Promise<CarPage> {
-	if (CALENDAR_SOURCE === 'sample' && preview) return sampleCar(now(), preview);
-	return (await loadEnergy()).car;
+/**
+ * The Car page, and where the car is. `?car=charging`, `open` or `unknown` shows that state of the sample car, with
+ * sample data only.
+ */
+export async function loadCarPage(preview: string | null): Promise<{ car: CarPage; place: CarPlace | null }> {
+	if (CALENDAR_SOURCE === 'sample' && preview) return { car: sampleCar(now(), preview), place: samplePlace(preview) };
+	energy ??= createEnergy(fromSettings());
+	const [{ car }, place] = await Promise.all([energy(), energy.place()]);
+	return { car, place };
+}
+
+/** One of the images of the map on the Car page (AB#222), or null when there isn't one, as with sample data. */
+export function loadCarMapImage(key: string, index: number): ReturnType<CarMapImages['image']> {
+	energy ??= createEnergy(fromSettings());
+	return energy.mapImage(key, index);
 }
 
 const files = { read: readJson, write: writeJson };
@@ -153,6 +187,7 @@ function fromSettings(): EnergySources {
 		openStore: () => openUsageStore(dataPath(DATABASE)),
 		files,
 		clock,
+		near: positionFrom(HOME_LATITUDE, HOME_LONGITUDE),
 		lease: sample
 			? null
 			: leaseFromSettings(
@@ -231,8 +266,11 @@ export function createEnergy({
 	openStore,
 	files,
 	clock,
-	lease = null
+	lease = null,
+	near = null
 }: EnergySources): Energy {
+	const places = createCarPlaces({ files, clock, near });
+	const carMap = createCarMap({ files, clock });
 	const mileageLog = createMileageLog({ files, clock });
 	const at = () => new Date(clock());
 	// The Zappi's last status, which also says how often to ask Octopus for slots and the car's charge.
@@ -481,6 +519,7 @@ export function createEnergy({
 			name: 'Škoda',
 			fetch: async () => {
 				latest = await client.read();
+				await places.heard(latest.position, isPluggedIn(latest.reading.charging));
 				control.observe(latest.reading);
 				return latest;
 			},
@@ -542,6 +581,33 @@ export function createEnergy({
 		return skodaCar.control.command(command);
 	}
 
+	/** What the Zappi says now, if it's a real one that's reporting. */
+	const zappiPlug = ({ live, usageStatus }: Usage): ZappiPlug =>
+		zappi && live && usageStatus.kind === 'live'
+			? { plugged: live.car !== 'unplugged', at: usageStatus.updatedAt }
+			: null;
+
+	/** Where the car is. Every page works it out, so home is learned and an old place's images go whichever is open. */
+	async function whereItIs(usage: Usage): Promise<WhereItIs> {
+		const where = await places.where(zappiPlug(usage));
+		await carMap.place(where.kind === 'away' ? where.place : null);
+		return where;
+	}
+
+	async function place(): Promise<CarPlace | null> {
+		if (!skoda) return octopus || zappi ? null : samplePlace();
+		const when = at();
+		const [usage] = await Promise.all([
+			orElse('Zappi', () => loadUsage(when), noUsage),
+			orElse('Škoda', () => loadCar(when), noCar)
+		]);
+		const where = await whereItIs(usage);
+		if (where.kind !== 'away') return where;
+		// While it's being driven the page doesn't say the address, so it isn't sent.
+		const address = where.seen === 'moving' ? null : where.place.address;
+		return { kind: 'away', seen: where.seen, address, map: carMap.map() };
+	}
+
 	const load = async (): Promise<EnergyResult> => {
 		const when = at();
 		const [rates, usage, car] = await Promise.all([
@@ -549,6 +615,7 @@ export function createEnergy({
 			orElse('Zappi', () => loadUsage(when), noUsage),
 			orElse('Škoda', () => loadCar(when), noCar)
 		]);
+		if (skoda) await whereItIs(usage);
 		return {
 			tariff: rates.tariff,
 			slots: rates.slots,
@@ -567,5 +634,5 @@ export function createEnergy({
 			needsRoss: { octopus: rates.needsRoss, zappi: usage.needsRoss }
 		};
 	};
-	return Object.assign(load, { climate });
+	return Object.assign(load, { climate, place, mapImage: carMap.image });
 }

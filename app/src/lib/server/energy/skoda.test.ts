@@ -100,8 +100,38 @@ describe('toAnswer', () => {
 					lights: 'off'
 				}
 			},
-			pictureUrl: PICTURE
+			pictureUrl: PICTURE,
+			position: null
 		});
+	});
+
+	// AB#222.
+	it('reads where it’s parked, without the house number or postcode, and that it’s moving', () => {
+		const position = (parkingPosition: unknown) =>
+			toAnswer({ vehicle: { ...answer().vehicle, parkingPosition } }).position;
+		const parked = {
+			state: 'PARKED',
+			gpsCoordinates: { latitude: 51.5, longitude: -0.12 },
+			formattedAddress: 'Orchard Way 12, ZZ1 1ZZ Sampleton, United Kingdom'
+		};
+		const at = { kind: 'parked', latitude: 51.5, longitude: -0.12 };
+		expect(position(parked)).toEqual({ ...at, address: 'Orchard Way, Sampleton' });
+		expect(position({ ...parked, formattedAddress: undefined })).toEqual({ ...at, address: null });
+		expect(position({ state: 'IN_MOTION' })).toEqual({ kind: 'moving' });
+		for (const none of [
+			undefined,
+			null,
+			'NEW',
+			{ ...parked, state: 'BRAND_NEW' },
+			{ ...parked, gpsCoordinates: undefined },
+			{ ...parked, gpsCoordinates: { latitude: 51.5 } },
+			{ ...parked, gpsCoordinates: { latitude: 91, longitude: 0 } }
+		])
+			expect(position(none)).toBeNull();
+		// The rest still shows.
+		expect(toAnswer({ vehicle: { ...answer().vehicle, parkingPosition: 7 } }).reading).toEqual(
+			toAnswer(answer()).reading
+		);
 	});
 
 	it.each(['charging', 'status', 'airConditioning', 'odometer'] as const)('reads the rest without %s', (missing) => {
@@ -300,13 +330,13 @@ describe('Skoda', () => {
 		forgetSyncs();
 	});
 
-	it('asks once for the five parts, never the parking position, with the key in X-API-Key', async () => {
+	it('asks once for all six parts, with the key in X-API-Key', async () => {
 		const skoda = new Skoda(VIN, KEY);
 		expect((await skoda.read()).reading.charging).toMatchObject({ percent: 53, miles: 128 });
 		expect(fetcher).toHaveBeenCalledTimes(1);
 		const [url, init] = fetcher.mock.calls[0]!;
 		expect(url).toBe(
-			`https://public.api.connect.skoda-auto.cz/api/v1/vehicles/${VIN}?include=charging,info,status,airConditioning,odometer`
+			`https://public.api.connect.skoda-auto.cz/api/v1/vehicles/${VIN}?include=charging,info,status,airConditioning,odometer,parkingPosition`
 		);
 		expect(init?.headers).toEqual({ 'X-API-Key': KEY });
 		expect(init?.method).toBeUndefined();
