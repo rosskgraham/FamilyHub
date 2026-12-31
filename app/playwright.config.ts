@@ -26,6 +26,8 @@ export const NO_OCTOPUS_URL = 'http://localhost:4179';
 export const PRETEND_OCTOPUS_URL = 'http://localhost:4180';
 /** A ninth Hub, whose pretend car isn't plugged in, and whose pretend Škoda key runs out in 8 days (AB#221). */
 export const PRETEND_CAR_URL = 'http://localhost:4181';
+/** A tenth Hub, like the ninth, whose pretend car the tests pre-heat (AB#220). */
+export const PRETEND_CAR_CLIMATE_URL = 'http://localhost:4182';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -47,6 +49,9 @@ writeFileSync(NETWORK, JSON.stringify({ kind: 'wifi', name: 'Home Wi-Fi', signal
 export const UPDATE_STATUS = join(HOME, 'heating', 'update-status.json');
 export const UPDATE_REQUESTED = join(HOME, 'heating', 'data', 'update-requested');
 const NO_UPDATE_STATUS = join(HOME, 'no-update-status.json');
+
+// Where the tenth Hub's pretend Škoda writes each command it's sent, one line of JSON each.
+export const PRETEND_CAR_COMMANDS = join(HOME, 'pretend-car-commands.jsonl');
 
 // The fourth Hub's sign-in: a refresh token Google never sees, as e2e/slow-google.mjs keeps every request from it.
 const SLOW_GOOGLE_DATA = join(HOME, 'slow-google', 'data');
@@ -86,6 +91,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -116,6 +125,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -146,6 +159,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -178,6 +195,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -207,6 +228,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -237,6 +262,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -269,6 +298,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -300,6 +333,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: '',
 				SKODA_API_KEY: '',
 				SKODA_VIN: '',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -331,6 +368,10 @@ export default defineConfig({
 				ZAPPI_GLO_API_KEY: 'e2e-pretend',
 				SKODA_API_KEY: 'e2e-pretend',
 				SKODA_VIN: 'E2EPRETEND0000000',
+				CAR_LEASE_START: '',
+				CAR_LEASE_YEARS: '',
+				CAR_LEASE_MILES_PER_YEAR: '',
+				CAR_MILEAGE_READINGS: '',
 				// Without its certificate, the Hub never signs in to the backend.
 				HUB_CERTIFICATE: '',
 				HUB_NOW: NOW,
@@ -338,6 +379,38 @@ export default defineConfig({
 				HUB_NETWORK_FILE: NETWORK,
 				HUB_CONFIG_DIR: join(HOME, 'pretend-car', 'config'),
 				HUB_DATA_DIR: join(HOME, 'pretend-car', 'data'),
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
+			}
+		},
+		{
+			// The ninth Hub again, apart, as its tests send the pretend car commands (AB#220): its climate is off until
+			// it's started, and each command it's sent goes in PRETEND_CAR_COMMANDS.
+			command: 'npm run preview -- --port 4182 --strictPort',
+			url: PRETEND_CAR_CLIMATE_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, 'e2e', 'pretend-car.mjs')).href}`,
+				PRETEND_CAR_COMMANDS,
+				CALENDAR_SOURCE: '',
+				GOOGLE_CLIENT_ID: '',
+				GOOGLE_CLIENT_SECRET: '',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: '',
+				OCTOPUS_API_KEY: '',
+				ZAPPI_GLO_SN: '10000001',
+				ZAPPI_GLO_API_KEY: 'e2e-pretend',
+				SKODA_API_KEY: 'e2e-pretend',
+				SKODA_VIN: 'E2EPRETEND0000000',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'pretend-car-climate', 'config'),
+				HUB_DATA_DIR: join(HOME, 'pretend-car-climate', 'data'),
 				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
 			}
 		}

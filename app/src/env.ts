@@ -45,11 +45,29 @@ export const variables = defineEnvVars({
 	},
 	SKODA_API_KEY: {
 		description:
-			'An API key for the car, made in the MyŠkoda app, for its range. Without it and SKODA_VIN the Hub shows no range. It can also control the car’s charging and climate: never commit it.',
+			'An API key for the car, made in the MyŠkoda app, for its range and the Car page. Without it and SKODA_VIN the Hub shows neither. It can also control the car’s charging and climate: never commit it.',
 		schema: optional
 	},
 	SKODA_VIN: {
 		description: 'The car’s VIN, which Škoda’s API reads it by. Never commit it.',
+		schema: optional
+	},
+	CAR_LEASE_START: {
+		description:
+			'The day the car’s lease started, as 2026-03-01, for the Car page’s mileage against the lease’s allowance. Without it and the next two, the Mileage tile just shows the odometer.',
+		schema: optional
+	},
+	CAR_LEASE_YEARS: {
+		description: 'How many years the car’s lease runs, such as 4.',
+		schema: optional
+	},
+	CAR_LEASE_MILES_PER_YEAR: {
+		description: 'The lease’s allowance in miles a year, such as 15000.',
+		schema: optional
+	},
+	CAR_MILEAGE_READINGS: {
+		description:
+			'Odometer readings known from before the Hub kept its own, as date:miles pairs, such as 2026-04-01:2000,2026-05-01:3100. Optional: they let the Car page project the mileage sooner.',
 		schema: optional
 	},
 	BACKEND_URL: {

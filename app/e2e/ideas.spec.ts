@@ -158,6 +158,7 @@ test("Something's broken adds which part: a chip per view, then Something else",
 		'To-dos',
 		'Chores',
 		'Energy',
+		'Car',
 		'Games',
 		'Photos',
 		'Something else'

@@ -14,6 +14,12 @@
 	--warn-fg: #6b2e00;
 	/* The Overdue heading on To-dos (AB#120). */
 	--late: #8a3b00;
+	/* A new PB on Running (AB#216): green card, its badge, and the words "A PB, by 1.47s". */
+	--pb-bg: #e3f4e8;
+	--pb-edge: #1e7e34;
+	--pb-badge: #1e7e34;
+	--pb-badge-ink: #ffffff;
+	--pb-text: #1a6e2d;
 	/* The logo's dark tile needs no edge on a light page. */
 	--tile-edge: transparent;
 	color-scheme: light dark;
@@ -34,6 +40,11 @@
 		--warn-bg: #4a2a0e;
 		--warn-fg: #ffd8b0;
 		--late: #ffb98a;
+		--pb-bg: #17382a;
+		--pb-edge: #86d9a6;
+		--pb-badge: #86d9a6;
+		--pb-badge-ink: #0e2a1b;
+		--pb-text: #86d9a6;
 		--tile-edge: #3a4553;
 	}
 }

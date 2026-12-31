@@ -1,11 +1,13 @@
 import type { BillingPeriod, ReportedDay } from '#lib/bill.ts';
 import type { CarRange, Charge, Live, Slot } from '#lib/energy.ts';
+import { unknownCar, type CarClimateState, type CarPage } from '#lib/car.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Minute } from './myenergi.ts';
 import { UnsupportedTariff, type Tariff } from './octopus.ts';
 import { RetryLater } from '../sync.ts';
 import { sampleTariff } from './sample.ts';
-import type { KeyState } from './skoda.ts';
+import { createCarPicture } from './car-picture.ts';
+import { Skoda, type KeyState } from './skoda.ts';
 import { openUsageStore, type UsageStore } from './usage-store.ts';
 
 vi.mock('$app/env/private', () => ({}));
@@ -74,16 +76,29 @@ function fakeZappi() {
 	return zappi;
 }
 
-/** A car that answers with whatever the test sets, and counts how often it's asked. */
+/**
+ * A car that answers with whatever the test sets, and counts how often it's asked. It's unplugged, with its climate
+ * off, and takes every command it's sent (AB#220) without doing anything until the test says it reports it.
+ */
 function fakeSkoda() {
 	const skoda = {
 		answer: { percent: 53, miles: 128, at: '2026-10-28T08:03:44.000Z' } as CarRange | Error,
+		climate: 'off' as CarClimateState,
 		key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState,
 		asked: 0,
-		async range() {
+		sent: [] as string[],
+		async read() {
 			skoda.asked++;
 			if (skoda.answer instanceof Error) throw skoda.answer;
-			return skoda.answer;
+			const charging = { ...unknownCar.charging, state: 'unplugged' as const, ...skoda.answer };
+			const climate = { ...unknownCar.climate, state: skoda.climate };
+			return { reading: { ...unknownCar, charging, climate }, pictureUrl: null };
+		},
+		async startClimate() {
+			skoda.sent.push('start');
+		},
+		async stopClimate() {
+			skoda.sent.push('stop');
 		}
 	};
 	return skoda;
@@ -117,7 +132,7 @@ describe('createEnergy', () => {
 		sources: {
 			octopus?: typeof octopus | null;
 			zappi?: typeof zappi | null;
-			skoda?: ReturnType<typeof fakeSkoda>;
+			skoda?: ReturnType<typeof fakeSkoda> | Skoda;
 			store?: UsageStore;
 		} = {}
 	) {
@@ -125,6 +140,7 @@ describe('createEnergy', () => {
 			octopus: sources.octopus === undefined ? octopus : sources.octopus,
 			zappi: sources.zappi === undefined ? zappi : sources.zappi,
 			skoda: sources.skoda ?? null,
+			picture: createCarPicture({ files, clock }),
 			openStore: () => sources.store ?? openUsageStore(':memory:'),
 			files,
 			clock
@@ -543,11 +559,224 @@ describe('createEnergy', () => {
 		});
 	});
 
+	// AB#219.
+	describe('the Car page', () => {
+		const slot: Slot = { from: '2026-10-28T08:00:00.000Z', to: '2026-10-28T09:00:00.000Z' };
+		type Shown = Extract<CarPage, { kind: 'car' }>;
+
+		it('says the car isn’t set up with real data and no Škoda key, and is the sample’s with none', async () => {
+			expect((await energy()()).car).toEqual({ kind: 'not-set-up' });
+			expect((await energy({ zappi: null })()).car).toEqual({ kind: 'not-set-up' });
+			expect((await energy({ octopus: null, zappi: null })()).car).toMatchObject({
+				kind: 'car',
+				picture: null,
+				reading: { name: 'Family car', charging: { percent: 53, miles: 128 }, mileage: { miles: 7350 } }
+			});
+		});
+
+		it('says the car’s at Home only when the real Zappi says it’s plugged in, and has only real slots', async () => {
+			octopus.slotsAnswer = [slot];
+			expect((await energy({ skoda: fakeSkoda() })()).car).toMatchObject({ atHome: true, slots: [slot] });
+			// The sample Zappi's car is plugged in, and the sample Octopus has a slot.
+			expect((await energy({ skoda: fakeSkoda(), zappi: null })()).car).toMatchObject({ atHome: false });
+			expect((await energy({ skoda: fakeSkoda(), octopus: null })()).car).toMatchObject({ slots: [] });
+			zappi.liveAnswer = { watts: 300, car: 'unplugged' };
+			expect((await energy({ skoda: fakeSkoda() })()).car).toMatchObject({ atHome: false });
+			zappi.liveAnswer = new Error('myenergi answered 503');
+			expect((await energy({ skoda: fakeSkoda() })()).car).toMatchObject({ atHome: false });
+		});
+
+		it('keeps the last reading when Škoda stops answering, and says since when after an hour', async () => {
+			vi.spyOn(console, 'info').mockImplementation(() => {});
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			await load();
+			skoda.answer = new Error('Škoda answered 503');
+			const after = async (ms: number) => {
+				now += ms;
+				await load();
+				await settle();
+				return (await load()).car as Shown;
+			};
+			// It stops answering at 08:30.
+			expect((await after(RANGE_MS)).silentSince).toBeNull();
+			expect((await after(59 * MINUTE)).silentSince).toBeNull();
+			const car = await after(MINUTE);
+			expect(car.silentSince).toBe('2026-10-28T08:30:00.000Z');
+			expect(car.reading.charging).toMatchObject({ percent: 53, miles: 128, at: '2026-10-28T08:03:44.000Z' });
+			skoda.answer = { percent: 60, miles: 140, at: null };
+			expect(await after(RANGE_MS)).toMatchObject({ silentSince: null, reading: { charging: { percent: 60 } } });
+		});
+
+		it('is all not known before Škoda has ever answered', async () => {
+			const skoda = fakeSkoda();
+			skoda.answer = new Error('Škoda answered 503');
+			expect((await energy({ skoda })()).car).toMatchObject({ kind: 'car', reading: unknownCar, silentSince: null });
+		});
+
+		it('never lets the key, VIN, number plate or picture’s address reach the screen, the disk or the log', async () => {
+			const [vin, key, plate] = ['TMBTESTVIN0000001', 'pretend-key-123', 'ZZ99 ZZZ'];
+			const url = `https://pictures.example.test/${vin}/car.png`;
+			const fetcher = vi.fn(async (asked: string, _init?: RequestInit) =>
+				asked === url
+					? new Response('a picture', { headers: { 'content-type': 'image/png' } })
+					: Response.json({
+							vehicle: { vin, name: 'Test car', licensePlate: plate, renderUrl: url, odometer: { mileageInKm: 11729 } },
+							errors: [{ type: 'CHARGING_UNAVAILABLE', description: `${vin} ${plate}` }]
+						})
+			);
+			vi.stubGlobal('fetch', fetcher);
+			try {
+				const load = energy({ skoda: new Skoda(vin, key) });
+				await load();
+				await settle();
+				const result = await load();
+				expect(result.car).toMatchObject({
+					reading: { mileage: { miles: 7288 } },
+					picture: '/api/car/picture?at=2026-10-28T08%3A15%3A00.000Z'
+				});
+				expect([...files.saved.keys()]).toContain('car-picture.json');
+				const logged = vi.mocked(console.error).mock.calls.flat().map(String).join(' ');
+				expect(logged).toContain('CHARGING_UNAVAILABLE');
+				for (const place of [JSON.stringify(result), [...files.saved.values()].join(' '), logged])
+					for (const secret of [vin, key, plate, 'pictures.example']) expect(place).not.toContain(secret);
+				// One request for the car, and one for the picture, without the key.
+				expect(fetcher).toHaveBeenCalledTimes(2);
+				expect(JSON.stringify(fetcher.mock.calls.find(([asked]) => asked === url))).not.toContain(key);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		});
+	});
+
+	// AB#220.
+	describe('pre-heating the car', () => {
+		type Shown = Extract<CarPage, { kind: 'car' }>;
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			vi.spyOn(console, 'info').mockImplementation(() => {});
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+		/** The clock and the Hub's timers, moved on together. */
+		const wait = async (ms: number) => {
+			now += ms;
+			await vi.advanceTimersByTimeAsync(ms);
+		};
+
+		it('reads the car every 30 seconds after a command until it reports it, then every 15 minutes', async () => {
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			await load();
+			expect(await load.climate('start')).toMatchObject({ kind: 'asked', ask: { kind: 'asking', command: 'start' } });
+			expect(skoda.sent).toEqual(['start']);
+			expect(((await load()).car as Shown).climateAsk).toMatchObject({ kind: 'asking' });
+			await wait(30_000);
+			await wait(30_000);
+			expect(skoda.asked).toBe(3);
+			skoda.climate = 'heating';
+			await wait(30_000);
+			expect(skoda.asked).toBe(4);
+			const car = (await load()).car as Shown;
+			expect(car.climateAsk).toBeNull();
+			expect(car.reading.climate.state).toBe('heating');
+			await wait(30_000);
+			expect(skoda.asked).toBe(4);
+			await wait(RANGE_MS - 30_000 - 1);
+			await load();
+			expect(skoda.asked).toBe(4);
+			await wait(1);
+			await load();
+			expect(skoda.asked).toBe(5);
+			expect(skoda.sent).toEqual(['start']);
+		});
+
+		it('says it didn’t start when the car hasn’t reported it in 5 minutes, and never sends it again itself', async () => {
+			const skoda = fakeSkoda();
+			const load = energy({ skoda });
+			await load();
+			await load.climate('start');
+			for (let i = 0; i < 10; i++) await wait(30_000);
+			expect(skoda.asked).toBe(11);
+			expect(((await load()).car as Shown).climateAsk).toMatchObject({ kind: 'failed', why: 'silent' });
+			for (let i = 0; i < 8; i++) {
+				await wait(RANGE_MS);
+				await load();
+			}
+			expect(skoda.sent).toEqual(['start']);
+			expect(skoda.asked).toBe(19);
+		});
+
+		it('refuses a start under 20% off the battery, and sends nothing', async () => {
+			const skoda = fakeSkoda();
+			skoda.answer = { percent: 19, miles: 40, at: null };
+			const load = energy({ skoda });
+			expect(await load.climate('start')).toEqual({ kind: 'not-allowed', why: 'low' });
+			expect(await load.climate('stop')).toMatchObject({ kind: 'asked' });
+			expect(skoda.sent).toEqual(['stop']);
+			skoda.sent = [];
+			const unknown = fakeSkoda();
+			unknown.answer = new Error('Škoda answered 503');
+			expect(await energy({ skoda: unknown }).climate('start')).toEqual({ kind: 'not-allowed', why: 'unknown' });
+			expect(skoda.sent).toEqual([]);
+			expect(unknown.sent).toEqual([]);
+		});
+
+		it('sends nothing with sample data, or without a Škoda key', async () => {
+			const sample = energy({ octopus: null, zappi: null });
+			expect(await sample.climate('start')).toBeNull();
+			expect((await sample()).car).toMatchObject({ kind: 'car', sample: true, climateAsk: null });
+			expect(await energy().climate('start')).toBeNull();
+			expect(((await energy({ skoda: fakeSkoda() })()).car as Shown).sample).toBe(false);
+		});
+
+		it('never lets the key or VIN reach the screen or the log when it sends a command', async () => {
+			const [vin, key] = ['TMBTESTVIN0000001', 'pretend-key-123'];
+			const fetcher = vi.fn(async (asked: string, init?: RequestInit) => {
+				if (asked.endsWith('/air-conditioning/start')) return new Response(null, { status: 202 });
+				if (asked.endsWith('/air-conditioning/stop')) return new Response(`${vin} ${key}`, { status: 503 });
+				if (init?.method) throw new Error(`Not a request the Hub sends: ${init.method} ${asked}`);
+				return Response.json({
+					vehicle: {
+						vin,
+						charging: { status: { state: 'CONNECT_CABLE', battery: { stateOfChargeInPercent: 53 } } },
+						airConditioning: { state: 'OFF' }
+					}
+				});
+			});
+			vi.stubGlobal('fetch', fetcher);
+			try {
+				const load = energy({ skoda: new Skoda(vin, key) });
+				await load();
+				expect(await load.climate('start')).toMatchObject({ ask: { kind: 'asking' } });
+				expect(await load.climate('stop')).toMatchObject({ ask: { kind: 'failed', why: 'unreachable' } });
+				await wait(30_000);
+				const result = await load();
+				const logged = [console.error, console.info]
+					.flatMap((log) => vi.mocked(log).mock.calls.flat())
+					.map(String)
+					.join(' ');
+				expect(logged).toContain('Škoda climate stop failed: Škoda answered 503');
+				for (const place of [JSON.stringify(result), logged])
+					for (const secret of [vin, key]) expect(place).not.toContain(secret);
+				const posts = fetcher.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => url);
+				expect(posts.map((url) => url.split('/').slice(-2).join('/'))).toEqual([
+					'air-conditioning/start',
+					'air-conditioning/stop'
+				]);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		});
+	});
+
 	it('still shows Octopus when the Zappi breaks', async () => {
 		const result = await createEnergy({
 			octopus,
 			zappi,
 			skoda: null,
+			picture: createCarPicture({ files, clock }),
 			openStore: () => {
 				throw new Error('database is locked');
 			},
@@ -556,5 +785,65 @@ describe('createEnergy', () => {
 		})();
 		expect(result.status.kind).toBe('live');
 		expect(result.usageStatus).toEqual({ kind: 'stale', updatedAt: null });
+	});
+
+	// AB#223: the mileage against the lease. A made-up lease: 4 years from 1 March 2026 at 15,000 miles a year.
+	describe('the car’s mileage against its lease', () => {
+		const lease = {
+			lease: { start: '2026-03-01', years: 4, milesPerYear: 15_000 },
+			known: [{ day: '2026-09-28', miles: 5000 }]
+		};
+		const at = '2026-10-28T07:52:00.000Z';
+		const car = (miles: number | null) => ({
+			async read() {
+				return { reading: { ...unknownCar, mileage: { at, miles } }, pictureUrl: null };
+			},
+			key: { expiresAt: '2027-06-28T10:29:00.000Z', refused: false } as KeyState,
+			// AB#220: never sent anything here.
+			startClimate: () => Promise.reject(new Error('Not sent in these tests')),
+			stopClimate: () => Promise.reject(new Error('Not sent in these tests'))
+		});
+		const page = async (sources: Parameters<typeof createEnergy>[0]) => {
+			const result = await createEnergy(sources)();
+			return result.car.kind === 'car' ? result.car : null;
+		};
+		const sources = (
+			miles: number | null,
+			withLease: typeof lease | null = lease
+		): Parameters<typeof createEnergy>[0] => ({
+			octopus: null,
+			zappi: null,
+			skoda: car(miles),
+			picture: createCarPicture({ files, clock }),
+			openStore: () => openUsageStore(':memory:'),
+			files,
+			clock,
+			lease: withLease
+		});
+
+		it('works the pace and the heading out from the known readings and today’s', async () => {
+			const result = await page(sources(7350));
+			// 241 days in: 9,897 at an even pace. 2,350 miles in 30 days: 78 a day over 1,220 days to 1 March 2030.
+			expect(result?.lease).toMatchObject({ allowance: 60_000, over: -2550, heading: { kind: 'projected' } });
+			expect(result?.lease?.heading).toEqual({
+				kind: 'projected',
+				miles: Math.round((7350 + (2350 / 30) * 1220) / 100) * 100
+			});
+		});
+
+		it('keeps the first reading of the day, and nothing else, in car-mileage.json', async () => {
+			await page(sources(7350));
+			expect(JSON.parse(files.saved.get('car-mileage.json')!)).toEqual({ '2026-10-28': 7350 });
+		});
+
+		it('is left out without the lease’s settings, or a reading', async () => {
+			expect((await page(sources(7350, null)))?.lease).toBeNull();
+			expect((await page(sources(null)))?.lease).toBeNull();
+		});
+
+		it('is left out after the lease’s end', async () => {
+			now = Date.parse('2030-03-05T08:15:00Z');
+			expect((await page(sources(59_000)))?.lease).toBeNull();
+		});
 	});
 });

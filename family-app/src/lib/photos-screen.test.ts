@@ -37,7 +37,7 @@ describe('the Photos page', () => {
 	it('is the third tab', () => {
 		const body = render(Tabs, { props: { tab: 'photos' } }).body;
 
-		expect(text(body)).toBe('Shopping To-dos Photos');
+		expect(text(body)).toBe('Shopping To-dos Photos Running');
 		expect(body).toMatch(/aria-current="page"[^>]*>.*Photos/s);
 	});
 

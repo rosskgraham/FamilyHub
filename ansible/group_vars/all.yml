@@ -27,6 +27,10 @@ hub_env_secrets:
   ZAPPI_GLO_API_KEY: zappi-glo-api-key
   SKODA_API_KEY: skoda-api-key
   SKODA_VIN: skoda-vin
+  CAR_LEASE_START: car-lease-start
+  CAR_LEASE_YEARS: car-lease-years
+  CAR_LEASE_MILES_PER_YEAR: car-lease-miles-per-year
+  CAR_MILEAGE_READINGS: car-mileage-readings
   HOME_LATITUDE: home-latitude
   HOME_LONGITUDE: home-longitude
   # The family app's backend, which the Hub signs in to as itself (the sign-in runbook, step 9). The certificate is

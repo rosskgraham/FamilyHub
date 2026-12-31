@@ -276,6 +276,24 @@ A visitor at the wall who plays a practice game of Word of the day, Number of th
 _Avoid_: Visitor, anonymous player
 _Avoid_: League table, rankings
 
+### Running
+
+**Athlete**:
+Someone whose results the Running section keeps: a name, and the Member's account if they have one. Athletes belong to Running, not to the Household's Members, as a younger athlete may have no account. Anyone in the Household can see and add results for any athlete.
+_Avoid_: Runner, player, user
+
+**Result**:
+One athlete's mark at one event on one day, with an optional meeting and age group. Every result is kept; the Personal best is worked out from them.
+_Avoid_: Time (a result at a jump is a distance), score, record
+
+**Mark**:
+What a result is: a time in seconds or a distance in metres, typed as it is written on the results (4:39.80, 18:52, 12.51, 1.61).
+_Avoid_: Score, time (unless it is one)
+
+**Personal best (PB)**:
+An athlete's best mark at an event: the lowest time or the highest distance. Never stored, always worked out from the results. A PB set in the last 14 days shows green, with **New PB**.
+_Avoid_: Record, best
+
 ### Energy
 
 **Peak rate / Off-peak rate**:
@@ -297,6 +315,22 @@ _Avoid_: Dispatch (Octopus's word), boost, bonus slot
 **Range**:
 How far the car can go on the battery it has, in whole miles, as Škoda works it out. It shows beside the battery, and both come from the same reading, so they always agree.
 _Avoid_: Mileage (how far the car has been driven), distance
+
+**Car page**:
+The Hub's page about the car, opened from the Car tab after Energy or by tapping the car on the Today view's Energy card: its Range, battery, charging, climate, Mileage, and what's locked or open, from Škoda's last reading. Its only command is Pre-heating.
+_Avoid_: Car section, car dashboard
+
+**Pre-heating**:
+Starting the car's air conditioning from the Car page's Climate tile, always to 21°, so the cabin is warm before going out. Held for a second to start, one tap to stop. On a warm day the car may cool to 21° instead.
+_Avoid_: Preconditioning, remote start, climate control
+
+**Mileage**:
+How far the car has been driven in all, in whole miles, from its odometer.
+_Avoid_: Range (how far it can still go), odometer
+
+**Lease allowance**:
+The miles the car's lease allows in all: its miles a year times its years, such as 60,000 for 4 years at 15,000. The Mileage tile compares the Mileage with an even pace through it, "under pace" or "over pace", and says where it's heading by the lease's end at the last 60 days' rate. The lease's dates are settings, never in the repo.
+_Avoid_: Mileage limit, excess
 
 **Half-hour**:
 One of the periods each day is measured and costed in, starting on the hour or half past: 48 a day, or 46 and 50 when the clocks change.

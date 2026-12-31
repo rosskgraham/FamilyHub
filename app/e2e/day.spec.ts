@@ -22,6 +22,7 @@ test('the bottom bar has no Day tab', async ({ page }) => {
 		'To-dos',
 		'Chores',
 		'Energy',
+		'Car',
 		'Games',
 		'Ideas',
 		'Photos',
