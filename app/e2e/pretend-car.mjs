@@ -7,6 +7,8 @@
 // With PRETEND_CAR_COMMANDS set (AB#220), the car's climate is off, and each command the Hub sends is added to that file
 // as a line of JSON, answered with Škoda's 202. After a start, the car reports heating, ready at 08:30.
 // The map's images can't be fetched there.
+//
+// With PRETEND_CAR_MAP=never (AB#225), the map server never answers.
 import { appendFileSync } from 'node:fs';
 
 const PICTURE = 'https://pictures.example.test/car.png';
@@ -27,6 +29,10 @@ globalThis.fetch = async (input, init) => {
 	if (url.href === PICTURE)
 		return new Response(Buffer.from(DOT, 'base64'), { headers: { 'content-type': 'image/png' } });
 	if (url.hostname === 'tile.openstreetmap.org') {
+		if (process.env.PRETEND_CAR_MAP === 'never')
+			return new Promise((_, reject) => {
+				init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+			});
 		// As OpenStreetMap does without an app's name.
 		if (COMMANDS || !new Headers(init?.headers).get('user-agent')) return new Response(null, { status: 403 });
 		return new Response(Buffer.from(DOT, 'base64'), { headers: { 'content-type': 'image/png' } });

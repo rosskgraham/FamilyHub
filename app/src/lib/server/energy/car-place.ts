@@ -35,8 +35,11 @@ export type WhereItIs =
 export interface CarPlaces {
 	/** Takes in one of Škoda's answers, as it arrives. */
 	heard(position: SkodaPosition, plugged: boolean): Promise<void>;
-	/** Where the car is, after learning home if it's just been seen charging there. */
-	where(zappi: ZappiPlug): Promise<WhereItIs>;
+	/**
+	 * Where the car is, after learning home if it's just been seen charging there. When Škoda is `silent`, not having
+	 * answered for an hour, its last answer is too old to go by, so it's only where the car was last seen (AB#225).
+	 */
+	where(zappi: ZappiPlug, silent: boolean): Promise<WhereItIs>;
 }
 
 export interface PlaceSources {
@@ -72,6 +75,8 @@ export function createCarPlaces({ files, clock, near }: PlaceSources): CarPlaces
 	let writing: Promise<void> = Promise.resolve();
 	/** Škoda's last answer since the Hub started. */
 	let latest: { position: SkodaPosition; plugged: boolean; at: number } | null = null;
+	/** Whether it was at home by both being plugged in, when Škoda last wasn't silent: its position may be left out then. */
+	let pluggedAtHome = false;
 
 	const load = () =>
 		(loaded ??= files.read<Partial<KeptPlaces>>(FILE).then(
@@ -99,17 +104,20 @@ export function createCarPlaces({ files, clock, near }: PlaceSources): CarPlaces
 			const { latitude, longitude, address } = position;
 			await keep({ ...kept, last: { latitude, longitude, address } });
 		},
-		async where(zappi) {
+		async where(zappi, silent) {
 			await load();
-			const position = latest?.position ?? null;
+			if (silent && pluggedAtHome) return { kind: 'home', seen: 'last-seen' };
+			const answer = silent ? null : latest;
+			const position = answer?.position ?? null;
 			const parked = position?.kind === 'parked' ? position : null;
-			const charging = latest !== null && latest.plugged && zappi !== null && zappi.plugged;
-			if (charging && parked && !tooFar(parked) && Math.abs(Date.parse(zappi.at) - latest!.at) <= TOGETHER_MS)
+			const charging = answer !== null && answer.plugged && zappi !== null && zappi.plugged;
+			if (charging && parked && !tooFar(parked) && Math.abs(Date.parse(zappi.at) - answer.at) <= TOGETHER_MS)
 				await keep({ ...kept, home: { latitude: parked.latitude, longitude: parked.longitude } });
 
 			const { last, home } = kept;
 			// Both plugged in is home even without a position, but not when Škoda says it's far away.
-			if (charging && !(parked && tooFar(parked))) return { kind: 'home', seen: 'parked' };
+			pluggedAtHome = charging && !(parked && tooFar(parked));
+			if (pluggedAtHome) return { kind: 'home', seen: 'parked' };
 			const seen = parked ? 'parked' : position?.kind === 'moving' ? 'moving' : 'last-seen';
 			if (!last) return { kind: 'unknown', moving: seen === 'moving' };
 			if (home && metresBetween(last, home) <= HOME_METRES) return { kind: 'home', seen };

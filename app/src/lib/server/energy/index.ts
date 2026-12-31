@@ -127,6 +127,8 @@ export interface Energy {
 	 * Car page may show it.
 	 */
 	place(): Promise<CarPlace | null>;
+	/** Whether the images of the map in `place` are ready, fetching them if not, without waiting. */
+	mapState: CarMapImages['state'];
 	/** One of the images of the map in `place`, or null when there isn't one. */
 	mapImage: CarMapImages['image'];
 }
@@ -155,6 +157,12 @@ export async function loadCarPage(preview: string | null): Promise<{ car: CarPag
 	energy ??= createEnergy(fromSettings());
 	const [{ car }, place] = await Promise.all([energy(), energy.place()]);
 	return { car, place };
+}
+
+/** Whether the images of the map on the Car page can be shown yet (AB#225), starting to fetch them if need be. */
+export function loadCarMapState(key: string): ReturnType<CarMapImages['state']> {
+	energy ??= createEnergy(fromSettings());
+	return energy.mapState(key);
 }
 
 /** One of the images of the map on the Car page (AB#222), or null when there isn't one, as with sample data. */
@@ -588,8 +596,10 @@ export function createEnergy({
 			: null;
 
 	/** Where the car is. Every page works it out, so home is learned and an old place's images go whichever is open. */
-	async function whereItIs(usage: Usage): Promise<WhereItIs> {
-		const where = await places.where(zappiPlug(usage));
+	async function whereItIs(usage: Usage, car: Car): Promise<WhereItIs> {
+		// Old from when the page says "Škoda not answering since…".
+		const silent = car.page !== null && car.page.silentSince !== null;
+		const where = await places.where(zappiPlug(usage), silent);
 		await carMap.place(where.kind === 'away' ? where.place : null);
 		return where;
 	}
@@ -597,11 +607,11 @@ export function createEnergy({
 	async function place(): Promise<CarPlace | null> {
 		if (!skoda) return octopus || zappi ? null : samplePlace();
 		const when = at();
-		const [usage] = await Promise.all([
+		const [usage, car] = await Promise.all([
 			orElse('Zappi', () => loadUsage(when), noUsage),
 			orElse('Škoda', () => loadCar(when), noCar)
 		]);
-		const where = await whereItIs(usage);
+		const where = await whereItIs(usage, car);
 		if (where.kind !== 'away') return where;
 		// While it's being driven the page doesn't say the address, so it isn't sent.
 		const address = where.seen === 'moving' ? null : where.place.address;
@@ -615,7 +625,7 @@ export function createEnergy({
 			orElse('Zappi', () => loadUsage(when), noUsage),
 			orElse('Škoda', () => loadCar(when), noCar)
 		]);
-		if (skoda) await whereItIs(usage);
+		if (skoda) await whereItIs(usage, car);
 		return {
 			tariff: rates.tariff,
 			slots: rates.slots,
@@ -634,5 +644,5 @@ export function createEnergy({
 			needsRoss: { octopus: rates.needsRoss, zappi: usage.needsRoss }
 		};
 	};
-	return Object.assign(load, { climate, place, mapImage: carMap.image });
+	return Object.assign(load, { climate, place, mapState: carMap.state, mapImage: carMap.image });
 }
