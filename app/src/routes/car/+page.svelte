@@ -13,6 +13,7 @@
 	} from '#lib/car.ts';
 	import { clock } from '#lib/clock.svelte.ts';
 	import CarDrawing from '#lib/components/CarDrawing.svelte';
+	import CarPlaceCard from '#lib/components/CarPlaceCard.svelte';
 	import { createPreheat } from '#lib/preheat.svelte.ts';
 	import { clockFormat } from '#lib/show-time.svelte.ts';
 	import type { PageProps } from './$types';
@@ -37,8 +38,8 @@
 		anyKnown(part) ? updatedText(part.at, clock.now, clockFormat()) : null;
 </script>
 
-<!-- The Car page (AB#219): the car's range, battery, charging, climate and mileage, and what's locked or open, from
-Škoda's last reading. Its only command is pre-heating, on the Climate tile (AB#220). -->
+<!-- The Car page (AB#219): the car's range, battery, charging, climate and mileage, where it is (AB#222), and what's
+locked or open, from Škoda's last reading. Its only command is pre-heating, on the Climate tile (AB#220). -->
 {#if car.kind === 'not-set-up'}
 	<section class="card not-set-up">
 		<div class="drawing"><CarDrawing /></div>
@@ -50,7 +51,7 @@
 	{@const tile = chargingText(charging, car.slots, clock.now, clockFormat())}
 	{@const shown = preheat.view(climate, car.climateAsk)}
 	{@const inside = climateTile(shown.climate, charging, shown.ask, clock.now, clockFormat())}
-	{@const { lock, rows } = statusText(status)}
+	{@const { lock, chips, line } = statusText(status)}
 	{@const lease = car.lease && mileage.miles !== null ? leaseText(car.lease, mileage.miles) : null}
 	<div class="left">
 		<section class="card hero">
@@ -138,36 +139,38 @@
 		</div>
 	</div>
 
-	<section class="card status">
-		<div class="lock" class:locked={status.locked} class:warn={lock.warn}>
-			{#if status.locked !== null}
-				<svg
-					width="44"
-					height="44"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					<rect width="18" height="11" x="3" y="11" rx="2" /><path
-						d={status.locked ? 'M7 11V7a5 5 0 0 1 10 0v4' : 'M7 11V7a5 5 0 0 1 9.9-1'}
-					/>
-				</svg>
-			{/if}
-			<span>{status.locked === null ? 'Lock not known' : lock.value}</span>
-		</div>
-		<div class="rows">
-			{#each rows as row (row.label)}
-				<div class="row">
-					<span>{row.label}</span><span class="is" class:warn={row.warn}>{row.value}</span>
+	<div class="right">
+		{#if data.place}<CarPlaceCard place={data.place} />{/if}
+		<section class="card status">
+			<div class="lock" class:locked={status.locked} class:warn={lock.warn}>
+				{#if status.locked !== null}
+					<svg
+						width="44"
+						height="44"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<rect width="18" height="11" x="3" y="11" rx="2" /><path
+							d={status.locked ? 'M7 11V7a5 5 0 0 1 10 0v4' : 'M7 11V7a5 5 0 0 1 9.9-1'}
+						/>
+					</svg>
+				{/if}
+				<span>{lock.text}</span>
+			</div>
+			{#if line}<div class="all">{line}</div>{/if}
+			{#if chips.length > 0}
+				<div class="chips">
+					{#each chips as chip (chip.text)}<span class="chip" class:warn={chip.warn}>{chip.text}</span>{/each}
 				</div>
-			{/each}
-		</div>
-		{#if updated(status)}<div class="foot tabular">{updated(status)}</div>{/if}
-	</section>
+			{/if}
+			{#if updated(status)}<div class="foot tabular">{updated(status)}</div>{/if}
+		</section>
+	</div>
 {/if}
 
 <style>
@@ -435,11 +438,18 @@
 		background: var(--card);
 	}
 
-	/* Locked, and anything open. */
-	.status {
+	/* Where it is, and whether it's locked, with anything open, on or not known. */
+	.right {
 		width: 560px;
 		flex: none;
 		margin-left: 24px;
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
+	}
+	.status {
+		flex: 1;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 	}
@@ -463,24 +473,31 @@
 		background: var(--warn-bg);
 		color: var(--warn-fg);
 	}
-	.rows {
-		margin-top: 28px;
-	}
-	.row {
-		height: 92px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		border-top: 2px solid var(--soft);
-		font-size: 28px;
+	.all {
+		margin-top: 14px;
+		font-size: 26px;
 		font-weight: 600;
-	}
-	.is:not(.warn) {
 		color: var(--dim);
 	}
-	.is.warn {
-		padding: 8px 18px;
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 18px;
+	}
+	.chip {
+		height: 48px;
+		padding: 0 16px;
+		display: flex;
+		align-items: center;
 		border-radius: 16px;
+		background: var(--soft);
+		font-size: 22px;
+		font-weight: 600;
+	}
+	.chip.warn {
+		background: var(--warn-bg);
+		color: var(--warn-fg);
 		font-weight: 700;
 	}
 

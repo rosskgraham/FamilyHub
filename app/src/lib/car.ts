@@ -118,6 +118,11 @@ export const unknownCar: CarReading = {
 const NOT_KNOWN = 'Not known';
 const DAY_MS = 24 * 3600_000;
 
+/** Whether Škoda says for certain that it's plugged in, charging or not. */
+export function isPluggedIn({ state }: CarCharging): boolean {
+	return state !== null && state !== 'unplugged';
+}
+
 /** Whether Škoda gave anything at all for a part. */
 export function anyKnown(part: object): boolean {
 	return Object.values(part).some((value) => value !== null);
@@ -326,29 +331,28 @@ export function leaseText(lease: LeaseMileage, odometer: number): LeaseText {
 	};
 }
 
-export interface StatusRow {
-	label: string;
-	value: string;
+export interface StatusChip {
+	text: string;
 	/** In the warning colours. */
 	warn: boolean;
 }
 
-/** Whether the car's locked, and a row for each thing that can be left open or on. */
-export function statusText(status: CarStatus): { lock: Omit<StatusRow, 'label'>; rows: StatusRow[] } {
-	const opening = (label: string, state: CarOpening | null): StatusRow => ({
-		label,
-		value: state === null ? NOT_KNOWN : state === 'open' ? 'Open' : 'Shut',
-		warn: state === 'open'
-	});
-	const { locked, lights } = status;
-	return {
-		lock: { value: locked === null ? NOT_KNOWN : locked ? 'Locked' : 'Unlocked', warn: locked === false },
-		rows: [
-			opening('Doors', status.doors),
-			opening('Windows', status.windows),
-			opening('Boot', status.boot),
-			opening('Bonnet', status.bonnet),
-			{ label: 'Lights', value: lights === null ? NOT_KNOWN : lights === 'on' ? 'On' : 'Off', warn: false }
-		]
+/**
+ * Whether the car's locked, and what needs noticing: a chip for each thing that's open, on or not known, or one line in
+ * their place when there's nothing to notice, or nothing is known (AB#222).
+ */
+export function statusText(status: CarStatus): { lock: StatusChip; chips: StatusChip[]; line: string | null } {
+	const { locked, doors, windows, boot, bonnet, lights } = status;
+	const parts = { Doors: doors, Windows: windows, Boot: boot, Bonnet: bonnet, Lights: lights };
+	const chips = Object.entries(parts)
+		.filter(([, state]) => state !== 'shut' && state !== 'off')
+		.map(([label, state]) => ({ text: `${label} ${state ?? 'not known'}`, warn: state === 'open' }));
+	const lock = {
+		text: locked === null ? 'Lock not known' : locked ? 'Locked' : 'Unlocked',
+		warn: locked === false
 	};
+	if (chips.length === 0) return { lock, chips, line: 'Everything’s shut, lights off' };
+	if (Object.values(parts).every((state) => state === null))
+		return { lock, chips: [], line: 'Doors and windows not known' };
+	return { lock, chips, line: null };
 }

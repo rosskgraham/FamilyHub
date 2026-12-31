@@ -1,6 +1,7 @@
 // Made-up rates, slots, usage and bill, as in the Energy mockups: the car charged overnight, and a slot this afternoon.
 import { runningBill, type Bill, type ReportedDay } from '#lib/bill.ts';
 import { unknownCar, type CarPage, type CarReading } from '#lib/car.ts';
+import type { CarPlace } from '#lib/car-place.ts';
 import {
 	halfHoursOf,
 	type CarRange,
@@ -103,7 +104,8 @@ const ago = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 6
  * The sample Car page, with the mockup's figures (AB#219): read 23 minutes ago and not plugged in. The previews are its
  * other cases: `charging` in a Smart-charging slot, `open` with things left open, and `unknown` with nothing read; and
  * the Mileage tile's (AB#223) `over` pace and `early`, too soon to say where it's heading; and pre-heating's (AB#220):
- * `asking` the car, `heating` with its ready time, the battery too `low`, and `failed`.
+ * `asking` the car, `heating` with its ready time, the battery too `low`, and `failed`. `part-known` has four of what
+ * can be left open or on not known (AB#222), and `samplePlace` has more.
  */
 export function sampleCar(now: Date, preview: string | null = null): CarPage {
 	const at = ago(now, 23);
@@ -155,6 +157,10 @@ export function sampleCar(now: Date, preview: string | null = null): CarPage {
 		const status = { ...reading.status, locked: false, doors: 'open', windows: 'open', boot: 'open' } as const;
 		return { ...car, reading: { ...reading, status: { ...status, bonnet: 'open', lights: 'on' } } };
 	}
+	if (preview === 'part-known') {
+		const status = { ...reading.status, doors: null, windows: null, boot: null, bonnet: null };
+		return { ...car, reading: { ...reading, status } };
+	}
 	if (preview === 'unknown') return { ...car, reading: unknownCar, silentSince: ago(now, 24 * 60) };
 	// The mockup's made-up lease (AB#223): 4 years from 1 Mar 2026, so 60,000 miles by 1 Mar 2030, 9,900 at an even pace today.
 	const lease: LeaseMileage = {
@@ -172,6 +178,28 @@ export function sampleCar(now: Date, preview: string | null = null): CarPage {
 	if (preview === 'early')
 		return { ...car, lease: { ...lease, heading: { kind: 'from', day: addDays(dayKey(now), 14) } } };
 	return { ...car, lease };
+}
+
+/**
+ * Where the sample car is (AB#222), with the mockup's made-up address and drawn map. The previews are its other cases:
+ * at `home`, as it is while `charging`; `moving`, or `moving-home` when it was last parked there; `last-seen`, with an
+ * address too long for its line; `no-map`, when the images can't be fetched; and `unknown`.
+ */
+export function samplePlace(preview: string | null = null): CarPlace {
+	const away = {
+		kind: 'away',
+		seen: 'parked',
+		address: 'Orchard Way, Sampleton',
+		map: { kind: 'drawn' }
+	} as const;
+	if (preview === 'home' || preview === 'charging') return { kind: 'home', seen: 'parked' };
+	if (preview === 'moving') return { ...away, seen: 'moving', address: null };
+	if (preview === 'moving-home') return { kind: 'home', seen: 'moving' };
+	if (preview === 'last-seen')
+		return { ...away, seen: 'last-seen', address: 'Upper Orchard Way North, Sampleton-under-Longwood' };
+	if (preview === 'no-map') return { ...away, map: null };
+	if (preview === 'unknown') return { kind: 'unknown', moving: false };
+	return away;
 }
 
 /**
