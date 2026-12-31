@@ -12,6 +12,7 @@ An Energy Section and a Today view card for Intelligent Octopus Go: the price no
 | `car-page.html` | The Car page (AB#219), with the map and address, pre-heating (AB#220), and eleven tabs beside the longest messages, drawn over the Today screenshot |
 | `car-range.html` | The car's range beside its battery on the Today view's Energy card and in Using now (AB#221), drawn over the screenshots |
 | `lease-mileage.html` | The lease's mileage on the Car page's Mileage tile (AB#223), drawn over the Car screenshot |
+| `charging-plan.html` | Octopus's planned Smart-charging slots on the Car page's Charging tile (AB#226), drawn over the Car screenshot |
 | `canvas.json` | Board layout and titles for the design canvas |
 | `notes.md` | How it works, where the data comes from, and what is still open |
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Charging plan mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<!--
+  Octopus's planned Smart-charging slots on the Car page's Charging tile (AB#226). 1920×1080, colours from
+  app/src/lib/theme.ts, drawn over the Car page's screenshot test image (app/e2e/__screenshots__/car-charging.png) at
+  the sample time, 08:15 on Wednesday 28 October 2026. The slots are made up. Open this file in a browser from the repo.
+-->
+<style>
+	:root { --bg: #F3F5F8; --card: #FFFFFF; --ink: #161B22; --dim: #4A5565; --cheap-bg: #D6E4FF; --cheap-fg: #0F2F78; }
+	.evening { --bg: #0E1116; --card: #171C24; --ink: #F2F4F8; --dim: #A6B0BF; }
+	body { margin: 0; background: #888; font-family: 'Figtree', system-ui, sans-serif; }
+	h1.title { font: 700 28px Figtree, sans-serif; color: #fff; margin: 32px 32px 12px; }
+	.frame {
+		position: relative; width: 1920px; height: 1080px; margin: 0 32px 48px; overflow: hidden; color: var(--ink);
+		background: url('../../../app/e2e/__screenshots__/car-charging.png') no-repeat; background-size: 1920px 1080px;
+	}
+	/* Over the screenshot's "Charging at Home". */
+	.state { position: absolute; left: 60px; top: 260px; width: 440px; height: 32px; background: var(--card); color: var(--dim); font-size: 24px; font-weight: 600; line-height: 30px; }
+	.tabular { font-variant-numeric: tabular-nums; }
+	.card { position: absolute; box-sizing: border-box; border-radius: 28px; background: var(--card); padding: 24px 28px; }
+	/* The Charging tile, in the same place and size as on the Car page. */
+	.tile { left: 32px; top: 584px; width: 408px; height: 344px; display: flex; flex-direction: column; gap: 8px; color: var(--ink); }
+	.eyebrow { font-size: 22px; font-weight: 700; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+	.tile .value { font-size: 44px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
+	.tile .line { font-size: 24px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+	.tile .line.next { color: var(--ink); }
+	.tile .foot { margin-top: auto; font-size: 22px; font-weight: 600; color: var(--dim); }
+	.tile.cheap { background: var(--cheap-bg); }
+	.tile.cheap, .tile.cheap > * { color: var(--cheap-fg); }
+	.row { display: flex; flex-wrap: wrap; gap: 32px; margin: 0 32px 48px; align-items: flex-start; }
+	.crop { position: relative; width: 440px; height: 376px; overflow: hidden; background: var(--bg); }
+	.crop .tile { left: 16px; top: 16px; }
+	.cap { color: #fff; font-size: 18px; margin: 8px 0 0; max-width: 440px; }
+</style>
+</head>
+<body>
+
+<h1 class="title">A · Plugged in at Home, with Octopus’s plan</h1>
+<div class="frame" id="page">
+	<div class="state tabular">Plugged in at Home · updated 08:10</div>
+	<div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">Plugged in</div><div class="line tabular next">Next 13:00 to 14:30</div><div class="line tabular">Then 23:30 to 02:00</div><div class="line tabular">Then 03:30 to 05:00</div><div class="foot">Octopus plans the charging</div></div>
+</div>
+
+<h1 class="title">The other cases</h1>
+<div class="row" id="cases">
+	<div>
+		<div class="crop " id="c1"><div class="card tile cheap"><div class="eyebrow">Charging</div><div class="value tabular">7.2 kW</div><div class="line tabular">Full to 80% by 06:40</div><div class="line tabular">About 18 miles an hour</div><div class="line tabular">Slot ends 09:30</div><div class="line tabular">Next 13:00 to 14:30</div><div class="foot">In a Smart-charging slot</div></div></div>
+		<p class="cap">Charging in a slot: when it ends, and the next one.</p>
+	</div>
+	<div>
+		<div class="crop " id="c2"><div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">7.2 kW</div><div class="line tabular">Full to 80% by 06:40</div><div class="line tabular">About 18 miles an hour</div><div class="line tabular">Next 13:00 to 14:30</div><div class="foot">Octopus plans the charging</div></div></div>
+		<p class="cap">Charging outside a slot, such as a boost.</p>
+	</div>
+	<div>
+		<div class="crop " id="c3"><div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">Plugged in</div><div class="line tabular next">Next 13:00 to 14:30</div><div class="line tabular">Then 23:30 to 02:00</div><div class="line tabular">Then 03:30 to 05:00</div><div class="line tabular">And 2 more</div><div class="foot">Octopus plans the charging</div></div></div>
+		<p class="cap">More than three slots.</p>
+	</div>
+	<div>
+		<div class="crop " id="c4"><div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">Plugged in</div><div class="line tabular next">Next 11:30 pm to 12:30 am</div><div class="line tabular">Then 10:30 am to 12:30 pm</div><div class="line tabular">Then Fri 11:30 pm to 12:30 am</div><div class="foot">Octopus plans the charging</div></div></div>
+		<p class="cap">The 12-hour clock, and the longest line: a slot more than a day away has its day.</p>
+	</div>
+	<div>
+		<div class="crop " id="c5"><div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">Plugged in</div><div class="line tabular">No charging planned</div><div class="foot">Octopus plans the charging</div></div></div>
+		<p class="cap">Nothing planned, such as when the battery is at its limit.</p>
+	</div>
+	<div>
+		<div class="crop " id="c6"><div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">Plugged in</div><div class="line tabular">Octopus’s plan isn’t known</div><div class="foot">Octopus plans the charging</div></div></div>
+		<p class="cap">Octopus hasn’t answered for 30 minutes, so its last plan isn’t shown.</p>
+	</div>
+	<div>
+		<div class="crop evening" id="c7"><div class="card tile"><div class="eyebrow">Charging</div><div class="value tabular">Plugged in</div><div class="line tabular next">Next 13:00 to 14:30</div><div class="line tabular">Then 23:30 to 02:00</div><div class="line tabular">Then 03:30 to 05:00</div><div class="foot">Octopus plans the charging</div></div></div>
+		<p class="cap">The Evening theme.</p>
+	</div>
+</div>
+
+</body>
+</html>
