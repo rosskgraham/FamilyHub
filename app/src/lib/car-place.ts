@@ -11,6 +11,9 @@ export type CarMap =
 	/** OpenStreetMap's images from the Hub's own copy, placed so the car is in the middle. The key says nothing of where. */
 	| { kind: 'images'; key: string; images: { src: string; left: number; top: number }[] };
 
+/** Whether the Hub has the map's images: `waiting` while it fetches them, and `failed` when it can't, or the map's gone. */
+export type CarMapState = 'ready' | 'waiting' | 'failed';
+
 /** Parked there now, being driven since, or there when Škoda last said. */
 export type CarSeen = 'parked' | 'moving' | 'last-seen';
 

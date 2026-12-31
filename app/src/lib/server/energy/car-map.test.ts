@@ -69,9 +69,15 @@ describe('createCarMap', () => {
 		if (m?.kind !== 'images') throw new Error('No map');
 		return m;
 	};
-	/** Asks for every image, as the page does. */
-	const open = (map: ReturnType<typeof make>) => {
+	/** Has the images fetched, and waits until the Hub's done with them, including any that are only out of date. */
+	const fetched = async (map: ReturnType<typeof make>, key: string) => {
+		await vi.waitFor(async () => expect(await map.state(key)).not.toBe('waiting'));
+		await new Promise((resolve) => setTimeout(resolve));
+	};
+	/** Asks for every image once they're fetched, as the page does. */
+	const open = async (map: ReturnType<typeof make>) => {
 		const { key, images } = shown(map);
+		await fetched(map, key);
 		return Promise.all(images.map((_, i) => map.image(key, i)));
 	};
 
@@ -173,11 +179,11 @@ describe('createCarMap', () => {
 		const { key } = shown(map);
 		let answer = (_: Response) => {};
 		respond = () => new Promise((resolve) => (answer = resolve));
-		const waiting = map.image(key, 0);
+		expect(await map.state(key)).toBe('waiting');
 		await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
 		await map.place(FAR);
 		answer(png());
-		expect(await waiting).toBeNull();
+		await new Promise((resolve) => setTimeout(resolve));
 		expect(fetcher).toHaveBeenCalledTimes(1);
 		expect(await map.image(key, 0)).toBeNull();
 
@@ -189,6 +195,49 @@ describe('createCarMap', () => {
 		expect(kept().sort()).toEqual(wanted.sort());
 		await map.place(null);
 		await vi.waitFor(() => expect(kept()).toEqual([]));
+		expect(map.map()).toBeNull();
+	});
+
+	// AB#225: a browser has few connections to the Hub, so none is held while OpenStreetMap is slow.
+	it('answers at once while the images are being fetched, asks for each once, and has them when they come', async () => {
+		const answers: (() => void)[] = [];
+		respond = () => new Promise((resolve) => answers.push(() => resolve(png())));
+		const map = make();
+		await map.place(PLACE);
+		const { key, images } = shown(map);
+		// Nothing's answered yet, so these would never come back if they waited.
+		for (let i = 0; i < 3; i++) expect(await map.state(key)).toBe('waiting');
+		expect(await map.image(key, 0)).toBeNull();
+		for (let i = 0; i < images.length; i++) {
+			await vi.waitFor(() => expect(answers).toHaveLength(i + 1));
+			expect(await map.state(key)).toBe('waiting');
+			answers[i]!();
+		}
+		await vi.waitFor(async () => expect(await map.state(key)).toBe('ready'));
+		expect(shown(map).key).toBe(key);
+		expect(await map.image(key, 0)).not.toBeNull();
+		expect(fetcher).toHaveBeenCalledTimes(images.length);
+	});
+
+	it('shows out-of-date images at once while new ones are fetched', async () => {
+		const map = make();
+		await map.place(PLACE);
+		const { key } = shown(map);
+		await open(map);
+		now += MAP_KEEP_MS;
+		respond = () => new Promise(() => {});
+		expect(await map.state(key)).toBe('ready');
+		expect(await map.image(key, 0)).not.toBeNull();
+	});
+
+	it('says the map failed when it can’t be fetched, or it’s another place’s', async () => {
+		respond = () => Promise.reject(new TypeError('fetch failed'));
+		const map = make();
+		expect(await map.state('')).toBe('failed');
+		await map.place(PLACE);
+		const { key } = shown(map);
+		expect(await map.state(key)).toBe('waiting');
+		await vi.waitFor(async () => expect(await map.state(key)).toBe('failed'));
 		expect(map.map()).toBeNull();
 	});
 });

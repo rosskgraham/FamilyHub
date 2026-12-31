@@ -1,7 +1,7 @@
 <!-- Where the car is (AB#222): a map with a pin when it's away, a house at home, and the words under it. Boards B and B2
 of design/mockups/energy/car-page.html. -->
 <script lang="ts">
-	import { placeText, type CarPlace } from '#lib/car-place.ts';
+	import { placeText, type CarMapState, type CarPlace } from '#lib/car-place.ts';
 
 	let { place }: { place: CarPlace } = $props();
 
@@ -11,6 +11,35 @@ of design/mockups/energy/car-page.html. -->
 	const map = $derived(
 		place.kind === 'away' && place.map && (place.map.kind === 'drawn' || place.map.key !== broken) ? place.map : null
 	);
+
+	// The map whose images the Hub has. They're only asked for then: asking sooner would take up the browser's
+	// connections to the Hub while it waits for OpenStreetMap, and hold up the next page (AB#225).
+	let ready: string | null = $state(null);
+	const key = $derived(map?.kind === 'images' ? map.key : null);
+	$effect(() => {
+		const asked = key;
+		if (asked === null) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let left = false;
+		const ask = async () => {
+			let state: CarMapState = 'waiting';
+			try {
+				const response = await fetch(`/api/car/map?key=${encodeURIComponent(asked)}`);
+				if (response.ok) state = ((await response.json()) as { state: CarMapState }).state;
+			} catch {
+				// The Hub's restarting, so ask again.
+			}
+			if (left) return;
+			if (state === 'ready') ready = asked;
+			else if (state === 'failed') broken = asked;
+			else timer = setTimeout(ask, 1000);
+		};
+		void ask();
+		return () => {
+			left = true;
+			clearTimeout(timer);
+		};
+	});
 </script>
 
 <section class="place">
@@ -40,7 +69,7 @@ of design/mockups/energy/car-page.html. -->
 						<rect x="210" y="20" width="70" height="60" rx="6" />
 					</g>
 				</svg>
-			{:else}
+			{:else if map.key === ready}
 				{#each map.images as { src, left, top } (src)}
 					<img
 						class="image"

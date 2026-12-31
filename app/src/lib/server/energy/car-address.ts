@@ -17,20 +17,56 @@ const tidy = (text: string) =>
 		.replace(/^[\s.;-]+|[\s.;-]+$/g, '')
 		.trim();
 const withoutPostcode = (part: string) => tidy(part.replace(UK_POSTCODE, ' ').replace(DUTCH_POSTCODE, ' '));
-const street = (part: string) => tidy(withoutPostcode(part).replace(FLAT, ' ').replace(HOUSE_NUMBER, ' '));
+// The first half of a UK postcode, which could also be a road's number, such as "A38".
+const HALF_POSTCODE = /\b[A-Z]{1,2}\d[A-Z\d]?\b/gi;
+// A name that ends like this is a street's, never a town's.
+const ROAD = /\s(road|rd|street|st|lane|ln|avenue|ave|way|drive|close|crescent|terrace|court|place|grove)$/i;
+
+/** A name whatever its capitals or spacing. */
+const same = (name: string) => name.replace(/\s/g, '').toLowerCase();
+/** The name that's all there is in `text`, twice or more, or null: "Sample Sample Road" isn't one. */
+function repeated(text: string): string | null {
+	const words = text.split(' ');
+	for (let i = 1; i < words.length; i++) {
+		const name = words.slice(0, i).join(' ');
+		if (same(words.slice(i).join('')).replaceAll(same(name), '') === '') return name;
+	}
+	return null;
+}
+/** The street in a part, once: with no house number, Škoda can send its name again in the number's place (AB#225). */
+function street(part: string): string {
+	const name = tidy(withoutPostcode(part).replace(FLAT, ' ').replace(HOUSE_NUMBER, ' '));
+	return repeated(name) ?? repeated(tidy(name.replace(HALF_POSTCODE, ' '))) ?? name;
+}
+/** A part's name to compare, without half a postcode unless that's all there is. */
+const nameIn = (part: string) => same(tidy(street(part).replace(HALF_POSTCODE, ' ')) || street(part));
+/** Puts a street that comes again in the next part with a name back with the first, if `isStreet` says it's one. */
+function joinRepeats(parts: string[], isStreet: (name: string, after: string[]) => boolean): string[] {
+	const joined: string[] = [];
+	parts.forEach((part, i) => {
+		const before = joined.findLastIndex(nameIn);
+		if (before !== -1 && nameIn(joined[before]!) === nameIn(part) && isStreet(street(part), parts.slice(i + 1)))
+			joined[before] = withoutPostcode(`${joined[before]} ${part}`);
+		else joined.push(part);
+	});
+	return joined;
+}
 // No town has a digit in its name, but other countries' postcodes, and the first half of a UK one, do.
 const town = (part: string) => tidy(withoutPostcode(part).replace(/\S*\d\S*/g, ' '));
 
 /** "Orchard Way, Sampleton", or null when there's nothing left to show. */
 export function streetAndTown(formatted: string | null): string | null {
-	const parts = (formatted ?? '')
+	const given = (formatted ?? '')
 		.split(/[,\n]/)
 		.map((part) => part.trim())
 		.filter(Boolean);
+	let parts = joinRepeats(given, (name) => ROAD.test(name));
 	const last = parts.at(-1);
 	// The country is always last. With only two parts, the last is as likely to be the town.
 	if (last !== undefined && (COUNTRY.test(last) || (parts.length > 2 && !/\d/.test(last)))) parts.pop();
 	if (parts.length === 0) return null;
+	// Any other name could be a town's, the same as its street's, unless there's another town after it.
+	parts = joinRepeats(parts, (_, after) => after.some(town));
 
 	// The town is beside the postcode, so a county after it is left out. Without one, it's last.
 	const coded = parts.findLastIndex((part, i) => i > 0 && withoutPostcode(part) !== tidy(part));

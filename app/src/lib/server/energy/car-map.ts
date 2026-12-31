@@ -3,7 +3,7 @@
 // kept as long as its headers say, or 7 days without, and nothing's fetched ahead. Only the last place's images are kept,
 // and nothing logged or sent to the screen says which they are.
 import { randomUUID } from 'node:crypto';
-import { MAP_HEIGHT, MAP_WIDTH, type CarMap } from '#lib/car-place.ts';
+import { MAP_HEIGHT, MAP_WIDTH, type CarMap, type CarMapState } from '#lib/car-place.ts';
 import { whyFailed } from '../logs.ts';
 import { timedFetch } from '../timed-fetch.ts';
 import type { Position } from './car-place.ts';
@@ -38,12 +38,26 @@ interface KeptImage {
 	until: number;
 }
 
+/** The place being mapped. */
+interface Shown {
+	position: Position;
+	tiles: Tile[];
+	id: string;
+	tries: number;
+	failedAt: number;
+}
+
 export interface CarMapImages {
 	/** Sets the place to map, or null for none, and deletes every image that isn't of it. */
 	place(position: Position | null): Promise<void>;
 	/** What the page shows of the place, or null when its images can't be fetched. Fetches nothing. */
 	map(): CarMap | null;
-	/** One of the map's images, fetching the ones it's missing first. Null for another map's, or without it. */
+	/**
+	 * Whether the map's images can be shown, starting to fetch any that are missing or out of date. It never waits for
+	 * OpenStreetMap: the browser only has a few connections to the Hub, and the next page needs one (AB#225).
+	 */
+	state(key: string): Promise<CarMapState>;
+	/** One of the map's images, once they're ready. Fetches nothing. Null for another map's, or without it. */
 	image(key: string, index: number): Promise<Pick<KeptImage, 'type' | 'data'> | null>;
 }
 
@@ -85,7 +99,9 @@ export function createCarMap({ files, clock }: MapSources): CarMapImages {
 	let loaded: Promise<void> | null = null;
 	// One at a time, so the images are only ever fetched once, and an older file never replaces a newer one.
 	let queue: Promise<void> = Promise.resolve();
-	let shown: { position: Position; tiles: Tile[]; id: string; tries: number; failedAt: number } | null = null;
+	let shown: Shown | null = null;
+	/** The place whose images are being fetched, or are next. */
+	let fetching: Shown | null = null;
 
 	const load = () =>
 		(loaded ??= files.read<{ images?: KeptImage[] }>(FILE).then(
@@ -93,9 +109,10 @@ export function createCarMap({ files, clock }: MapSources): CarMapImages {
 			(e: unknown) => console.error('Could not read the car’s map from disk:', e)
 		));
 	const find = (tile: Tile) => kept.find(({ x, y }) => x === tile.x && y === tile.y);
+	const current = (tile: Tile) => (find(tile)?.until ?? -Infinity) > clock();
 	const wanted = ({ x, y }: KeptImage) => !!shown?.tiles.some((tile) => tile.x === x && tile.y === y);
 	// A new key after each failure has the screen ask again.
-	const keyOf = ({ id, tries }: NonNullable<typeof shown>) => `${id}-${tries}`;
+	const keyOf = ({ id, tries }: Shown) => `${id}-${tries}`;
 
 	const save = () =>
 		files
@@ -103,12 +120,11 @@ export function createCarMap({ files, clock }: MapSources): CarMapImages {
 			.catch((e: unknown) => console.error('Could not keep the car’s map on disk:', e));
 
 	/** Fetches the images that are missing or out of date, stopping at the first that fails. */
-	async function fetchMissing(): Promise<void> {
-		const of = shown;
-		if (!of || clock() - of.failedAt < MAP_RETRY_MS) return;
+	async function fetchMissing(of: Shown): Promise<void> {
+		if (shown !== of) return;
 		let fetched = false;
 		for (const tile of of.tiles) {
-			if ((find(tile)?.until ?? -Infinity) > clock()) continue;
+			if (current(tile)) continue;
 			try {
 				const image = await fetchImage(tile, clock);
 				// The car may have been parked somewhere else, or at home, since.
@@ -122,7 +138,7 @@ export function createCarMap({ files, clock }: MapSources): CarMapImages {
 				break;
 			}
 		}
-		if (shown === of && of.tiles.every((tile) => (find(tile)?.until ?? -Infinity) > clock())) of.failedAt = -Infinity;
+		if (shown === of && of.tiles.every(current)) of.failedAt = -Infinity;
 		if (fetched) await save();
 	}
 
@@ -154,14 +170,26 @@ export function createCarMap({ files, clock }: MapSources): CarMapImages {
 				images: shown.tiles.map(({ left, top }, i) => ({ src: `/api/car/map/${i}?key=${key}`, left, top }))
 			};
 		},
+		async state(key) {
+			await load();
+			const of = shown;
+			if (!of || keyOf(of) !== key) return 'failed';
+			if (fetching !== of && !of.tiles.every(current) && clock() - of.failedAt >= MAP_RETRY_MS) {
+				fetching = of;
+				queue = queue
+					.then(() => fetchMissing(of))
+					.finally(() => {
+						if (fetching === of) fetching = null;
+					});
+			}
+			// Out-of-date ones are shown while new ones are fetched.
+			if (of.tiles.every(find)) return 'ready';
+			return fetching === of ? 'waiting' : 'failed';
+		},
 		async image(key, index) {
 			await load();
 			const tile = shown && keyOf(shown) === key ? shown.tiles[index] : undefined;
-			if (!tile) return null;
-			queue = queue.then(fetchMissing);
-			await queue;
-			// Not if the car's moved on meanwhile, as its images have been deleted.
-			const image = find(tile);
+			const image = tile && find(tile);
 			return image ? { type: image.type, data: image.data } : null;
 		}
 	};

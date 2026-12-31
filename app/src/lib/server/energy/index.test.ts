@@ -701,6 +701,11 @@ describe('createEnergy', () => {
 			zappi.liveAnswer = { watts: 7000, car: 'charging' };
 			return next(load);
 		}
+		/** The map's first image, once the Hub has fetched them, as the page asks for it. */
+		async function mapImage(load: ReturnType<typeof energy>, key: string) {
+			await vi.waitFor(async () => expect(await load.mapState(key)).not.toBe('waiting'));
+			return load.mapImage(key, 0);
+		}
 		/** Leaves it parked and unplugged. */
 		async function parkAt(load: ReturnType<typeof energy>, position: SkodaPosition) {
 			Object.assign(skoda, { position, plugged: false });
@@ -810,6 +815,98 @@ describe('createEnergy', () => {
 			expect(await energy({ skoda }).place()).toMatchObject(lastSeen);
 		});
 
+		// AB#225. Škoda's last answer is at `now`, and every one after it fails.
+		describe('when Škoda stops answering', () => {
+			const silentSince = async (load: ReturnType<typeof energy>) =>
+				((await load()).car as { silentSince: string | null }).silentSince;
+			/** Goes on until just before the page says Škoda isn't answering, then until it does, reading each minute. */
+			async function stopAnswering(load: ReturnType<typeof energy>) {
+				skoda.answer = new Error('Škoda answered 503');
+				const started = now;
+				let before = await load.place();
+				while ((await silentSince(load)) === null) {
+					before = await load.place();
+					now += MINUTE;
+					await load();
+					await settle();
+				}
+				expect(now - started).toBeGreaterThanOrEqual(60 * MINUTE);
+				expect(now - started).toBeLessThanOrEqual(60 * MINUTE + RANGE_MS + MINUTE);
+				return { before, after: await load.place() };
+			}
+			/** Its next answer. */
+			async function answerAgain(load: ReturnType<typeof energy>) {
+				skoda.answer = { percent: 53, miles: 128, at: '2026-10-28T08:03:44.000Z' };
+				return next(load);
+			}
+
+			it('is last seen where it was parked after an hour, and parked again with the next answer', async () => {
+				const load = energy({ skoda });
+				await parkAt(load, parked(AWAY));
+				const { before, after } = await stopAnswering(load);
+				const place = { kind: 'away', address: 'Orchard Way, Sampleton', map: { kind: 'images' } };
+				expect(before).toMatchObject({ ...place, seen: 'parked' });
+				expect(after).toMatchObject({ ...place, seen: 'last-seen' });
+				expect(await answerAgain(load)).toMatchObject({ ...place, seen: 'parked' });
+			});
+
+			it('is last seen where it was last parked, once it was on the move', async () => {
+				const load = energy({ skoda });
+				await parkAt(load, parked(AWAY));
+				await parkAt(load, { kind: 'moving' });
+				const { before, after } = await stopAnswering(load);
+				expect(before).toMatchObject({ kind: 'away', seen: 'moving' });
+				expect(after).toMatchObject({ kind: 'away', seen: 'last-seen', address: 'Orchard Way, Sampleton' });
+				expect(await answerAgain(load)).toMatchObject({ kind: 'away', seen: 'moving' });
+			});
+
+			it.each<[string, SkodaPosition]>([
+				['parked there', parked(HOME)],
+				['plugged in, with its position left out', null]
+			])('is last seen at home, once it was %s', async (_, position) => {
+				const load = energy({ skoda });
+				await parkAt(load, parked(AWAY));
+				await chargeAt(load, position);
+				const { before, after } = await stopAnswering(load);
+				expect(before).toEqual({ kind: 'home', seen: 'parked' });
+				expect(after).toEqual({ kind: 'home', seen: 'last-seen' });
+				expect(await answerAgain(load)).toEqual({ kind: 'home', seen: 'parked' });
+			});
+
+			it('doesn’t count an old “plugged in” as being at home, or learn home from it', async () => {
+				const load = energy({ skoda });
+				// Plugged in somewhere else, with nothing on the Zappi.
+				Object.assign(skoda, { position: parked(AWAY), plugged: true });
+				await next(load);
+				await stopAnswering(load);
+				// Then a visitor's car is on the Zappi.
+				zappi.liveAnswer = { watts: 7000, car: 'charging' };
+				now += MINUTE;
+				await load();
+				await settle();
+				expect(await load.place()).toMatchObject({ kind: 'away', seen: 'last-seen' });
+				expect(JSON.parse(files.saved.get('car-place.json')!)).toMatchObject({ home: null });
+			});
+		});
+
+		it('works out the place on the other pages too, learning home and deleting the old place’s images', async () => {
+			const load = energy({ skoda });
+			await parkAt(load, parked(AWAY));
+			await mapImage(load, ((await load.place()) as { map: { key: string } }).map.key);
+			expect(JSON.parse(files.saved.get('car-map.json')!).images).not.toEqual([]);
+
+			// Only the Today view or Energy is open from here, so nothing asks for the place.
+			Object.assign(skoda, { position: parked(HOME), plugged: true });
+			zappi.liveAnswer = { watts: 7000, car: 'charging' };
+			now += RANGE_MS;
+			for (let i = 0; i < 2; i++) {
+				await load();
+				await settle();
+			}
+			expect(JSON.parse(files.saved.get('car-place.json')!)).toMatchObject({ home: HOME });
+			expect(JSON.parse(files.saved.get('car-map.json')!)).toEqual({ images: [] });
+		});
+
 		it('asks Škoda no more often than before', async () => {
 			const load = energy({ skoda });
 			skoda.position = parked(AWAY);
@@ -842,14 +939,14 @@ describe('createEnergy', () => {
 			await parkAt(load, parked(AWAY));
 			await load();
 			expect(osm).not.toHaveBeenCalled();
-			expect(await load.mapImage(await mapKey(), 0)).toMatchObject({ type: 'image/png' });
+			expect(await mapImage(load, await mapKey())).toMatchObject({ type: 'image/png' });
 			const first = files.saved.get('car-map.json')!;
 			expect(JSON.parse(first).images.length).toBeGreaterThan(5);
 
 			// Parked somewhere else, with only the Today view open.
 			await parkAt(load, parked(north(AWAY, 5000), 'Mill Lane, Otherton'));
 			expect(JSON.parse(files.saved.get('car-map.json')!)).toEqual({ images: [] });
-			await load.mapImage(await mapKey(), 0);
+			await mapImage(load, await mapKey());
 			const kept = [...files.saved.values()].join(' ');
 			expect(kept).toContain('Mill Lane');
 			expect(kept).not.toContain('Orchard');
@@ -869,7 +966,7 @@ describe('createEnergy', () => {
 				throw new TypeError('fetch failed', { cause: new Error(`connect ${url}`) });
 			});
 			const { map } = (await load.place()) as { map: { key: string } };
-			expect(await load.mapImage(map.key, 0)).toBeNull();
+			expect(await mapImage(load, map.key)).toBeNull();
 			expect(await load.place()).toMatchObject({ address: 'Orchard Way, Sampleton', map: null });
 			vi.spyOn(files, 'write').mockRejectedValue(new Error('disk full'));
 			await parkAt(load, parked(HOME, 'Mill Lane, Otherton'));

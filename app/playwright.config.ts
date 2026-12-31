@@ -28,6 +28,8 @@ export const PRETEND_OCTOPUS_URL = 'http://localhost:4180';
 export const PRETEND_CAR_URL = 'http://localhost:4181';
 /** A tenth Hub, like the ninth, whose pretend car the tests pre-heat (AB#220). */
 export const PRETEND_CAR_CLIMATE_URL = 'http://localhost:4182';
+/** An eleventh Hub, like the ninth, whose pretend map server never answers (AB#225). */
+export const PRETEND_CAR_NO_MAP_URL = 'http://localhost:4183';
 
 // Empty config and data folders for each run, so the Hub under test never reads or writes the Household's own
 // household.json, chores.json or data/. Workers load this file too, and reuse the main process's folder.
@@ -411,6 +413,37 @@ export default defineConfig({
 				HUB_NETWORK_FILE: NETWORK,
 				HUB_CONFIG_DIR: join(HOME, 'pretend-car-climate', 'config'),
 				HUB_DATA_DIR: join(HOME, 'pretend-car-climate', 'data'),
+				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
+			}
+		},
+		{
+			// The ninth Hub again, with a map server that never answers (AB#225).
+			command: 'npm run preview -- --port 4183 --strictPort',
+			url: PRETEND_CAR_NO_MAP_URL,
+			reuseExistingServer: false,
+			timeout: 180_000,
+			env: {
+				NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, 'e2e', 'pretend-car.mjs')).href}`,
+				PRETEND_CAR_MAP: 'never',
+				CALENDAR_SOURCE: '',
+				GOOGLE_CLIENT_ID: '',
+				GOOGLE_CLIENT_SECRET: '',
+				NEST_PROJECT_ID: '',
+				HOME_LATITUDE: '',
+				HOME_LONGITUDE: '',
+				OCTOPUS_ACCOUNT: '',
+				OCTOPUS_API_KEY: '',
+				ZAPPI_GLO_SN: '10000001',
+				ZAPPI_GLO_API_KEY: 'e2e-pretend',
+				SKODA_API_KEY: 'e2e-pretend',
+				SKODA_VIN: 'E2EPRETEND0000000',
+				// Without its certificate, the Hub never signs in to the backend.
+				HUB_CERTIFICATE: '',
+				HUB_NOW: NOW,
+				HUB_THERMAL_ZONE: THERMAL_ZONE,
+				HUB_NETWORK_FILE: NETWORK,
+				HUB_CONFIG_DIR: join(HOME, 'pretend-car-no-map', 'config'),
+				HUB_DATA_DIR: join(HOME, 'pretend-car-no-map', 'data'),
 				HUB_UPDATE_STATUS: NO_UPDATE_STATUS
 			}
 		}

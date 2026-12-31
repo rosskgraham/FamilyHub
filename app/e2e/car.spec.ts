@@ -6,6 +6,7 @@ import {
 	NOW,
 	PRETEND_CAR_CLIMATE_URL,
 	PRETEND_CAR_COMMANDS,
+	PRETEND_CAR_NO_MAP_URL,
 	PRETEND_CAR_URL
 } from '../playwright.config.ts';
 
@@ -243,7 +244,7 @@ test.describe('the map', () => {
 			await expect(place(page).locator('.where')).toHaveText('Parked · Orchard Way, Sampleton');
 			await expect(place(page)).toContainText('© OpenStreetMap');
 			const images = place(page).locator('img');
-			expect(await images.count()).toBeGreaterThan(5);
+			await expect.poll(() => images.count()).toBeGreaterThan(5);
 			for (const image of await images.all())
 				await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
 			const src = (await images.first().getAttribute('src'))!;
@@ -252,6 +253,23 @@ test.describe('the map', () => {
 			const html = await (await page.request.get('/car')).text();
 			for (const secret of ['987Q', 'ZZ1', '50.3']) expect(html).not.toContain(secret);
 			expect(elsewhere).toEqual([]);
+		});
+
+		test('a map that takes 5 seconds appears without leaving the page', async ({ page }) => {
+			// The Hub's own answer while it's still fetching the images.
+			let since: number | null = null;
+			await page.route('**/api/car/map?*', async (route) => {
+				since ??= Date.now();
+				if (Date.now() - since < 5000) await route.fulfill({ json: { state: 'waiting' } });
+				else await route.continue();
+			});
+			await page.goto('/car');
+			await page.waitForTimeout(3000);
+			await expect(place(page).locator('.pin')).toBeVisible();
+			await expect(place(page).locator('img')).toHaveCount(0);
+			const first = place(page).locator('img').first();
+			await expect(first).toBeVisible({ timeout: 10_000 });
+			await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
 		});
 
 		test('nothing about where it is goes to the other pages', async ({ page }) => {
@@ -269,6 +287,28 @@ test.describe('the map', () => {
 			await expect(place(page).locator('.art')).toBeVisible();
 			await expect(place(page).locator('img')).toHaveCount(0);
 			await expect(place(page)).not.toContainText('OpenStreetMap');
+			await expect(place(page).locator('.where')).toHaveText('Parked · Orchard Way, Sampleton');
+		});
+	});
+
+	test.describe('with a map server that never answers', () => {
+		test.use({ baseURL: PRETEND_CAR_NO_MAP_URL });
+
+		// AB#225. One test, as the Hub waits 15 minutes after a failure, and its clock never moves.
+		test('another tab opens at once, and a plain pin shows in the end, with the words', async ({ page }) => {
+			// Not waiting for its images, which is when the page would have been held up.
+			await page.goto('/car', { waitUntil: 'domcontentloaded' });
+			await expect(place(page).locator('.map')).toBeVisible();
+			await page.waitForTimeout(2000);
+			const tapped = Date.now();
+			await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Energy' }).click();
+			await expect(page).toHaveURL('/energy', { timeout: 15_000 });
+			const took = Date.now() - tapped;
+			expect(took).toBeLessThan(1000);
+
+			await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Car' }).click();
+			await expect(place(page).locator('.map')).toBeVisible();
+			await expect(place(page).locator('.art')).toBeVisible({ timeout: 15_000 });
 			await expect(place(page).locator('.where')).toHaveText('Parked · Orchard Way, Sampleton');
 		});
 	});
